@@ -147,7 +147,27 @@ struct bsv_source {
     // Time zero for every stream, so picture and sound share one timeline.
     double origin;
     double video_frame_time;
+    // For an address on this machine (see bsv_source_open_stream): who to ask whether a read
+    // that is waiting should give up, libavformat's own way of opening, and how many times
+    // the reading has opened anything.
+    bsv_stop_fn stop;
+    void *stop_user;
+    int (*io_open)(AVFormatContext *fmt, AVIOContext **pb, const char *url, int flags, AVDictionary **options);
+    int opens;
 };
+
+// Formats that are lists of other files are not played, whatever the file is called.
+static int refuse_lists(AVFormatContext **fmt)
+{
+    static const char *const lists[] = { "hls", "concat", "dash", "imf", "lavfi" };
+    for (size_t i = 0; i < sizeof(lists) / sizeof(lists[0]); i++) {
+        if (av_match_name(lists[i], (*fmt)->iformat->name)) {
+            avformat_close_input(fmt);
+            return AVERROR_INVALIDDATA;
+        }
+    }
+    return 0;
+}
 
 // Open a file on this machine, and nothing else.
 //
@@ -170,15 +190,67 @@ static int open_local(AVFormatContext **fmt, const char *path, const char *forma
     av_free(url);
     if (ret < 0)
         return ret;
+    return refuse_lists(fmt);
+}
 
-    static const char *const lists[] = { "hls", "concat", "dash", "imf", "lavfi" };
-    for (size_t i = 0; i < sizeof(lists) / sizeof(lists[0]); i++) {
-        if (av_match_name(lists[i], (*fmt)->iformat->name)) {
-            avformat_close_input(fmt);
-            return AVERROR_INVALIDDATA;
-        }
+// Asked by FFmpeg wherever a read may have to wait for the network.
+static int stream_stopped(void *opaque)
+{
+    bsv_source *s = opaque;
+    return s->stop && s->stop(s->stop_user);
+}
+
+// The one thing the reading of a stream may open is the address itself. What is served there
+// is to be trusted no more than a file: were it a list of other addresses, FFmpeg would go on
+// to open them, and with "http" allowed for this source it would reach them.
+static int stream_open_once(AVFormatContext *fmt, AVIOContext **pb, const char *url, int flags,
+                            AVDictionary **options)
+{
+    bsv_source *s = fmt->opaque;
+    if (!s || s->opens++ > 0)
+        return AVERROR(EPERM);
+    return s->io_open(fmt, pb, url, flags, options);
+}
+
+// Open an address on this machine's own loopback interface: a video that another program of
+// the person's is still downloading, and serves from there.
+//
+// This is the one case in which a connection is made, so it is made narrowly. "http" and
+// "tcp" are allowed for this source alone; the caller has checked that the address names this
+// machine (see `Loopback` in lib.rs) and that a person opened it, not a file or a playlist.
+// The address is asked for directly: not through a proxy named in the environment, and not
+// from wherever the server might send the player on to. Nothing else is opened in its name
+// (stream_open_once), and lists of other files are refused as they are for a file.
+static int open_stream(bsv_source *s, const char *url)
+{
+    s->fmt = avformat_alloc_context();
+    if (!s->fmt)
+        return AVERROR(ENOMEM);
+    s->fmt->interrupt_callback = (AVIOInterruptCB) { stream_stopped, s };
+    s->fmt->opaque = s;
+    s->io_open = s->fmt->io_open;
+    s->fmt->io_open = stream_open_once;
+
+    AVDictionary *options = NULL;
+    av_dict_set(&options, "protocol_whitelist", "file,http,tcp", 0);
+    av_dict_set(&options, "http_proxy", "", 0);
+    av_dict_set_int(&options, "max_redirects", 0, 0);
+    int ret = avformat_open_input(&s->fmt, url, NULL, &options);
+    av_dict_free(&options);
+    if (ret < 0)
+        return ret;
+    return refuse_lists(&s->fmt);
+}
+
+// A read or a seek that was told to stop leaves the reader marked as failed and at its end.
+// The source is used again (the caller seeks next), so the marks are taken off.
+static int stream_result(bsv_source *s, int ret)
+{
+    if (ret < 0 && s->stop && s->fmt->pb && s->stop(s->stop_user)) {
+        s->fmt->pb->eof_reached = 0;
+        s->fmt->pb->error = 0;
     }
-    return 0;
+    return ret;
 }
 
 // Tell the demuxer which streams are wanted; packets of the others are never read.
@@ -199,17 +271,10 @@ void bsv_source_close(bsv_source *s)
     av_free(s);
 }
 
-bsv_source *bsv_source_open(const char *url, char *error, int error_len)
+// What a video's source is made of once it is open, whichever way it was opened.
+static bsv_source *source_ready(bsv_source *s, char *error, int error_len)
 {
-    bsv_source *s = av_mallocz(sizeof(*s));
-    if (!s)
-        return NULL;
-
-    int ret = open_local(&s->fmt, url, NULL);
-    if (ret < 0) {
-        set_error(error, error_len, "cannot open the file", ret);
-        goto fail;
-    }
+    int ret;
     if ((ret = avformat_find_stream_info(s->fmt, NULL)) < 0) {
         set_error(error, error_len, "cannot read the file's streams", ret);
         goto fail;
@@ -237,6 +302,36 @@ bsv_source *bsv_source_open(const char *url, char *error, int error_len)
 fail:
     bsv_source_close(s);
     return NULL;
+}
+
+bsv_source *bsv_source_open(const char *url, char *error, int error_len)
+{
+    bsv_source *s = av_mallocz(sizeof(*s));
+    if (!s)
+        return NULL;
+    int ret = open_local(&s->fmt, url, NULL);
+    if (ret < 0) {
+        set_error(error, error_len, "cannot open the file", ret);
+        bsv_source_close(s);
+        return NULL;
+    }
+    return source_ready(s, error, error_len);
+}
+
+bsv_source *bsv_source_open_stream(const char *url, bsv_stop_fn stop, void *user, char *error, int error_len)
+{
+    bsv_source *s = av_mallocz(sizeof(*s));
+    if (!s)
+        return NULL;
+    s->stop = stop;
+    s->stop_user = user;
+    int ret = open_stream(s, url);
+    if (ret < 0) {
+        set_error(error, error_len, "cannot open the address", ret);
+        bsv_source_close(s);
+        return NULL;
+    }
+    return source_ready(s, error, error_len);
 }
 
 // A subtitle file that sits next to the video. Its times already count from the video's start.
@@ -357,7 +452,7 @@ int bsv_source_read(bsv_source *s, struct bsv_packet *out)
         int ret = av_read_frame(s->fmt, pkt);
         if (ret < 0) {
             av_packet_free(&pkt);
-            return ret == AVERROR_EOF ? 0 : ret;
+            return ret == AVERROR_EOF ? 0 : stream_result(s, ret);
         }
         const AVStream *st = NULL;
         if (s->video && pkt->stream_index == s->video->index)
@@ -392,7 +487,7 @@ int bsv_source_seek(bsv_source *s, double seconds)
     if (!st)
         return AVERROR(EINVAL);
     int64_t ts = llround((seconds + s->origin) / av_q2d(st->time_base));
-    return avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0);
+    return stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
 }
 
 // ---- Tracks ---------------------------------------------------------------------------------

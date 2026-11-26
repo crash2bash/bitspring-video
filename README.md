@@ -145,6 +145,19 @@ of paths on this machine: an address of anything else in it, or a path to anothe
 (`\\server\films`, a folder that mounts one when asked, a link that leads to either), is passed
 over without being looked for.
 
+One thing besides a file is played: a video that another program on this machine is still
+downloading, at the address it serves it from (`http://127.0.0.1:<port>/...`, as BitSpring
+Torrent gives for any file of a torrent). The address has to come from the person, on the
+command line; one found in a playlist or inside a file is passed over like any other. Only
+`http` on `127.0.0.1`, `localhost` or `[::1]` is taken, and what is served there can lead the
+player nowhere else: not to another address, not through a proxy, not by being a list of
+other files. Seeking goes wherever the download can be sent; where the data has not arrived
+yet the picture waits and says so, and goes on by itself. The film is picked up where it was
+left the next time, known by the torrent it is from and its place in it. There is no folder
+around an address, so no other videos are gathered and no subtitle or sound files are looked
+for (one opened or dropped by hand is shown all the same); the small pictures over the seek
+bar and saved frames are for files only.
+
 On Windows the same player runs through Direct3D 11, inside a native application (WinUI 3)
 with the same controls, panels and settings. It builds, plays and draws its interface on the
 build machine, which has neither a graphics card nor an HDR screen: HDR output, hardware
@@ -247,6 +260,8 @@ bitspring-video                     open the player; drop a video on it
 bitspring-video <file>              play; the other videos of its folder follow
 bitspring-video <folder>            play the folder's videos, one after another
 bitspring-video <a> <b> <list.m3u8> play these in this order
+bitspring-video http://127.0.0.1:<port>/<key>/<info hash>/<n>/<name>
+                                    play a video BitSpring Torrent is still downloading
 bitspring-video --displays          what each connected display can do
 bitspring-video --sound-outputs     the sound outputs there are, and the ids the settings keep
 bitspring-video --info <file>       what the file is and how it would be shown

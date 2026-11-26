@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use bitspring_video::chapters;
 use bitspring_video::history::{Memory, ResumeNote};
-use bitspring_video::playback::{self, Command, Options, Picture, Player};
+use bitspring_video::playback::{self, Command, Opened, Options, Picture, Player};
 use bitspring_video::prefs::{self, Preferences};
 use bitspring_video::queue::{Arrived, Queue};
 use bitspring_video::report;
@@ -374,7 +374,9 @@ impl Host {
             bsv_engine::log_line(&format!("Resume:  from {}", report::clock(from)));
         }
         let options = Options {
-            path: path.to_string(),
+            // A file always: an address of a video still being downloaded (see `stream` in
+            // the player) is not taken by this application yet.
+            opened: Opened::File(path.to_string()),
             hardware: self.prefs.hardware_decoding,
             mode: self.mode,
             dolby_vision: self.prefs.dolby_vision,
@@ -671,7 +673,7 @@ impl Host {
             let state = State::new(View {
                 playing: Some(Playing {
                     file_name: &session.file_name,
-                    path: &session.path,
+                    path: Some(&session.path),
                     status: &status,
                     resumed_from: session
                         .resume_note

@@ -284,6 +284,8 @@ pub struct State {
     duration: f64,
     paused: bool,
     ended: bool,
+    /// A video still being downloaded is waiting for data: it goes on by itself.
+    waiting: bool,
     /// Where this file was picked up from, when it was not started from its beginning.
     resumed_from: Option<f64>,
     volume: f32,
@@ -523,7 +525,8 @@ fn mode_name(mode: HdrMode) -> &'static str {
 /// What is open, for [`State::new`].
 pub struct Playing<'a> {
     pub file_name: &'a str,
-    pub path: &'a str,
+    /// The whole path of the file; `None` for a stream.
+    pub path: Option<&'a str>,
     pub status: &'a playback::Status,
     /// Where the file was picked up from, when it was seen before and not finished.
     pub resumed_from: Option<f64>,
@@ -654,6 +657,7 @@ impl State {
                 duration: 0.0,
                 paused: false,
                 ended: false,
+                waiting: false,
                 resumed_from: None,
                 volume,
                 muted,
@@ -760,7 +764,7 @@ impl State {
 
         State {
             file: Some(file_name.to_string()),
-            path: Some(path.to_string()),
+            path: path.map(str::to_string),
             recent,
             error: None,
             // Whole tenths: the interface is only told when the time it shows could change.
@@ -768,6 +772,7 @@ impl State {
             duration: status.info.as_ref().map_or(0.0, |i| i.duration),
             paused: status.paused,
             ended: status.ended,
+            waiting: status.waiting,
             resumed_from,
             volume: status.volume,
             muted: status.muted,

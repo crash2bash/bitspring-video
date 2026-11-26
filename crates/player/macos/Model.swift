@@ -228,6 +228,8 @@ struct Status: Codable, Equatable {
     var duration: Double
     var paused: Bool
     var ended: Bool
+    /// A video still being downloaded is waiting for data: it goes on by itself.
+    var waiting: Bool
     /// Where this file was picked up from, for the few seconds the note about it shows.
     var resumedFrom: Double?
     var volume: Double
@@ -274,7 +276,7 @@ struct Status: Codable, Equatable {
 
     static let empty = Status(
         file: nil, path: nil, recent: [], error: nil, position: 0, duration: 0, paused: false, ended: false,
-        resumedFrom: nil, volume: 1,
+        waiting: false, resumedFrom: nil, volume: 1,
         muted: false, speed: 1, subtitleDelay: 0, picture: PictureInfo(shape: 0, cut: 0, fill: false),
         thumbnail: nil, savedFrames: 0, savedFrame: nil, savedFrameError: nil, fullscreen: false, mode: "auto", video: nil, signal: nil, sound: nil,
         audioTracks: [], subtitleTracks: [], audioTrack: nil, subtitleTrack: nil, secondSubtitleTrack: nil,

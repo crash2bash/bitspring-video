@@ -2,7 +2,8 @@
 //!
 //! Kept in a small JSON file beside the settings. A file is known by its size and the
 //! beginning of its contents, not by its name or folder, so it is still known after being
-//! renamed or moved.
+//! renamed or moved. A video played from an address while it downloads (see `stream`) is
+//! known by what the address says it is.
 
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -178,8 +179,8 @@ pub struct Memory {
 
 struct Current {
     key: String,
-    /// The folder the file is in.
-    folder: String,
+    /// The folder the file is in; `None` for a stream, which is in none.
+    folder: Option<String>,
     entry: Remembered,
     /// The entry differs from what is in the file.
     unsaved: bool,
@@ -253,7 +254,39 @@ impl Memory {
         };
         self.current = Some(Current {
             key,
-            folder,
+            folder: Some(folder),
+            entry,
+            unsaved: false,
+            written: Instant::now(),
+            paused: false,
+        });
+        recalled
+    }
+
+    /// A stream is being opened, known by `key` (see [`Stream::remembered_as`]) and called
+    /// `name`. Its place and its tracks are kept as a file's are. It has no path to be
+    /// opened by again, so it is not among the recent files, and no folder whose other
+    /// videos would go the way of this one's sound.
+    ///
+    /// [`Stream::remembered_as`]: crate::stream::Stream::remembered_as
+    pub fn opened_stream(&mut self, key: &str, name: &str) -> Recalled {
+        self.closed();
+        let mut entry = self.stored.files.get(key).cloned().unwrap_or_default();
+        entry.name = name.to_string();
+        entry.path = String::new();
+        // A sound file beside the video is not looked for, so none can have been chosen.
+        entry.sound_place = None;
+        let recalled = Recalled {
+            start: entry.resume_point(),
+            audio_track: entry.audio_track,
+            subtitles: entry.subtitles(),
+            subtitle_delay: entry.subtitle_delay,
+            sound_place: None,
+            own_sound: entry.audio_track.is_some(),
+        };
+        self.current = Some(Current {
+            key: key.to_string(),
+            folder: None,
             entry,
             unsaved: false,
             written: Instant::now(),
@@ -307,13 +340,15 @@ impl Memory {
         }
         current.unsaved = true;
         // The rest of the folder goes the same way.
-        self.stored.sound.insert(
-            current.folder.clone(),
-            Sound {
-                place: place.unwrap_or_default().to_string(),
-                updated: now(),
-            },
-        );
+        if let Some(folder) = &current.folder {
+            self.stored.sound.insert(
+                folder.clone(),
+                Sound {
+                    place: place.unwrap_or_default().to_string(),
+                    updated: now(),
+                },
+            );
+        }
         while self.stored.sound.len() > MOST_LISTS {
             let oldest = self
                 .stored
@@ -586,6 +621,46 @@ mod tests {
         assert_eq!(recent[0].position, 120.0);
         assert!(recent[0].path.ends_with("second.mkv"));
         assert_eq!(Memory::beside(&settings).recent(1).len(), 1);
+    }
+
+    #[test]
+    fn a_stream_is_picked_up_by_what_it_is_and_kept_out_of_the_recent_files() {
+        let folder = scratch("stream");
+        let settings = folder.join("settings.json");
+        let key = "torrent-08ada5a7a6183aae1e09d831df6748d566095a10-1";
+
+        let mut memory = Memory::beside(&settings);
+        assert_eq!(memory.opened_stream(key, "Sintel.mp4"), Recalled::default());
+        memory.note(300.0, 888.0, false, false);
+        memory.chose_audio(2, None);
+        memory.chose_subtitles(Some(3));
+        memory.closed();
+
+        let mut memory = Memory::beside(&settings);
+        assert_eq!(
+            memory.opened_stream(key, "Sintel.mp4"),
+            Recalled {
+                start: Some(297.0),
+                audio_track: Some(2),
+                subtitles: Some(Some(3)),
+                own_sound: true,
+                ..Recalled::default()
+            }
+        );
+        // Another file of the same torrent is another film.
+        let other = "torrent-08ada5a7a6183aae1e09d831df6748d566095a10-2";
+        assert_eq!(
+            memory.opened_stream(other, "Extras.mp4"),
+            Recalled::default()
+        );
+        memory.closed();
+        // It cannot be opened from a list of files, and its sound says nothing of any folder.
+        assert!(Memory::beside(&settings).recent(8).is_empty());
+        let written = std::fs::read_to_string(folder.join("history.json")).unwrap();
+        assert!(
+            written.contains(key) && !written.contains("\"sound\""),
+            "{written}"
+        );
     }
 
     #[test]

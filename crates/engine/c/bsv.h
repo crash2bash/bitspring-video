@@ -94,6 +94,12 @@ struct bsv_frame {
 };
 
 bsv_source *bsv_source_open(const char *url, char *error, int error_len);
+// A video served at an http address on this machine's own loopback interface while another
+// program is still downloading it. A read waits for as long as the data takes to arrive;
+// `stop` is asked meanwhile, and once it answers non-zero whatever is waiting gives up with an
+// error. The source can be used again after that: the next thing done with it is a seek.
+typedef int (*bsv_stop_fn)(void *user);
+bsv_source *bsv_source_open_stream(const char *url, bsv_stop_fn stop, void *user, char *error, int error_len);
 // A subtitle file kept next to the video: only its subtitle stream is read.
 bsv_source *bsv_source_open_sidecar(const char *url, char *error, int error_len);
 // A sound file kept next to the video: only its sound is read, and no picture is looked for.

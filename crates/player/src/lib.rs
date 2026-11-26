@@ -22,6 +22,7 @@ pub mod sidecars;
 #[cfg(any(target_os = "macos", windows))]
 pub mod skips;
 pub mod steps;
+pub mod stream;
 #[cfg(any(target_os = "macos", windows))]
 pub mod surface;
 pub use bsv_audio::{Device as SoundDevice, devices as sound_devices};

@@ -1,6 +1,7 @@
 //! BitSpring Video.
 //!
 //!     bitspring-video <file>             play
+//!     bitspring-video <address>          play a video another program here is downloading
 //!     bitspring-video --displays         what each connected display can do
 //!     bitspring-video --sound-outputs    the sound outputs there are, and their ids
 //!     bitspring-video --info <file>      what the file is and how it would be shown
@@ -10,7 +11,7 @@
 use std::process::ExitCode;
 
 use bsv_display::policy::{HdrMode, plan};
-use bsv_engine::{Decoded, LogLevel, Quality, Read, Source, VideoDecoder};
+use bsv_engine::{Decoded, LogLevel, Loopback, Quality, Read, Source, VideoDecoder};
 
 #[cfg(any(target_os = "macos", windows))]
 use bitspring_video::app;
@@ -21,6 +22,9 @@ BitSpring Video
 
 Usage:
   bitspring-video [options] [file | folder | playlist] ...
+  bitspring-video [options] http://127.0.0.1:<port>/...
+                     a video that another program on this machine (BitSpring Torrent)
+                     is still downloading, at the address it serves it from
   bitspring-video --displays
   bitspring-video --sound-outputs
   bitspring-video --info <file>
@@ -185,7 +189,13 @@ fn print_displays() -> Result<(), String> {
 }
 
 fn print_info(path: &str, args: &Args) -> Result<(), String> {
-    let mut source = Source::open(path).map_err(|e| e.to_string())?;
+    // A file, or a video still being downloaded at an address on this machine: that one may
+    // take as long to answer as its beginning takes to arrive.
+    let mut source = match Loopback::parse(path) {
+        Some(address) => Source::open_stream(&address, || false),
+        None => Source::open(path),
+    }
+    .map_err(|e| e.to_string())?;
     for track in source.tracks() {
         println!("Track {}: {}", track.index, report::track(&track));
     }

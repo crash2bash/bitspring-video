@@ -168,6 +168,7 @@ pub struct bsv_render_stats {
 
 pub type bsv_log_fn =
     Option<extern "C" fn(user: *mut c_void, level: c_int, message: *const c_char)>;
+pub type bsv_stop_fn = Option<extern "C" fn(user: *mut c_void) -> c_int>;
 pub type bsv_pull_fn = Option<extern "C" fn(user: *mut c_void, out: *mut bsv_frame) -> c_int>;
 
 unsafe extern "C" {
@@ -175,6 +176,13 @@ unsafe extern "C" {
 
     pub fn bsv_source_open(
         url: *const c_char,
+        error: *mut c_char,
+        error_len: c_int,
+    ) -> *mut bsv_source;
+    pub fn bsv_source_open_stream(
+        url: *const c_char,
+        stop: bsv_stop_fn,
+        user: *mut c_void,
         error: *mut c_char,
         error_len: c_int,
     ) -> *mut bsv_source;

@@ -24,12 +24,13 @@ use winit::window::{Fullscreen, Theme, Window, WindowId};
 use crate::history::{Memory, ResumeNote};
 use crate::launch::Settings;
 
-use crate::playback::{self, Command, Options, Picture, Player};
+use crate::playback::{self, Command, Opened, Options, Picture, Player};
 use crate::prefs::{self, Preferences};
 use crate::queue::{Arrived, Queue};
 use crate::report;
 use crate::sidecars;
 use crate::steps;
+use crate::stream::{self, Stream};
 use crate::surface::Surface;
 use crate::ui::{self, Interface, PictureChange, Playing, Request, State, View};
 
@@ -42,8 +43,10 @@ const INTERFACE_REFRESH: Duration = Duration::from_millis(100);
 struct Session {
     player: Player,
     file_name: String,
-    /// The whole path of the file.
-    path: String,
+    /// The whole path of the file; `None` for a stream, which has none.
+    path: Option<String>,
+    /// Since when a stream has been waiting for data, while it is.
+    waiting_since: Option<Instant>,
     /// What was last printed, so each line appears only when it changes.
     printed_media: String,
     printed_chapters: bool,
@@ -228,19 +231,37 @@ fn display_of(window: &Window) -> Display {
 
 // ---- The application --------------------------------------------------------------------------
 
+/// What to play: a file by its path, or a video still being downloaded by its address.
+#[derive(Clone, Copy)]
+enum Play<'a> {
+    File(&'a str),
+    Stream(&'a Stream),
+}
+
 impl Running {
     /// Something was opened: by a drop, from the dialog, from Finder, on the command line.
     /// A video is played, and its folder becomes the list around it; a folder, a playlist or
     /// several files become the list, and its first file is played once it has been read.
     /// Subtitle and sound files go with the video: the one opened with them, or the one playing.
+    ///
+    /// An address of a video that is still being downloaded (see `stream`) is played by
+    /// itself. This is the only place such an address is taken from: what comes out of a
+    /// folder or a playlist goes to [`play`](Self::play) as a path, whatever it looks like.
     fn open(&mut self, paths: Vec<String>, settings: &Settings, start: Option<f64>) {
+        let mut streams = paths.iter().filter_map(|text| stream::recognise(text));
+        let stream = streams.next();
+        let more = streams.count();
+        let paths: Vec<String> = paths
+            .into_iter()
+            .filter(|text| stream.is_none() || stream::recognise(text).is_none())
+            .collect();
         let (subtitles, others): (Vec<String>, Vec<String>) = paths
             .into_iter()
             .partition(|path| sidecars::is_subtitle_file(path));
         let (sounds, others): (Vec<String>, Vec<String>) = others
             .into_iter()
             .partition(|path| sidecars::is_sound_file(path));
-        if others.is_empty() {
+        if others.is_empty() && stream.is_none() {
             if self.session.is_some() {
                 for file in subtitles {
                     self.send(Command::AddSubtitles(file));
@@ -257,6 +278,18 @@ impl Running {
         }
         self.subtitles_to_add = subtitles;
         self.sounds_to_add = sounds;
+        if let Some(stream) = stream {
+            if more + others.len() > 0 {
+                eprintln!(
+                    "[warn] a video played from an address is played by itself: {} more left out",
+                    more + others.len()
+                );
+            }
+            // There is no folder around an address, and no list it is part of.
+            self.queue = Queue::default();
+            self.start(Play::Stream(&stream), settings, start);
+            return;
+        }
         let others = others.into_iter().map(PathBuf::from).collect();
         if let Some(file) = self.queue.open(others) {
             self.play(&file.to_string_lossy(), settings, start);
@@ -299,9 +332,14 @@ impl Running {
         }
     }
 
-    /// Play `path`, replacing whatever is playing. `start` is where to begin, in seconds,
-    /// when the command line says; otherwise where the file was stopped the last time.
+    /// Play the file at `path`, replacing whatever is playing. `start` is where to begin, in
+    /// seconds, when the command line says; otherwise where the file was stopped the last time.
     fn play(&mut self, path: &str, settings: &Settings, start: Option<f64>) {
+        self.start(Play::File(path), settings, start);
+    }
+
+    /// Play a file or a stream, replacing whatever is playing.
+    fn start(&mut self, what: Play, settings: &Settings, start: Option<f64>) {
         // The old session must be gone before a new renderer takes the layer.
         self.session = None;
         self.recent = None;
@@ -310,23 +348,48 @@ impl Running {
         // file's first frame replaces it.
         self.surface.set_hidden(true);
 
-        let file_name = Path::new(path)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.to_string());
-        println!("File:    {path}");
-        let recalled = self.memory.opened(path);
-        // A folder opened whole, or a playlist, is picked up on this file the next time.
-        if let Some(list) = self.queue.remembered_as() {
-            self.memory.list_at(list, Path::new(path));
-        }
+        let (file_name, recalled) = match what {
+            Play::File(path) => {
+                let file_name = Path::new(path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.to_string());
+                println!("File:    {path}");
+                let recalled = self.memory.opened(path);
+                // A folder opened whole, or a playlist, is picked up on this file the next time.
+                if let Some(list) = self.queue.remembered_as() {
+                    self.memory.list_at(list, Path::new(path));
+                }
+                (file_name, recalled)
+            }
+            Play::Stream(stream) => {
+                // The address itself is left out: the key in it is what keeps other programs
+                // on this machine from reading the download, and what is printed gets kept.
+                println!(
+                    "Stream:  {}, served on this machine at port {}",
+                    stream.name,
+                    stream.address.port()
+                );
+                let recalled = match &stream.remembered_as {
+                    Some(key) => self.memory.opened_stream(key, &stream.name),
+                    None => {
+                        self.memory.closed();
+                        Default::default()
+                    }
+                };
+                (stream.name.clone(), recalled)
+            }
+        };
         let resumed_from = recalled.start.filter(|_| start.is_none());
         if let Some(from) = resumed_from {
             println!("Resume:  from {}", report::clock(from));
         }
         let size = self.window.inner_size();
         let options = Options {
-            path: path.to_string(),
+            opened: match what {
+                Play::File(path) => Opened::File(path.to_string()),
+                Play::Stream(stream) => Opened::Stream(stream.address.clone()),
+            },
             hardware: self.hardware,
             mode: self.mode,
             dolby_vision: self.prefs.dolby_vision,
@@ -374,10 +437,23 @@ impl Running {
             player.send(Command::AddSound(file));
         }
         self.window.set_title(&file_name);
+        // A stream is no file: nothing is listened to or measured beside playing it.
+        let path = match what {
+            Play::File(path) => Some(path.to_string()),
+            Play::Stream(_) => None,
+        };
+        let cache = Preferences::print_cache(&self.preferences_path);
+        let skips = crate::skips::Skips::new(path.as_deref().unwrap_or(""), cache.clone());
+        let leveller = crate::levels::Leveller::new(
+            path.as_deref().unwrap_or(""),
+            cache,
+            self.prefs.level_loudness && path.is_some(),
+        );
         self.session = Some(Session {
             player,
             file_name,
-            path: path.to_string(),
+            path,
+            waiting_since: None,
             printed_media: String::new(),
             printed_chapters: false,
             printed_sound: String::new(),
@@ -389,12 +465,8 @@ impl Running {
             clock_origin: None,
             underruns: 0,
             resume_note: resumed_from.map(ResumeNote::new),
-            skips: crate::skips::Skips::new(path, Preferences::print_cache(&self.preferences_path)),
-            leveller: crate::levels::Leveller::new(
-                path,
-                Preferences::print_cache(&self.preferences_path),
-                self.prefs.level_loudness,
-            ),
+            skips,
+            leveller,
         });
     }
 
@@ -548,8 +620,8 @@ impl Running {
                 let on = self.prefs.level_loudness;
                 let cache = Preferences::print_cache(&self.preferences_path);
                 let db = self.session.as_mut().and_then(|session| {
-                    if on {
-                        session.leveller.start(&session.path, cache);
+                    if on && let Some(path) = &session.path {
+                        session.leveller.start(path, cache);
                     }
                     session.leveller.gain_db()
                 });
@@ -809,6 +881,21 @@ impl Running {
                 );
                 session.underruns = status.underruns;
             }
+            // A stream waiting for its download, and going on: said once each.
+            match (status.waiting, session.waiting_since) {
+                (true, None) => {
+                    session.waiting_since = Some(Instant::now());
+                    println!(
+                        "Waiting: for data that has not been downloaded yet, at {}",
+                        report::clock(status.position)
+                    );
+                }
+                (false, Some(since)) => {
+                    session.waiting_since = None;
+                    println!("Waiting: over after {:.1} s", since.elapsed().as_secs_f64());
+                }
+                _ => {}
+            }
 
             // Going on to the next file by itself is for when files go on by themselves.
             skip_action = session.skips.tick(
@@ -832,7 +919,7 @@ impl Running {
             let state = State::new(View {
                 playing: Some(Playing {
                     file_name: &session.file_name,
-                    path: &session.path,
+                    path: session.path.as_deref(),
                     status: &status,
                     resumed_from: session
                         .resume_note
@@ -865,6 +952,8 @@ impl Running {
             {
                 let state = if status.ended {
                     "  (end)"
+                } else if status.waiting {
+                    "  (waiting for data)"
                 } else if status.paused {
                     "  (paused)"
                 } else {

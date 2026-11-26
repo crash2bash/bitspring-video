@@ -235,6 +235,21 @@ struct PlayerOverlay: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .allowsHitTesting(false)
                     .transition(.opacity)
+            } else if model.status.waiting {
+                // A video still being downloaded has not got this far yet. Nothing to press:
+                // it goes on by itself.
+                HStack(spacing: 9) {
+                    ProgressView().controlSize(.small)
+                    Text(L("Waiting for the download", "Ждём загрузку"))
+                        .font(.system(size: 13, weight: .medium))
+                }
+                .padding(.horizontal, 16)
+                .frame(height: 38)
+                .glassEffect(playerGlass(), in: .capsule)
+                .padding(.bottom, 22 + 56 + 12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .allowsHitTesting(false)
+                .transition(.opacity)
             } else if let kind = model.status.skipped {
                 SkippedNote(kind: kind) { model.send("skip-back") }
                     .padding(.bottom, 22 + 56 + 12)
@@ -268,6 +283,7 @@ struct PlayerOverlay: View {
         .animation(.smooth(duration: 0.35), value: model.status.resumedFrom != nil)
         .animation(.smooth(duration: 0.35), value: model.status.skip?.kind)
         .animation(.smooth(duration: 0.35), value: model.status.skipped)
+        .animation(.smooth(duration: 0.35), value: model.status.waiting)
         .environment(\.colorScheme, .dark)
         .foregroundStyle(Color.porcelain)
         .onDrop(of: [.fileURL], isTargeted: $model.dropTargeted) { providers in

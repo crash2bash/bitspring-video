@@ -11,6 +11,11 @@
 //! The sound may also come from a file next to the video (a dubbing kept beside it). The
 //! reading thread then reads two files: the video's as before, without its sound, and the
 //! sound file as fast as the device takes sound, both from the same place after every seek.
+//!
+//! The video may also be a stream: an address on this machine at which another program serves
+//! a file it is still downloading (see `stream`). Reading it can wait, for as long as the
+//! data takes to arrive. Time then stands still and the state says "waiting" (see
+//! [`Status::waiting`]); a seek, or closing the player, calls the wait off.
 
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -30,7 +35,7 @@ use crate::language;
 use crate::sidecars::{self, Sidecar};
 use bsv_engine::{
     AudioDecoder, AudioInfo, Between, Chapter, Decoded, Frame, Gpu, Interpolation, Interpolator,
-    MediaInfo, Packet, Pull, Quality, Read, RenderStats, RenderStatus, Source, Still,
+    Loopback, MediaInfo, Packet, Pull, Quality, Read, RenderStats, RenderStatus, Source, Still,
     SubtitleDecoder, SubtitleEvent, SubtitleKind, SubtitleStyle, Tempo, Track, TrackKind, Upscaler,
     VideoDecoder,
 };
@@ -61,9 +66,34 @@ const MAX_LEADING_SILENCE: f64 = 10.0;
 const SOUND_WAITING: f64 = 20.0;
 /// Sound from a file next to the video kept decoded beyond the device's own buffer, in seconds.
 const SOUND_AHEAD: f64 = 1.0;
+/// A read of a stream that has gone on this long is waiting for data, not merely reading.
+const WAITING_AFTER: Duration = Duration::from_millis(500);
+/// Video read ahead, in seconds of content, before a stream that ran dry plays on. Less, and
+/// a download that only just keeps up would stop the picture again at once.
+const ENOUGH_TO_GO_ON: f64 = 1.0;
+
+/// What is played.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Opened {
+    /// A file on this machine, by its path.
+    File(String),
+    /// A video another program on this machine is still downloading, by the address it is
+    /// served at. It is not a path: nothing is looked for beside it.
+    Stream(Loopback),
+}
+
+impl Opened {
+    /// The file's path; `None` for a stream.
+    pub fn file(&self) -> Option<&str> {
+        match self {
+            Opened::File(path) => Some(path),
+            Opened::Stream(_) => None,
+        }
+    }
+}
 
 pub struct Options {
-    pub path: String,
+    pub opened: Opened,
     pub hardware: bool,
     pub mode: HdrMode,
     /// Apply a Dolby Vision file's RPU, or show its base layer as the plain signal it also is.
@@ -235,6 +265,10 @@ pub struct Status {
     /// Refreshes of the display that came and went while a picture was still being drawn,
     /// since the start: the GPU is not keeping up.
     pub late: u64,
+    /// A stream is waiting for data that has not been downloaded yet: to open, to show the
+    /// first picture after a seek, or to go on from where the picture ran dry. Playback is
+    /// neither paused nor failed, and goes on by itself when the data arrives.
+    pub waiting: bool,
     /// Set when playback cannot go on; the thread has stopped.
     pub error: Option<String>,
 }
@@ -248,6 +282,10 @@ pub struct Player {
     stills_thread: Option<JoinHandle<()>>,
     /// The folder the small pictures are kept in, made for this player and removed with it.
     thumbnails: Option<std::path::PathBuf>,
+    /// Set when the player is being closed: a stream's read that is waiting gives up.
+    gone: Arc<AtomicBool>,
+    /// When a stream began to be opened; `None` for a file.
+    stream_since: Option<Instant>,
 }
 
 /// How the picture is placed in the window.
@@ -399,22 +437,29 @@ impl Player {
             night: options.night,
             ..Status::default()
         }));
-        let (stills, jobs) = channel();
-        let thumbnails = thumbnail_folder();
-        let stills_thread = {
-            let path = options.path.clone();
+        // Pictures apart from playback are taken from a file only. From a stream each one
+        // would send the download off to another part of the video, away from what is playing.
+        let (mut stills, mut stills_thread, mut thumbnails) = (None, None, None);
+        if let Some(path) = options.opened.file() {
+            let (jobs_tx, jobs) = channel();
+            thumbnails = thumbnail_folder();
+            let path = path.to_string();
             let status = status.clone();
             let folder = thumbnails.clone();
-            thread::Builder::new()
+            stills = Some(jobs_tx);
+            stills_thread = thread::Builder::new()
                 .name("stills".into())
                 .spawn(move || stills_loop(path, folder, jobs, status))
-                .ok()
-        };
+                .ok();
+        }
+        let stream_since = options.opened.file().is_none().then(Instant::now);
+        let gone = Arc::new(AtomicBool::new(false));
         let shared = status.clone();
+        let closing = gone.clone();
         let thread = thread::Builder::new()
             .name("render".into())
             .spawn(move || {
-                if let Err(e) = render_loop(target, size, display, options, rx, &shared) {
+                if let Err(e) = render_loop(target, size, display, options, rx, &shared, closing) {
                     shared.lock().unwrap().error = Some(e.to_string());
                 }
             })
@@ -423,9 +468,11 @@ impl Player {
             commands,
             status,
             thread: Some(thread),
-            stills: Some(stills),
+            stills,
             stills_thread,
             thumbnails,
+            gone,
+            stream_since,
         }
     }
 
@@ -449,18 +496,40 @@ impl Player {
     /// [`Status::saved_frame`].
     pub fn save_frame(&self, file: std::path::PathBuf) {
         let at = self.status().position;
-        if let Some(stills) = &self.stills {
-            let _ = stills.send(StillJob::Save(at, file));
+        match &self.stills {
+            Some(stills) => {
+                let _ = stills.send(StillJob::Save(at, file));
+            }
+            // Answered all the same, so that nobody waits for it.
+            None => {
+                let mut s = self.status.lock().unwrap();
+                s.saved_frames += 1;
+                s.saved_frame = Some(Err(
+                    "a frame cannot be saved from a video that is still being downloaded".into(),
+                ));
+            }
         }
     }
 
     pub fn status(&self) -> Status {
-        self.status.lock().unwrap().clone()
+        let mut status = self.status.lock().unwrap().clone();
+        // A stream that is taking long to open has no playback to say so yet.
+        if let Some(since) = self.stream_since
+            && status.info.is_none()
+            && status.error.is_none()
+            && since.elapsed() >= WAITING_AFTER
+        {
+            status.waiting = true;
+        }
+        status
     }
 }
 
 impl Drop for Player {
     fn drop(&mut self) {
+        // First of all: the render thread may be waiting for a stream to open, and would
+        // not hear the command.
+        self.gone.store(true, Ordering::Relaxed);
         self.send(Command::Quit);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -633,11 +702,63 @@ struct Shared {
     read_ahead: AtomicU64,
     /// Night mode, which the reading thread puts on the sound after a jump.
     night: AtomicBool,
+    /// The seek the reading thread has got to: behind `generation` while a newer one is on
+    /// its way to it.
+    reading_for: AtomicU64,
+    /// When the read or the seek now going on began, in milliseconds since `began` and one
+    /// more; 0 while the reading thread is not inside one.
+    reading_since: AtomicU64,
+    /// The reading thread has nothing more to read until it is sent somewhere else: it is
+    /// at the end of the file, or the reading failed.
+    read_out: AtomicBool,
+    began: Instant,
 }
 
 impl Shared {
+    fn new(interpolation: Option<Interpolation>) -> Shared {
+        Shared {
+            generation: AtomicU64::new(0),
+            quit: AtomicBool::new(false),
+            interpolation: AtomicU8::new(interpolation.map_or(0, |i| i as u8)),
+            in_between: AtomicU8::new(0),
+            in_between_ms: AtomicU32::new(0),
+            speed: AtomicU64::new(1.0f64.to_bits()),
+            read_ahead: AtomicU64::new(0.0f64.to_bits()),
+            night: AtomicBool::new(false),
+            reading_for: AtomicU64::new(0),
+            reading_since: AtomicU64::new(0),
+            read_out: AtomicBool::new(false),
+            began: Instant::now(),
+        }
+    }
+
     fn speed(&self) -> f64 {
         f64::from_bits(self.speed.load(Ordering::Relaxed))
+    }
+
+    /// What the reading thread is doing is no longer wanted: the player is closing, or a
+    /// newer seek has been asked for than the one it is reading for. A stream's read asks
+    /// this while it waits for data, and gives up on a yes: the command that is on its way
+    /// would otherwise wait behind a download.
+    fn overtaken(&self) -> bool {
+        self.quit.load(Ordering::Relaxed)
+            || self.generation.load(Ordering::Relaxed) != self.reading_for.load(Ordering::Relaxed)
+    }
+
+    /// Run a read or a seek of the source, keeping note of when it began.
+    fn timed<T>(&self, work: impl FnOnce() -> T) -> T {
+        let now = self.began.elapsed().as_millis() as u64 + 1;
+        self.reading_since.store(now, Ordering::Relaxed);
+        let done = work();
+        self.reading_since.store(0, Ordering::Relaxed);
+        done
+    }
+
+    /// The read or the seek going on has taken long enough to be a wait for data.
+    fn read_waiting(&self) -> bool {
+        let since = self.reading_since.load(Ordering::Relaxed);
+        let now = self.began.elapsed().as_millis() as u64 + 1;
+        since != 0 && now.saturating_sub(since) >= WAITING_AFTER.as_millis() as u64
     }
 
     /// How much video, in seconds of content, is read ahead of the decoder.
@@ -732,6 +853,11 @@ impl PacketQueue {
         state.0.clear();
         state.1 = 0.0;
         self.changed.notify_all();
+    }
+
+    /// How much video is waiting here, in seconds of content.
+    fn ahead(&self) -> f64 {
+        self.state.lock().unwrap().1
     }
 }
 
@@ -1360,6 +1486,7 @@ struct Reading {
     news: Sender<FromReader>,
     shared: Arc<Shared>,
     /// The video's path: subtitle files below its folder bring their fonts from there.
+    /// Empty for a stream, which has no folder.
     path: String,
     /// The output chosen to play through, by its id.
     device: Option<String>,
@@ -1421,6 +1548,7 @@ fn read_loop(mut source: Source, reading: Reading) {
         if shared.quit.load(Ordering::Relaxed) {
             return;
         }
+        shared.read_out.store(idle, Ordering::Relaxed);
         // Sound held back while the device was full moves on with every packet read.
         tend(&mut sound, &mut outside, start, generation, &shared);
         if !lost_told && sound.as_ref().is_some_and(|path| path.output.lost()) {
@@ -1492,6 +1620,7 @@ fn read_loop(mut source: Source, reading: Reading) {
         }) = command
         {
             generation = g;
+            shared.reading_for.store(g, Ordering::Relaxed);
             start = to;
             idle = false;
             if let Some(index) = audio.filter(|_| sound_wanted) {
@@ -1592,7 +1721,7 @@ fn read_loop(mut source: Source, reading: Reading) {
                     send_sidecar(path, generation, &news, second);
                 }
             }
-            let moved = source.seek(to);
+            let moved = shared.timed(|| source.seek(to));
             if let Some(file) = &mut outside {
                 file.seek(to);
             }
@@ -1603,14 +1732,18 @@ fn read_loop(mut source: Source, reading: Reading) {
             }
             video.clear();
             video.push_control(Item::Flush { generation, to });
-            if let Err(e) = moved {
+            // A seek called off by a newer one (see `Shared::overtaken`) has not failed: the
+            // newer one is next.
+            if let Err(e) = moved
+                && !shared.stale(generation)
+            {
                 video.push_control(Item::Failed(e.to_string()));
                 idle = true;
             }
             continue;
         }
 
-        let failed = match source.read() {
+        let failed = match shared.timed(|| source.read()) {
             Ok(Read::Video(packet)) => {
                 video.push(packet, generation, &shared, || {
                     tend(&mut sound, &mut outside, start, generation, &shared)
@@ -1649,6 +1782,8 @@ fn read_loop(mut source: Source, reading: Reading) {
                 idle = true;
                 None
             }
+            // Called off, or no longer wanted either way: what to do instead is on its way.
+            Err(_) if shared.stale(generation) => None,
             Err(e) => Some(e.to_string()),
         };
         if let Some(e) = failed {
@@ -1949,6 +2084,7 @@ fn render_loop(
     options: Options,
     commands: Receiver<Command>,
     status: &Mutex<Status>,
+    gone: Arc<AtomicBool>,
 ) -> Result<(), bsv_engine::Error> {
     let mut gpu = match target {
         // SAFETY: `Player::start`'s caller keeps the layer (or window) alive until this thread is joined.
@@ -1982,7 +2118,17 @@ fn render_loop(
     gpu.set_picture(picture.shape, picture.cut, picture.fill);
     gpu.resize(size.0, size.1);
 
-    let mut source = Source::open(&options.path)?;
+    let shared = Arc::new(Shared::new(options.interpolation));
+    let stream = options.opened.file().is_none();
+    let mut source = match &options.opened {
+        Opened::File(path) => Source::open(path)?,
+        Opened::Stream(address) => {
+            let shared = shared.clone();
+            Source::open_stream(address, move || {
+                gone.load(Ordering::Relaxed) || shared.overtaken()
+            })?
+        }
+    };
     if !source.has_video() {
         return Err(bsv_engine::Error("the file has no video".into()));
     }
@@ -2001,8 +2147,8 @@ fn render_loop(
     // wait with it. The sound files are also opened there, to learn what tracks they hold.
     let (found_tx, found_sidecars) = channel();
     let (sounds_tx, found_sounds) = channel();
-    {
-        let path = options.path.clone();
+    if let Some(path) = options.opened.file() {
+        let path = path.to_string();
         let sound = options.sound;
         thread::Builder::new()
             .name("files beside".into())
@@ -2017,6 +2163,10 @@ fn render_loop(
                 let _ = sounds_tx.send(tracks);
             })
             .expect("spawn the search for files beside the video");
+    } else {
+        // A stream is an address, not a file in a folder: there is nowhere to look.
+        let _ = found_tx.send(Vec::new());
+        let _ = sounds_tx.send(Vec::new());
     }
     // Sound: the track chosen for this file before; else in the language asked for, when the
     // file has it; otherwise as the file prefers.
@@ -2076,16 +2226,6 @@ fn render_loop(
     }
     let mut audio_track = source.audio_index().filter(|_| options.sound);
 
-    let shared = Arc::new(Shared {
-        generation: AtomicU64::new(0),
-        quit: AtomicBool::new(false),
-        interpolation: AtomicU8::new(options.interpolation.map_or(0, |i| i as u8)),
-        in_between: AtomicU8::new(0),
-        in_between_ms: AtomicU32::new(0),
-        speed: AtomicU64::new(1.0f64.to_bits()),
-        read_ahead: AtomicU64::new(0.0f64.to_bits()),
-        night: AtomicBool::new(false),
-    });
     let packets = Arc::new(PacketQueue::new());
     let (reader_commands, reader_rx) = channel();
     let (setup_tx, setup_rx) = channel();
@@ -2094,7 +2234,7 @@ fn render_loop(
 
     let reader_thread = {
         let (packets, shared, sound) = (packets.clone(), shared.clone(), options.sound);
-        let path = options.path.clone();
+        let path = options.opened.file().unwrap_or_default().to_string();
         let device = options.sound_device.clone();
         thread::Builder::new()
             .name("read".into())
@@ -2144,6 +2284,9 @@ fn render_loop(
     let mut ended = false;
     // After opening or seeking, time stands still until the first picture is on screen.
     let mut waiting_for_picture = true;
+    // A stream ran dry while playing: time stands still until enough of it has arrived.
+    let mut ran_dry = false;
+    let mut underruns_seen = 0u64;
     let mut volume = options.volume;
     let mut muted = options.muted;
     let mut stats = RenderStats::default();
@@ -2258,7 +2401,7 @@ fn render_loop(
                     paused = !paused;
                     if paused {
                         timeline.hold();
-                    } else if !waiting_for_picture && !ended {
+                    } else if !waiting_for_picture && !ended && !ran_dry {
                         timeline.run();
                     }
                 }
@@ -2467,6 +2610,7 @@ fn render_loop(
                 over_at = None;
                 timeline.jump(to);
                 waiting_for_picture = true;
+                ran_dry = false;
                 ended = false;
             }
         }
@@ -2572,6 +2716,33 @@ fn render_loop(
         if let Some((_, controls)) = &timeline.sound {
             let level = 10f64.powf(level_now / 20.0) as f32;
             controls.set_gain(gain_for(volume, muted) * level);
+        }
+        // A stream whose download has not reached this place: the reading thread is waiting
+        // for data, and what was read before has run out. That is the sound first, as a
+        // rule (while a read waits nothing feeds the device, which holds a fraction of a
+        // second), or else the video left to decode. Time is held, as it is after a seek, so
+        // that the picture and the sound go on together from here; left running it would
+        // pass over what arrives late. It runs again once there is enough to go on with.
+        let read_waiting = stream && shared.read_waiting();
+        let underruns = timeline
+            .sound
+            .as_ref()
+            .map_or(0, |(clock, _)| clock.underruns());
+        let sound_out = underruns > underruns_seen;
+        underruns_seen = underruns;
+        if !ran_dry {
+            let out = sound_out || packets.ahead() <= 0.0;
+            if read_waiting && out && !waiting_for_picture && !ended {
+                ran_dry = true;
+                timeline.hold();
+            }
+        } else if !read_waiting
+            && (packets.ahead() >= ENOUGH_TO_GO_ON || shared.read_out.load(Ordering::Relaxed))
+        {
+            ran_dry = false;
+            if !paused && !ended {
+                timeline.run();
+            }
         }
 
         let vsync = if display.refresh_hz > 1.0 {
@@ -2715,6 +2886,7 @@ fn render_loop(
         s.pictures = pictures.0;
         s.picture_gpu_ms = gpu_peak.1;
         s.late = late;
+        s.waiting = ran_dry || (waiting_for_picture && read_waiting);
         if s.info.as_ref() != Some(&info) {
             s.info = Some(info.clone());
         }
@@ -2753,7 +2925,7 @@ mod tests {
 
     fn options(language: &str) -> Options {
         Options {
-            path: String::new(),
+            opened: Opened::File(String::new()),
             hardware: false,
             mode: HdrMode::default(),
             dolby_vision: true,

@@ -11,6 +11,9 @@ use std::ptr::NonNull;
 use bsv_display::policy::{self, Output, Primaries, Signal, SourceTransfer};
 
 mod ffi;
+mod loopback;
+
+pub use loopback::Loopback;
 
 #[derive(Debug)]
 pub struct Error(pub String);
@@ -427,6 +430,18 @@ pub struct Chapter {
 /// The open file: hands out packets in the order they are stored.
 pub struct Source {
     ptr: NonNull<ffi::bsv_source>,
+    /// For a stream: what its reads ask while they wait. The C side keeps a pointer to it
+    /// for as long as the source is open.
+    _stop: Option<Box<Stop>>,
+}
+
+/// Answers whether a read that is waiting for the network should give up.
+type Stop = Box<dyn Fn() -> bool + Send + Sync>;
+
+extern "C" fn stop_trampoline(user: *mut c_void) -> c_int {
+    // SAFETY: `user` is the `Stop` that `Source::open_stream` boxed, alive while the source is.
+    let stop = unsafe { &*(user as *const Stop) };
+    stop() as c_int
 }
 
 // SAFETY: the source is only ever used from the one thread that owns it.
@@ -442,7 +457,42 @@ impl Source {
             ffi::bsv_source_open(c_path.as_ptr(), error.as_mut_ptr(), error.len() as c_int)
         };
         NonNull::new(ptr)
-            .map(|ptr| Source { ptr })
+            .map(|ptr| Source { ptr, _stop: None })
+            .ok_or_else(|| Error(text(&error)))
+    }
+
+    /// Open a video that another program on this machine is still downloading, at the address
+    /// it serves it from. This is the only way the engine makes a connection, and it takes
+    /// nothing but an address already known to name this machine.
+    ///
+    /// A read of such a source waits for as long as the data takes to arrive. `stop` is asked
+    /// meanwhile, from whichever thread is reading: once it answers `true`, opening, reading
+    /// and seeking fail at once instead of waiting. When it answers `false` again the source
+    /// can be used as before, beginning with a seek.
+    pub fn open_stream(
+        address: &Loopback,
+        stop: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Result<Source, Error> {
+        let c_url = CString::new(address.as_str())
+            .map_err(|_| Error("the address contains a NUL byte".into()))?;
+        let stop: Box<Stop> = Box::new(Box::new(stop));
+        let mut error = [0 as c_char; 256];
+        // SAFETY: the buffers outlive the call, and `stop` lives in the source it is given to
+        // (or, when nothing is opened, to the end of this function, past the last call of it).
+        let ptr = unsafe {
+            ffi::bsv_source_open_stream(
+                c_url.as_ptr(),
+                Some(stop_trampoline),
+                &*stop as *const Stop as *mut c_void,
+                error.as_mut_ptr(),
+                error.len() as c_int,
+            )
+        };
+        NonNull::new(ptr)
+            .map(|ptr| Source {
+                ptr,
+                _stop: Some(stop),
+            })
             .ok_or_else(|| Error(text(&error)))
     }
 
@@ -456,7 +506,7 @@ impl Source {
             ffi::bsv_source_open_sidecar(c_path.as_ptr(), error.as_mut_ptr(), error.len() as c_int)
         };
         NonNull::new(ptr)
-            .map(|ptr| Source { ptr })
+            .map(|ptr| Source { ptr, _stop: None })
             .ok_or_else(|| Error(text(&error)))
     }
 
@@ -471,7 +521,7 @@ impl Source {
             ffi::bsv_source_open_sound(c_path.as_ptr(), error.as_mut_ptr(), error.len() as c_int)
         };
         NonNull::new(ptr)
-            .map(|ptr| Source { ptr })
+            .map(|ptr| Source { ptr, _stop: None })
             .ok_or_else(|| Error(text(&error)))
     }
 
@@ -493,7 +543,7 @@ impl Source {
             )
         };
         NonNull::new(ptr)
-            .map(|ptr| (Source { ptr }, duration))
+            .map(|ptr| (Source { ptr, _stop: None }, duration))
             .ok_or_else(|| Error(text(&error)))
     }
 

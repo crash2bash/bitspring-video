@@ -182,7 +182,7 @@ fn hex(byte: u8) -> Option<u8> {
 }
 
 /// "%20" back to a space, for paths written as file: addresses.
-fn unescape(text: &str) -> String {
+pub(crate) fn unescape(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
@@ -1079,6 +1079,17 @@ mod tests {
         assert_eq!(found[0], folder.join("one.mkv"));
         assert_eq!(found[1], folder.join("sub/two.mkv"));
         assert!(found[2].to_string_lossy().ends_with("four and a half.mkv"));
+    }
+
+    #[test]
+    fn a_playlist_cannot_name_a_stream() {
+        // An address on this machine is played when a person opens it (see `stream`), and
+        // only then: written in a playlist it is passed over like any other address.
+        let folder = Path::new(if cfg!(windows) { "C:\\lists" } else { "/lists" });
+        let text = "http://127.0.0.1:53211/0123456789abcdef0123456789abcdef/\
+                    08ada5a7a6183aae1e09d831df6748d566095a10/1/Sintel.mp4\n\
+                    http://localhost:8080/film.mkv\nhttp://[::1]:8080/film.mkv\none.mkv\n";
+        assert_eq!(parse_playlist(text, folder), [folder.join("one.mkv")]);
     }
 
     #[test]
