@@ -42,7 +42,15 @@ class Model(private val host: () -> Long, val storage: Storage, val computers: C
         if (host != 0L) state = PlayerState.parse(Core.state(host))
     }
 
+    /**
+     * Why a film on a computer was not opened, for the screen where films are chosen: said
+     * by the interface, since the core was never asked. Gone at the next attempt.
+     */
+    var notice by mutableStateOf<String?>(null)
+        private set
+
     fun play(path: String) {
+        notice = null
         if (path.startsWith("http://")) {
             playAgain(path)
             return
@@ -55,33 +63,58 @@ class Model(private val host: () -> Long, val storage: Storage, val computers: C
 
     /** Play a film of [computer]'s, [path] as its listing gave it. */
     fun playShared(computer: Computers.Found, path: String) {
-        scope.launch {
-            // A pass made now: the film may take hours, and the computer proves itself anew.
-            val address = withContext(Dispatchers.IO) { computers.address(computer, path, fresh = true) } ?: return@launch
-            controls = false
-            sheet = Sheet.None
-            send("open $address")
-            refresh()
+        notice = null
+        scope.launch { open(computer, path) }
+    }
+
+    /**
+     * The core is given a film's address only once the computer has proved, now, that it is
+     * the one this television was let in by: with a pass made for this film, which may take
+     * hours. Otherwise nothing is asked of whatever answers there, and the person is told.
+     */
+    private suspend fun open(computer: Computers.Found, path: String) {
+        val address = withContext(Dispatchers.IO) { computers.address(computer, path, fresh = true) }
+        if (address == null) {
+            notice = L(
+                "\"${computer.name}\" does not answer, no longer lets this television in, " +
+                    "or what answers in its name is not the computer that did.",
+                "«${computer.name}» не отвечает, больше не пускает этот телевизор, " +
+                    "или под его именем отвечает не тот компьютер.",
+            )
+            return
         }
+        controls = false
+        sheet = Sheet.None
+        send("open $address")
+        refresh()
     }
 
     /**
      * A film on a computer is remembered by the address it was played from, which names
      * the computer (`http://host:port/<computer>/<pass>/file/<path>`). A network hands
-     * addresses out anew and a pass lasts some hours, so both are made again from where
-     * that computer answers now. If it does not, the old address is tried, and the player
-     * says that it cannot be opened.
+     * addresses out anew and a pass lasts some hours, so only the computer's name for
+     * itself and the path are taken from it: where that computer answers now is found, it
+     * proves itself, and a pass is made. The remembered address itself is never opened: by
+     * now something else may be answering there.
      */
     private fun playAgain(address: String) {
         val parts = address.removePrefix("http://").split('/', limit = 5)
-        val now = parts.getOrNull(1)?.let { id -> found.firstOrNull { it.id == id } }
-        val path = parts.getOrNull(4)
-        if (now == null || path == null || parts.getOrNull(3) != "file") {
-            send("open $address")
-            refresh()
+        val id = parts.getOrNull(1)?.takeIf { it.length == 16 }
+        val path = parts.getOrNull(4)?.takeIf { it.isNotEmpty() }
+        val absent = L(
+            "The computer this film is on is not answering on this network.",
+            "Компьютер, на котором лежит этот фильм, сейчас не отвечает в этой сети.",
+        )
+        if (id == null || path == null || parts.getOrNull(2)?.length != 32 || parts.getOrNull(3) != "file") {
+            notice = absent
             return
         }
-        playShared(now, path)
+        scope.launch {
+            // The network may not have been asked yet, just after the player was started.
+            val now = found.firstOrNull { it.id == id }
+                ?: withContext(Dispatchers.IO) { computers.search() }.firstOrNull { it.id == id }
+            if (now == null) notice = absent else open(now, path)
+        }
     }
 
     /** Back to where a film is chosen. */

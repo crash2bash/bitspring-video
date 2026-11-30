@@ -268,7 +268,7 @@ fun Home(model: Model) {
                 }
             }
         }
-        state.error?.let { error ->
+        (model.notice ?: state.error)?.let { error ->
             Line(
                 error,
                 Type.body,

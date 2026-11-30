@@ -55,9 +55,11 @@ const REQUEST_TIME: Duration = Duration::from_secs(10);
 /// How long a television's request to be let in stands, and how many may be made in ten minutes.
 const ASKING_STANDS: Duration = Duration::from_secs(120);
 const MOST_ASKINGS: usize = 6;
-/// How long a pass is good for, and how many are kept: the oldest goes when there are more.
+/// How long a pass is good for; how many are kept in all; and how many of one television at
+/// one address, whose older ones go when it asks for more.
 const PASS_LASTS: Duration = Duration::from_secs(12 * 3600);
 const MOST_PASSES: usize = 64;
+const MOST_PASSES_OF_ONE: usize = 2;
 
 /// What is asked of whoever starts the server: a television wants in. Given its name and the
 /// code it shows; answers whether the person lets it in. Called on a thread of the server's
@@ -107,9 +109,14 @@ struct Request {
 /// key on both sides, never the key.
 struct Pass {
     token: String,
+    /// Which television's it is (see [`television_id`]).
+    who: String,
     /// The address it was made for: it is no use from another.
     from: IpAddr,
     since: Instant,
+    /// Something was asked by it. Only the holder of the key can work a pass out, so one
+    /// that was used is a real television's, and is the last to make room for others.
+    used: bool,
 }
 
 struct State {
@@ -386,8 +393,10 @@ impl State {
         let mut passes = self.passes.lock().unwrap();
         passes.retain(|pass| pass.since.elapsed() < PASS_LASTS);
         // Every pass is looked at, so that how long it takes says nothing of which matched.
-        passes.iter().fold(false, |found, pass| {
-            (same(&pass.token, token) && pass.from == from) | found
+        passes.iter_mut().fold(false, |found, pass| {
+            let this = same(&pass.token, token) & (pass.from == from);
+            pass.used |= this;
+            this | found
         })
     }
 
@@ -395,23 +404,43 @@ impl State {
     /// television is known by, `theirs` a number of its making, `address` where it finds
     /// itself speaking to. The answer is a number of ours and the proof; and from now on
     /// that television, at `from`, is admitted by the pass that goes with them.
+    ///
+    /// What a television is known by is said aloud on the network, so anyone there can ask
+    /// this in its name, though without the key they can neither check the answer nor work
+    /// the pass out. Such asking must not cost a television its pass: asking again replaces
+    /// only the older passes of the same television at the same address, and when there
+    /// are too many in all, the ones nothing was ever asked by go first.
     fn prove(&self, who: &str, theirs: &str, address: &str, from: IpAddr) -> Option<String> {
-        let key = {
+        let (key, who) = {
             let kept = self.kept.lock().unwrap();
             kept.televisions
                 .iter()
-                .find(|t| same(&television_id(&t.key), who))
-                .map(|t| t.key.clone())?
+                .map(|t| (t.key.clone(), television_id(&t.key)))
+                .find(|(_, id)| same(id, who))?
         };
         let ours = random_hex(16).ok()?;
         let mut passes = self.passes.lock().unwrap();
+        passes.retain(|pass| pass.since.elapsed() < PASS_LASTS);
+        let mut of_this_one = passes
+            .iter()
+            .filter(|pass| pass.from == from && pass.who == who)
+            .count();
+        // From the oldest on, until there is room for the new one.
+        passes.retain(|pass| {
+            let goes = of_this_one >= MOST_PASSES_OF_ONE && pass.from == from && pass.who == who;
+            of_this_one -= usize::from(goes);
+            !goes
+        });
         while passes.len() >= MOST_PASSES {
-            passes.pop_front();
+            let at = passes.iter().position(|pass| !pass.used).unwrap_or(0);
+            passes.remove(at);
         }
         passes.push_back(Pass {
             token: pass(&key, theirs, &ours, address),
+            who,
             from,
             since: Instant::now(),
+            used: false,
         });
         Some(format!(
             r#"{{"number":"{ours}","proof":"{}"}}"#,
@@ -1263,6 +1292,50 @@ mod tests {
         let (status, body) = get(port, &format!("/{id}/{token}/file/0/One.mkv"), None);
         assert!(status.contains("200"), "{status}");
         assert_eq!(body, b"0123456789");
+
+        // Asking for proofs in the television's name, from many other addresses and far
+        // more often than passes are kept, does not cost the television its pass.
+        for round in 0..4 * MOST_PASSES {
+            let from = IpAddr::from([192, 168, 7, (round % 200) as u8 + 2]);
+            assert!(share.state.prove(&who, &theirs, &address, from).is_some());
+        }
+        assert!(share.state.passes.lock().unwrap().len() <= MOST_PASSES);
+        assert!(
+            get(port, &format!("/{id}/{token}/list"), None)
+                .0
+                .contains("200"),
+            "the television's pass was pushed out"
+        );
+        // And the television asking again itself keeps its newest, the one in use among them.
+        let mut newest = String::new();
+        for round in 0..5 {
+            let theirs = format!("{round:032x}");
+            let answer =
+                String::from_utf8_lossy(&get(port, &format!("/prove?t={who}&n={theirs}"), None).1)
+                    .into_owned();
+            let at = answer.find(r#""number":""#).unwrap() + 10;
+            newest = pass(&key, &theirs, &answer[at..at + 32], &address);
+        }
+        let own = |state: &State| {
+            let passes = state.passes.lock().unwrap();
+            passes
+                .iter()
+                .filter(|pass| pass.who == who && pass.from.is_loopback())
+                .count()
+        };
+        assert_eq!(own(&share.state), MOST_PASSES_OF_ONE);
+        // Its older ones made room, the first among them.
+        assert!(
+            get(port, &format!("/{id}/{token}/list"), None)
+                .0
+                .contains("404")
+        );
+        let token = newest;
+        assert!(
+            get(port, &format!("/{id}/{token}/list"), None)
+                .0
+                .contains("200")
+        );
         let (status, body) = get(
             port,
             &format!("/{id}/{token}/file/0/One.mkv"),

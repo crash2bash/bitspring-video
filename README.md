@@ -278,9 +278,14 @@ checks the proof before it asks for anything, so a device that answers the searc
 computer's name learns nothing and is shown as not being that computer. From the same
 numbers both sides work out a pass, which is what the folders and films are asked by: it
 lasts twelve hours, not past the computer's player being closed, and is good only from the
-television's own address. On its side the television connects only to a numbered address of
-a private network that the person chose in its interface: nothing in a file or a playlist
-can send it there. The network's own traffic is not encrypted, so this is for a home network
+television's own address. A television's name on the network can be read by anyone there,
+and proofs asked for in it; that costs the television nothing, since asking again replaces
+only the passes of the same television at the same address, and when too many are kept the
+ones nothing was ever asked by go first. On its side the television connects only to a
+numbered address of a private network that the person chose in its interface: nothing in a
+file or a playlist can send it there. A film to continue is remembered by its computer and
+its path, and is opened again only where that computer answers and proves itself now; where
+it once was is not asked, and if the computer is away the television says so. The network's own traffic is not encrypted, so this is for a home network
 and the people on it, not for anything wider: someone listening on it sees which films are
 watched, could see the key at the moment a television is let in, and could use a pass
 while it lasts by taking the television's address.
