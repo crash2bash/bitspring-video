@@ -398,6 +398,7 @@ impl Host {
             subtitle_delay: recalled.subtitle_delay,
             picture: self.picture,
             night: self.prefs.night_mode,
+            clear_speech: self.prefs.clear_speech,
             sound_device: self.prefs.sound_output(),
             volume: self.volume,
             muted: self.muted,
@@ -466,6 +467,7 @@ impl Host {
             }
             "dolbyVision" => self.send(Command::SetDolbyVision(self.prefs.dolby_vision)),
             "nightMode" => self.send(Command::SetNight(self.prefs.night_mode)),
+            "clearSpeech" => self.send(Command::SetClearSpeech(self.prefs.clear_speech)),
             "levelLoudness" => {
                 let on = self.prefs.level_loudness;
                 let cache = Preferences::print_cache(&self.preferences_path);

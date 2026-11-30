@@ -361,6 +361,7 @@ struct SettingsState {
     audio_delay: f32,
     auto_next: bool,
     night_mode: bool,
+    clear_speech: bool,
     level_loudness: bool,
     /// "button", "auto", "off".
     skip_segments: String,
@@ -605,6 +606,7 @@ impl State {
             audio_delay: prefs.audio_delay_ms,
             auto_next: prefs.auto_next,
             night_mode: prefs.night_mode,
+            clear_speech: prefs.clear_speech,
             level_loudness: prefs.level_loudness,
             skip_segments: prefs.skip_segments.clone(),
             sound_device: prefs.sound_device.clone(),

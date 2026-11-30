@@ -923,6 +923,13 @@ impl AudioDecoder {
         // SAFETY: plain call on an owned decoder.
         unsafe { ffi::bsv_audio_flush(self.ptr.as_ptr()) };
     }
+
+    /// Where channels are folded down (5.1 to stereo), put the centre, which carries the
+    /// voices, in louder and the rest quieter. From the next sound decoded.
+    pub fn set_clear_speech(&mut self, on: bool) {
+        // SAFETY: plain call on an owned decoder.
+        unsafe { ffi::bsv_audio_set_clear_speech(self.ptr.as_ptr(), on as c_int) };
+    }
 }
 
 impl Drop for AudioDecoder {

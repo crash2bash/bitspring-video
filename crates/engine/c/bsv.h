@@ -202,6 +202,8 @@ int bsv_audio_send(bsv_audio *a, void *avpacket);
 // 0: wants another packet. 2: nothing left after the end. Negative: error.
 int bsv_audio_receive(bsv_audio *a, const float **samples, int *frames, double *pts);
 void bsv_audio_flush(bsv_audio *a);
+// Fold channels down with the centre louder and the rest quieter, or as usual.
+void bsv_audio_set_clear_speech(bsv_audio *a, int on);
 
 // ---- Still pictures -------------------------------------------------------------------------
 

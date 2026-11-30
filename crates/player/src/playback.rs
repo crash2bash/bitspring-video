@@ -121,6 +121,8 @@ pub struct Options {
     pub picture: Picture,
     /// Loud passages brought down towards the speech.
     pub night: bool,
+    /// Voices louder when channels are folded down.
+    pub clear_speech: bool,
     /// The sound output to play through, by its id; `None` for the one the system uses.
     pub sound_device: Option<String>,
     /// 0.0 to 1.0.
@@ -199,6 +201,8 @@ pub enum Command {
     SetPicture(Picture),
     /// Bring loud passages down towards the speech, or not.
     SetNight(bool),
+    /// Fold 5.1 down with the voices louder, or as usual.
+    SetClearSpeech(bool),
     /// Play the whole file this many dB louder (negative: quieter), to even it out with
     /// others. Reached gradually.
     SetLevel(f64),
@@ -704,6 +708,8 @@ struct Shared {
     read_ahead: AtomicU64,
     /// Night mode, which the reading thread puts on the sound after a jump.
     night: AtomicBool,
+    /// Clear speech, likewise.
+    clear_speech: AtomicBool,
     /// The seek the reading thread has got to: behind `generation` while a newer one is on
     /// its way to it.
     reading_for: AtomicU64,
@@ -727,6 +733,7 @@ impl Shared {
             speed: AtomicU64::new(1.0f64.to_bits()),
             read_ahead: AtomicU64::new(0.0f64.to_bits()),
             night: AtomicBool::new(false),
+            clear_speech: AtomicBool::new(false),
             reading_for: AtomicU64::new(0),
             reading_since: AtomicU64::new(0),
             read_out: AtomicBool::new(false),
@@ -1730,6 +1737,8 @@ fn read_loop(mut source: Source, reading: Reading) {
             // Sound is silenced first: once the video thread sees the flush, the device's clock
             // no longer reports the old position.
             if let Some(path) = &mut sound {
+                path.decoder
+                    .set_clear_speech(shared.clear_speech.load(Ordering::Relaxed));
                 path.flush(shared.speed(), shared.night.load(Ordering::Relaxed));
             }
             video.clear();
@@ -2319,6 +2328,10 @@ fn render_loop(
     if options.night {
         pending.push_back(Command::SetNight(true));
     }
+    let mut clear_speech = false;
+    if options.clear_speech {
+        pending.push_back(Command::SetClearSpeech(true));
+    }
     let mut speed = 1.0;
     let mut subtitle_delay = 0.0;
     if options.subtitle_delay != 0.0 {
@@ -2382,6 +2395,14 @@ fn render_loop(
                 }
                 Ok(Command::SetLevel(db)) => level_wanted = db,
                 Ok(Command::SetFade(share)) => fade = share.clamp(0.0, 1.0),
+                Ok(Command::SetClearSpeech(wanted)) => {
+                    if wanted != clear_speech {
+                        clear_speech = wanted;
+                        shared.clear_speech.store(wanted, Ordering::Relaxed);
+                        // The sound is made again from here with the new mix.
+                        jump = Some((timeline.position(), None, None, None));
+                    }
+                }
                 Ok(Command::SetNight(wanted)) => {
                     if wanted != night {
                         night = wanted;
@@ -2945,6 +2966,7 @@ mod tests {
             subtitle_delay: 0.0,
             picture: Picture::default(),
             night: false,
+            clear_speech: false,
             sound_device: None,
             volume: 1.0,
             muted: false,

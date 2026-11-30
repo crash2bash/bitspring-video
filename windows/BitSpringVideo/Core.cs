@@ -382,6 +382,8 @@ internal sealed class SettingsInfo
     public bool NightMode;
     /// <summary>Every file played at about the same loudness.</summary>
     public bool LevelLoudness = true;
+    /// <summary>5.1 folded down to stereo with the voices louder.</summary>
+    public bool ClearSpeech;
     /// <summary>At an episode's opening and credits: "button", "auto" (skipped as they begin), "off".</summary>
     public string SkipSegments = "button";
     /// <summary>The sound output chosen, by its id; empty for the system's own. Its name is kept for while it is not connected.</summary>

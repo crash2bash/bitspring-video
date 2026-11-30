@@ -456,6 +456,10 @@ public sealed partial class MainWindow
         sound.Add(Row(L("Night sound", "Ночной звук"), night));
         sound.Add(Text(L("Quiet speech raised and loud passages brought down, for late evenings and thin walls.",
                 "Тихая речь громче, громкие сцены тише: для позднего вечера и тонких стен."), 11, quiet: true));
+        var speech = new ToggleSwitch { IsOn = settings.ClearSpeech, OnContent = "", OffContent = "", MinWidth = 0 };
+        speech.Toggled += (_, _) => Set("clearSpeech", speech.IsOn ? "1" : "0");
+        sound.Add(Row(L("Clear speech", "Чёткая речь"), speech));
+        sound.Add(Text(ClearSpeechNote(s), 11, quiet: true));
         var level = new ToggleSwitch { IsOn = settings.LevelLoudness, OnContent = "", OffContent = "", MinWidth = 0 };
         level.Toggled += (_, _) => Set("levelLoudness", level.IsOn ? "1" : "0");
         sound.Add(Row(L("Even loudness", "Ровная громкость"), level));
@@ -505,6 +509,17 @@ public sealed partial class MainWindow
     }
 
     /// <summary>One or two sentences for the upscaling preset that is on: what it does and what it is for.</summary>
+    /// <summary>What clear speech does, and whether it does anything to the sound playing.</summary>
+    private static string ClearSpeechNote(PlayerState s)
+    {
+        var what = L("When 5.1 is folded down to stereo, voices louder and music and effects quieter.",
+            "Когда 5.1 сводится в стерео, голоса громче, а музыка и эффекты тише.");
+        if (!s.Settings.ClearSpeech || s.Sound is not SoundInfo sound) return what;
+        return what + " " + (sound.Channels > sound.DeviceChannels
+            ? L("At work now.", "Сейчас работает.")
+            : L("Not needed now: nothing is folded down.", "Сейчас не нужна: звук не сводится."));
+    }
+
     /// <summary>What evening out does, and what it does to the file playing.</summary>
     private static string LevelNote(PlayerState s)
     {

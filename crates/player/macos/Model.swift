@@ -147,6 +147,8 @@ struct SettingsInfo: Codable, Equatable {
     var nightMode: Bool
     /// Every file played at about the same loudness.
     var levelLoudness: Bool
+    /// 5.1 folded down to stereo with the voices louder.
+    var clearSpeech: Bool
     /// At an episode's opening and credits: "button", "auto" (skipped as they begin), "off".
     var skipSegments: String
     /// The sound output chosen, by its id; empty for the system's own. Its name is kept for
@@ -166,7 +168,7 @@ struct SettingsInfo: Codable, Equatable {
         displayPeak: nil, reportedPeak: 0, quality: "high", upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, dolbyVision: true,
         subtitleScale: 1,
         subtitleNits: 203, subtitleColor: "white", subtitleBackground: "outline", subtitleHeight: 0, subtitleInBars: true, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,
-        levelLoudness: true, skipSegments: "button", soundDevice: "", soundDeviceName: "", soundDevices: [], systemDevice: nil)
+        levelLoudness: true, clearSpeech: false, skipSegments: "button", soundDevice: "", soundDeviceName: "", soundDevices: [], systemDevice: nil)
 }
 
 /// The opening or the credits playing now, which a button skips.

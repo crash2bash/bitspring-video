@@ -1282,6 +1282,9 @@ struct bsv_audio {
     int buffer_frames;
     double next_pts;
     int draining;
+    // Folding channels down, the centre (where the voices are) goes in louder and the rest
+    // quieter.
+    int clear_speech;
 };
 
 void bsv_audio_close(bsv_audio *a)
@@ -1364,6 +1367,12 @@ static int prepare_converter(bsv_audio *a, const AVFrame *frame)
     if (ret >= 0) {
         // When channels are folded down, scale so the sum cannot clip.
         av_opt_set_double(a->swr, "rematrix_maxval", 1.0, 0);
+        if (a->clear_speech) {
+            // The usual fold puts the centre in at -3 dB, the surrounds at -3 and the bass
+            // channel not at all; here the centre goes in at +3 and the surrounds at -6.
+            av_opt_set_double(a->swr, "center_mix_level", 1.4125, 0);
+            av_opt_set_double(a->swr, "surround_mix_level", 0.5, 0);
+        }
         ret = swr_init(a->swr);
     }
     av_channel_layout_uninit(&a->in_layout);
@@ -1435,6 +1444,16 @@ int bsv_audio_receive(bsv_audio *a, const float **samples, int *frames, double *
     *pts = frame_pts;
     a->next_pts = frame_pts + n / (double) a->out_rate;
     return 1;
+}
+
+void bsv_audio_set_clear_speech(bsv_audio *a, int on)
+{
+    if (a->clear_speech == !!on)
+        return;
+    a->clear_speech = !!on;
+    // Made again with the new mix for the next frame.
+    swr_free(&a->swr);
+    a->in_format = AV_SAMPLE_FMT_NONE;
 }
 
 void bsv_audio_flush(bsv_audio *a)

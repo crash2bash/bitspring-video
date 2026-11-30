@@ -217,6 +217,19 @@ private struct SettingsPanel: View {
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
+                row(L("Clear speech", "Чёткая речь")) {
+                    Toggle("", isOn: Binding(
+                        get: { settings.clearSpeech },
+                        set: { model.set("clearSpeech", $0 ? "1" : "0") }))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .tint(Color.porcelain.opacity(0.85))
+                }
+                Text(clearSpeechNote)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
                 row(L("Even loudness", "Ровная громкость")) {
                     Toggle("", isOn: Binding(
                         get: { settings.levelLoudness },
@@ -287,6 +300,18 @@ private struct SettingsPanel: View {
     }
 
     // MARK: What the chosen preset does
+
+    /// What clear speech does, and whether it does anything to the sound playing: only a
+    /// track of more channels than the output has is folded down.
+    private var clearSpeechNote: String {
+        let what = L(
+            "When 5.1 is folded down to stereo, voices louder and music and effects quieter.",
+            "Когда 5.1 сводится в стерео, голоса громче, а музыка и эффекты тише.")
+        guard settings.clearSpeech, let sound = model.status.sound else { return what }
+        return what + " " + (sound.channels > sound.deviceChannels
+            ? L("At work now.", "Сейчас работает.")
+            : L("Not needed now: nothing is folded down.", "Сейчас не нужна: звук не сводится."))
+    }
 
     /// What evening out does, and what it does to the file playing.
     private var levelNote: String {

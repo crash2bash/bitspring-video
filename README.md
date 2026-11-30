@@ -67,6 +67,10 @@ Early. What works today, on the Mac:
 - Night sound, in the settings: quiet speech raised and loud passages brought down
   (FFmpeg's compand, then a limiter). On ten minutes of an action film the loudness range
   went from 12.8 LU to 5.8 at much the same loudness; the picture still meets its sound
+- Clear speech, in the settings: when a track of more channels than the output has (5.1 on
+  stereo) is folded down, the centre, where the voices are, goes in at +3 dB instead of −3 and
+  the surrounds at −6. Measured on tones: a voice comes out 4.3 dB louder and the surrounds
+  4.7 dB quieter than in the usual fold
 - Even loudness between files, on unless switched off in the settings: each file is measured
   as broadcasters do (ITU-R BS.1770, from twenty stretches of 15 s across it, as it comes out
   of the player's mix-down), and played louder or quieter as a whole, towards −24 LUFS, by

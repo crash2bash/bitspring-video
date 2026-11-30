@@ -293,6 +293,7 @@ unsafe extern "C" {
         pts: *mut c_double,
     ) -> c_int;
     pub fn bsv_audio_flush(a: *mut bsv_audio);
+    pub fn bsv_audio_set_clear_speech(a: *mut bsv_audio, on: c_int);
 
     #[cfg(target_os = "macos")]
     pub fn bsv_gpu_create_metal(

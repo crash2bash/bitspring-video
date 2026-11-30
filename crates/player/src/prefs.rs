@@ -57,6 +57,8 @@ pub struct Preferences {
     pub sound_device_name: String,
     /// Every file played at about the same loudness: quiet ones louder, loud ones quieter.
     pub level_loudness: bool,
+    /// When 5.1 is folded down to stereo, the voices (the centre) louder and the rest quieter.
+    pub clear_speech: bool,
     /// At an episode's opening and its credits: "button" (offer to skip them), "auto" (skip
     /// them as they begin), "off".
     pub skip_segments: String,
@@ -87,6 +89,7 @@ impl Default for Preferences {
             sound_device: String::new(),
             sound_device_name: String::new(),
             level_loudness: true,
+            clear_speech: false,
             skip_segments: "button".into(),
         }
     }
@@ -202,6 +205,7 @@ impl Preferences {
             "autoNext" => self.auto_next = matches!(value.trim(), "1" | "true"),
             "nightMode" => self.night_mode = matches!(value.trim(), "1" | "true"),
             "soundDevice" => self.sound_device = value.trim().to_string(),
+            "clearSpeech" => self.clear_speech = matches!(value.trim(), "1" | "true"),
             "levelLoudness" => self.level_loudness = matches!(value.trim(), "1" | "true"),
             "skipSegments" => self.skip_segments = value.trim().to_string(),
             _ => return false,
