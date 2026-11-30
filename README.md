@@ -36,6 +36,10 @@ Early. What works today, on the Mac:
   them can stand higher above the bottom (up to a quarter of the picture), and text goes
   into the black bar below a film wider than the window, while signs placed on the picture
   stay on it (libass's margins). Tried on a 2.4:1 film in a 16:9 window
+- Two subtitle tracks at once, for two languages: a track of text chosen under "Also at the
+  top" in the subtitles menu is shown at the top while the other stays at the bottom (inside
+  the file or a file beside it; the top one is text only). The next file starts with a track
+  in the same language at the top, when it has one inside it
 - Subtitle files outside the video: those whose name begins with the video's (`film.srt`,
   `film.ru.ass`, `film [Group].ass`), beside it or up to three folders below it (`Subs/`,
   `RUS Subs/[Group]/`), with the fonts from a `Fonts` folder near them; and any subtitle

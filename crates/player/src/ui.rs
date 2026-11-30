@@ -145,6 +145,12 @@ pub fn parse(text: &str) -> Option<Request> {
             "off" => None,
             _ => Some(number()? as i32),
         })),
+        "second-subtitle-track" => {
+            Request::Player(Command::SelectSecondSubtitle(match argument.trim() {
+                "off" => None,
+                _ => Some(number()? as i32),
+            }))
+        }
         "controls" => Request::ControlsVisible(argument.trim() == "1"),
         "set" => {
             let (key, value) = argument.split_once(' ').unwrap_or((argument, ""));
@@ -302,6 +308,8 @@ pub struct State {
     subtitle_tracks: Vec<TrackState>,
     audio_track: Option<i32>,
     subtitle_track: Option<i32>,
+    /// The track of text shown at the top as well.
+    second_subtitle_track: Option<i32>,
     chapters: Vec<ChapterState>,
     /// The chapter playing, by its place in `chapters`.
     chapter: Option<usize>,
@@ -665,6 +673,7 @@ impl State {
                 subtitle_tracks: Vec::new(),
                 audio_track: None,
                 subtitle_track: None,
+                second_subtitle_track: None,
                 chapters: Vec::new(),
                 chapter: None,
                 skip: None,
@@ -786,6 +795,7 @@ impl State {
             subtitle_tracks: track_states(&status.tracks, bsv_engine::TrackKind::Subtitle),
             audio_track: status.audio_track,
             subtitle_track: status.subtitle_track,
+            second_subtitle_track: status.second_subtitle_track,
             chapters: status
                 .chapters
                 .iter()

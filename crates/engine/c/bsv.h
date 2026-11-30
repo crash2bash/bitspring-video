@@ -62,7 +62,7 @@ struct bsv_audio_info {
     int channels;
 };
 
-enum bsv_packet_kind { BSV_PACKET_VIDEO = 1, BSV_PACKET_AUDIO = 2, BSV_PACKET_SUBTITLE = 3 };
+enum bsv_packet_kind { BSV_PACKET_VIDEO = 1, BSV_PACKET_AUDIO = 2, BSV_PACKET_SUBTITLE = 3, BSV_PACKET_SUBTITLE2 = 4 };
 
 // A sound or subtitle stream the user can choose.
 struct bsv_track {
@@ -118,6 +118,7 @@ int bsv_source_subtitle_index(const bsv_source *s);
 // Read another stream from now on. The matching decoder must be opened again afterwards.
 int bsv_source_select_audio(bsv_source *s, int index);   // -1 for none
 int bsv_source_select_subtitle(bsv_source *s, int index); // -1 for none
+int bsv_source_select_subtitle2(bsv_source *s, int index); // a second track at once; -1 for none
 // A chapter of the file, on the same timeline as everything else: seconds from the start.
 struct bsv_chapter {
     double start, end;      // end is 0 when the file does not say
@@ -135,6 +136,7 @@ typedef struct bsv_subdec bsv_subdec;
 typedef struct bsv_sub_event bsv_sub_event;
 
 bsv_subdec *bsv_subdec_open(const bsv_source *s, char *error, int error_len);
+bsv_subdec *bsv_subdec_open2(const bsv_source *s, char *error, int error_len);
 void bsv_subdec_close(bsv_subdec *d);
 int bsv_subdec_is_bitmap(const bsv_subdec *d);
 // The stream's own ASS header, or NULL when the subtitles are plain text or pictures.
@@ -324,6 +326,10 @@ void bsv_gpu_subs_add_font(bsv_gpu *g, const char *name, const void *data, int l
 void bsv_gpu_subs_begin(bsv_gpu *g, int kind, const char *header, int header_len, int video_w, int video_h);
 // After a seek: forget the events received so far.
 void bsv_gpu_subs_clear(bsv_gpu *g);
+// A second track of text, at the top; `on` 0 puts it away.
+void bsv_gpu_subs2_begin(bsv_gpu *g, int on, const char *header, int header_len, int video_w, int video_h);
+void bsv_gpu_subs2_clear(bsv_gpu *g);
+void bsv_gpu_subs2_push(bsv_gpu *g, bsv_sub_event *e);
 // Show each subtitle this many seconds after the moment it is timed for (negative: before).
 void bsv_gpu_subs_set_delay(bsv_gpu *g, double seconds);
 // scale: text size, 1 as styled. nits: how bright subtitle white is, 0 for the usual SDR white.

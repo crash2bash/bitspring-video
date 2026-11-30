@@ -1046,6 +1046,16 @@ private struct Transport: View {
                         }
                     }
                     .pickerStyle(.inline)
+                    // A second language at the top: text only, and not the track at the bottom.
+                    if status.subtitleTrack != nil && !secondTracks.isEmpty {
+                        Picker(L("Also at the top", "Ещё сверху"), selection: secondChoice) {
+                            Text(L("None", "Нет")).tag(-1)
+                            ForEach(secondTracks) { track in
+                                Text(track.subtitleLabel).tag(track.id)
+                            }
+                        }
+                        .pickerStyle(.inline)
+                    }
                     // Moved to meet the speech when they come too early or too late.
                     if status.subtitleTrack != nil {
                         Section(subtitleDelayNote(status.subtitleDelay)) {
@@ -1208,6 +1218,17 @@ private struct Transport: View {
         Binding(
             get: { status.subtitleTrack ?? -1 },
             set: { model.send($0 < 0 ? "subtitle-track off" : "subtitle-track \($0)") })
+    }
+
+    /// The tracks that can be shown at the top: text, other than the one at the bottom.
+    private var secondTracks: [TrackInfo] {
+        status.subtitleTracks.filter { !$0.pictures && $0.id != status.subtitleTrack }
+    }
+
+    private var secondChoice: Binding<Int> {
+        Binding(
+            get: { status.secondSubtitleTrack ?? -1 },
+            set: { model.send($0 < 0 ? "second-subtitle-track off" : "second-subtitle-track \($0)") })
     }
 
     private var soundChoice: Binding<Int> {

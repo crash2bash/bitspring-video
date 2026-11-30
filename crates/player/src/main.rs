@@ -203,7 +203,7 @@ fn print_info(path: &str, args: &Args) -> Result<(), String> {
                     break 'first_frame;
                 }
             }
-            Read::Audio(_) | Read::Subtitle(_) => {}
+            Read::Audio(_) | Read::Subtitle(_) | Read::SecondSubtitle(_) => {}
             Read::End => break 'first_frame,
         }
     }

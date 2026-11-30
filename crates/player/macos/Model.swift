@@ -254,6 +254,8 @@ struct Status: Codable, Equatable {
     /// The tracks in use, by `TrackInfo.id`; nil for none.
     var audioTrack: Int?
     var subtitleTrack: Int?
+    /// A track of text shown at the top as well, in another language.
+    var secondSubtitleTrack: Int?
     /// In order; empty when the file has fewer than two.
     var chapters: [ChapterInfo]
     /// The chapter playing, by its place in `chapters`.
@@ -275,7 +277,7 @@ struct Status: Codable, Equatable {
         resumedFrom: nil, volume: 1,
         muted: false, speed: 1, subtitleDelay: 0, picture: PictureInfo(shape: 0, cut: 0, fill: false),
         thumbnail: nil, savedFrames: 0, savedFrame: nil, savedFrameError: nil, fullscreen: false, mode: "auto", video: nil, signal: nil, sound: nil,
-        audioTracks: [], subtitleTracks: [], audioTrack: nil, subtitleTrack: nil,
+        audioTracks: [], subtitleTracks: [], audioTrack: nil, subtitleTrack: nil, secondSubtitleTrack: nil,
         chapters: [], chapter: nil, skip: nil, skipped: nil, levelGain: nil, levelMeasuring: false,
         display: DisplayInfo(name: "", hdr: "unsupported", peak: 0, min: nil, headroom: 1, peakKnown: false),
         settings: .standard)

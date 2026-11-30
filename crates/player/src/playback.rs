@@ -110,6 +110,9 @@ pub struct Options {
     /// subtitles `Some(None)` is "off". They come before the languages above.
     pub audio_track: Option<i32>,
     pub subtitles: Option<Option<i32>>,
+    /// The language of the text track shown at the top as well, kept from the last file;
+    /// empty for none.
+    pub second_subtitle_language: String,
     /// The sound file to play instead of the video's own sound, by its place against the
     /// video (see [`Sidecar::place`]): the one chosen for this file before, or for the last
     /// file played from its folder.
@@ -138,6 +141,8 @@ pub enum Command {
     SelectAudio(i32),
     /// Show this subtitle track, or none.
     SelectSubtitle(Option<i32>),
+    /// Show this track of text at the top as well, or none there.
+    SelectSecondSubtitle(Option<i32>),
     /// Keep subtitles clear of this many pixels at the bottom (the controls are showing there).
     SubtitleLift(f32),
     /// How subtitles are shown: colour and background of plain text, height, the black bars.
@@ -198,6 +203,8 @@ pub struct Status {
     pub chapters: Vec<Chapter>,
     pub audio_track: Option<i32>,
     pub subtitle_track: Option<i32>,
+    /// The track shown at the top as well, in another language.
+    pub second_subtitle_track: Option<i32>,
     /// For each sound track that is a file next to the video, its place against the video.
     /// Empty for a file opened by hand, which the next episode has no counterpart of.
     pub sound_places: Vec<(i32, String)>,
@@ -736,6 +743,8 @@ enum ReaderCommand {
         generation: u64,
         audio: Option<i32>,
         subtitle: Option<Option<i32>>,
+        /// The track shown at the top as well.
+        second: Option<Option<i32>>,
     },
     /// The subtitle files there are for the video (found near it, or opened by hand), in the
     /// order of their track numbers.
@@ -755,6 +764,15 @@ enum FromReader {
         kind: Option<SubtitleKind>,
     },
     Subtitle {
+        generation: u64,
+        event: SubtitleEvent,
+    },
+    /// The same for the second track, shown at the top.
+    SecondSubtitles {
+        generation: u64,
+        kind: Option<SubtitleKind>,
+    },
+    SecondSubtitle {
         generation: u64,
         event: SubtitleEvent,
     },
@@ -1260,29 +1278,40 @@ fn send_fonts(subtitles: &str, video: &str, news: &Sender<FromReader>) {
     }
 }
 
-/// Read a whole subtitle file and send everything in it. These files are small, so this is
-/// simply done again after each seek.
-fn send_sidecar(path: &str, generation: u64, news: &Sender<FromReader>) {
+/// What a subtitle track was opened as: for the bottom, or (`second`) the top.
+fn subtitles_news(second: bool, generation: u64, kind: Option<SubtitleKind>) -> FromReader {
+    if second {
+        FromReader::SecondSubtitles { generation, kind }
+    } else {
+        FromReader::Subtitles { generation, kind }
+    }
+}
+
+fn subtitle_news(second: bool, generation: u64, event: SubtitleEvent) -> FromReader {
+    if second {
+        FromReader::SecondSubtitle { generation, event }
+    } else {
+        FromReader::Subtitle { generation, event }
+    }
+}
+
+/// Read a whole subtitle file and send everything in it, for the bottom or (`second`) the
+/// top. These files are small, so this is simply done again after each seek.
+fn send_sidecar(path: &str, generation: u64, news: &Sender<FromReader>, second: bool) {
     let opened = Source::open_sidecar(path)
         .and_then(|source| SubtitleDecoder::open(&source).map(|d| (source, d)));
     let (mut source, mut decoder) = match opened {
         Ok(pair) => pair,
         Err(e) => {
             eprintln!("[warn] subtitles cannot be shown: {e}");
-            let _ = news.send(FromReader::Subtitles {
-                generation,
-                kind: None,
-            });
+            let _ = news.send(subtitles_news(second, generation, None));
             return;
         }
     };
-    let _ = news.send(FromReader::Subtitles {
-        generation,
-        kind: Some(decoder.kind()),
-    });
+    let _ = news.send(subtitles_news(second, generation, Some(decoder.kind())));
     while let Ok(Read::Subtitle(packet)) = source.read() {
         if let Some(event) = decoder.decode(packet) {
-            let _ = news.send(FromReader::Subtitle { generation, event });
+            let _ = news.send(subtitle_news(second, generation, event));
         }
     }
 }
@@ -1300,6 +1329,21 @@ fn open_subtitles(
         None => None,
     };
     let _ = news.send(FromReader::Subtitles {
+        generation,
+        kind: decoder.as_ref().map(SubtitleDecoder::kind),
+    });
+    decoder
+}
+
+/// Open a decoder for the second subtitle track the source has selected, if it has one, and
+/// say what it is.
+fn open_second_subtitles(
+    source: &Source,
+    generation: u64,
+    news: &Sender<FromReader>,
+) -> Option<SubtitleDecoder> {
+    let decoder = SubtitleDecoder::open_second(source).ok();
+    let _ = news.send(FromReader::SecondSubtitles {
         generation,
         kind: decoder.as_ref().map(SubtitleDecoder::kind),
     });
@@ -1336,6 +1380,8 @@ fn read_loop(mut source: Source, reading: Reading) {
     // a moment after playback starts), and the one of them being shown.
     let mut sidecars: Vec<String> = Vec::new();
     let mut sidecar: Option<String> = None;
+    // The same for the track shown at the top as well.
+    let mut sidecar2: Option<String> = None;
     // The subtitle files whose fonts have been sent.
     let mut with_fonts: Vec<String> = Vec::new();
     // The sound tracks in files next to the video, likewise, and the one of them playing.
@@ -1369,6 +1415,7 @@ fn read_loop(mut source: Source, reading: Reading) {
     // The output's going away has been told: once for each device.
     let mut lost_told = false;
     let mut subtitles = open_subtitles(&source, generation, &news);
+    let mut subtitles2 = open_second_subtitles(&source, generation, &news);
 
     loop {
         if shared.quit.load(Ordering::Relaxed) {
@@ -1441,6 +1488,7 @@ fn read_loop(mut source: Source, reading: Reading) {
             generation: g,
             audio,
             subtitle,
+            second,
         }) = command
         {
             generation = g;
@@ -1517,12 +1565,32 @@ fn read_loop(mut source: Source, reading: Reading) {
                     kind: subtitles.as_ref().map(SubtitleDecoder::kind),
                 });
             }
-            if let Some(path) = &sidecar {
-                if !with_fonts.contains(path) {
-                    with_fonts.push(path.clone());
-                    send_fonts(path, &video_path, &news);
+            if let Some(choice) = second {
+                sidecar2 = choice
+                    .filter(|&i| i >= SIDECAR_BASE)
+                    .and_then(|i| sidecars.get((i - SIDECAR_BASE) as usize).cloned());
+                let inside = if sidecar2.is_some() { None } else { choice };
+                if let Err(e) = source.select_second_subtitle(inside) {
+                    eprintln!("[warn] {e}");
                 }
-                send_sidecar(path, generation, &news);
+                subtitles2 = None;
+                if sidecar2.is_none() {
+                    subtitles2 = open_second_subtitles(&source, generation, &news);
+                }
+            } else if sidecar2.is_none() {
+                let _ = news.send(FromReader::SecondSubtitles {
+                    generation,
+                    kind: subtitles2.as_ref().map(SubtitleDecoder::kind),
+                });
+            }
+            for (path, second) in [(&sidecar, false), (&sidecar2, true)] {
+                if let Some(path) = path {
+                    if !with_fonts.contains(path) {
+                        with_fonts.push(path.clone());
+                        send_fonts(path, &video_path, &news);
+                    }
+                    send_sidecar(path, generation, &news, second);
+                }
             }
             let moved = source.seek(to);
             if let Some(file) = &mut outside {
@@ -1562,6 +1630,12 @@ fn read_loop(mut source: Source, reading: Reading) {
             Ok(Read::Subtitle(packet)) => {
                 if let Some(event) = subtitles.as_mut().and_then(|d| d.decode(packet)) {
                     let _ = news.send(FromReader::Subtitle { generation, event });
+                }
+                None
+            }
+            Ok(Read::SecondSubtitle(packet)) => {
+                if let Some(event) = subtitles2.as_mut().and_then(|d| d.decode(packet)) {
+                    let _ = news.send(FromReader::SecondSubtitle { generation, event });
                 }
                 None
             }
@@ -1864,6 +1938,10 @@ fn gain_for(volume: f32, muted: bool) -> f32 {
     if muted { 0.0 } else { volume * volume }
 }
 
+/// Where to go next, with the track changes to make on the way: the sound track, the
+/// subtitle track, and the second subtitle track shown at the top.
+type Jump = (f64, Option<i32>, Option<Option<i32>>, Option<Option<i32>>);
+
 fn render_loop(
     target: Target,
     size: (u32, u32),
@@ -1979,6 +2057,22 @@ fn render_loop(
         subtitle_track.is_some_and(|i| tracks.iter().any(|t| t.index == i && in_language(t)));
     if subtitle_track.is_some() && source.select_subtitle(subtitle_track).is_err() {
         subtitle_track = None;
+    }
+    // A track of text at the top as well, in the language shown there in the last file.
+    let mut second_track = (!options.second_subtitle_language.is_empty())
+        .then(|| {
+            tracks.iter().find(|t| {
+                t.kind == TrackKind::Subtitle
+                    && !t.bitmap
+                    && !t.forced
+                    && Some(t.index) != subtitle_track
+                    && language::same(&t.language, &options.second_subtitle_language)
+            })
+        })
+        .flatten()
+        .map(|t| t.index);
+    if second_track.is_some() && source.select_second_subtitle(second_track).is_err() {
+        second_track = None;
     }
     let mut audio_track = source.audio_index().filter(|_| options.sound);
 
@@ -2108,8 +2202,7 @@ fn render_loop(
                 Some(command) => Ok(command),
                 None => commands.try_recv(),
             };
-            // Where to go next, with the track changes to make on the way.
-            let mut jump: Option<(f64, Option<i32>, Option<Option<i32>>)> = None;
+            let mut jump: Option<Jump> = None;
             match command {
                 Ok(Command::Quit) | Err(TryRecvError::Disconnected) => break 'playing,
                 Ok(Command::Resize(w, h)) => gpu.resize(w, h),
@@ -2138,7 +2231,7 @@ fn render_loop(
                     } else {
                         // The one before has gone: it is decoded again from its keyframe.
                         let to = (timeline.floor + frame * step as f64).max(0.0);
-                        jump = Some((to, None, None));
+                        jump = Some((to, None, None, None));
                     }
                 }
                 Ok(Command::SetLevel(db)) => level_wanted = db,
@@ -2147,14 +2240,14 @@ fn render_loop(
                         night = wanted;
                         shared.night.store(night, Ordering::Relaxed);
                         // The sound is made again from here through the new filters.
-                        jump = Some((timeline.position(), None, None));
+                        jump = Some((timeline.position(), None, None, None));
                     }
                 }
                 Ok(Command::SetSoundDevice(wanted)) => {
                     let _ = reader_commands.send(ReaderCommand::Device(wanted));
                     // The sound starts again from here through the new output.
                     if sound.is_some() {
-                        jump = Some((timeline.position(), None, None));
+                        jump = Some((timeline.position(), None, None, None));
                     }
                 }
                 Ok(Command::SetPicture(wanted)) => {
@@ -2180,7 +2273,7 @@ fn render_loop(
                         Command::SeekTo(position) => position,
                         _ => unreachable!(),
                     };
-                    jump = Some((wanted.clamp(0.0, limit), None, None));
+                    jump = Some((wanted.clamp(0.0, limit), None, None, None));
                 }
                 Ok(Command::SelectAudio(index)) => {
                     let known = tracks
@@ -2191,7 +2284,7 @@ fn render_loop(
                     let possible = options.sound && (sound.is_some() || index >= SOUND_BASE);
                     if known && possible && audio_track != Some(index) {
                         audio_track = Some(index);
-                        jump = Some((timeline.position(), Some(index), None));
+                        jump = Some((timeline.position(), Some(index), None, None));
                     }
                 }
                 Ok(Command::SelectSubtitle(choice)) => {
@@ -2204,7 +2297,29 @@ fn render_loop(
                         subtitle_track = choice;
                         // The old track's lines go at once; the new track's arrive after the jump.
                         gpu.begin_subtitles(None, (info.width, info.height));
-                        jump = Some((timeline.position(), None, Some(choice)));
+                        // One track is not shown twice: at the bottom, it leaves the top.
+                        let second = (choice.is_some() && choice == second_track).then(|| {
+                            second_track = None;
+                            gpu.begin_second_subtitles(None, (info.width, info.height));
+                            None
+                        });
+                        jump = Some((timeline.position(), None, Some(choice), second));
+                    }
+                }
+                Ok(Command::SelectSecondSubtitle(choice)) => {
+                    // Text only: pictures are drawn for the bottom of the frame.
+                    let known = choice.is_none_or(|i| {
+                        tracks
+                            .iter()
+                            .any(|t| t.kind == TrackKind::Subtitle && t.index == i && !t.bitmap)
+                    });
+                    if known
+                        && second_track != choice
+                        && (choice.is_none() || choice != subtitle_track)
+                    {
+                        second_track = choice;
+                        gpu.begin_second_subtitles(None, (info.width, info.height));
+                        jump = Some((timeline.position(), None, None, Some(choice)));
                     }
                 }
                 Ok(Command::Display(d)) => {
@@ -2251,7 +2366,7 @@ fn render_loop(
                         timeline.speed = speed;
                         // The sound is made again from here at the new speed, and the clock
                         // counts from here at it.
-                        jump = Some((timeline.position(), None, None));
+                        jump = Some((timeline.position(), None, None, None));
                     }
                 }
                 Ok(Command::SetSubtitleDelay(seconds)) => {
@@ -2263,7 +2378,7 @@ fn render_loop(
                         .read_ahead
                         .store((-seconds).max(0.0).to_bits(), Ordering::Relaxed);
                     if later && picture_subtitles {
-                        jump = Some((timeline.position(), None, None));
+                        jump = Some((timeline.position(), None, None, None));
                     }
                 }
                 Ok(Command::AddSubtitles(file)) if !sidecars_known => opened_early.push(file),
@@ -2326,7 +2441,7 @@ fn render_loop(
                         .dolby_vision
                         .is_some_and(|dv| dv.base_layer().is_some())
                     {
-                        jump = Some((timeline.position(), None, None));
+                        jump = Some((timeline.position(), None, None, None));
                     }
                 }
                 Ok(Command::SetHdrMode(m)) => {
@@ -2335,7 +2450,7 @@ fn render_loop(
                 }
                 Err(TryRecvError::Empty) => break,
             }
-            if let Some((to, audio, subtitle)) = jump {
+            if let Some((to, audio, subtitle, second)) = jump {
                 generation += 1;
                 shared.generation.store(generation, Ordering::Relaxed);
                 let _ = reader_commands.send(ReaderCommand::Seek {
@@ -2343,9 +2458,11 @@ fn render_loop(
                     generation,
                     audio,
                     subtitle,
+                    second,
                 });
                 gpu.reset();
                 gpu.clear_subtitles();
+                gpu.clear_second_subtitles();
                 drawn_for = f64::MIN;
                 over_at = None;
                 timeline.jump(to);
@@ -2413,8 +2530,21 @@ fn render_loop(
                     generation: g,
                     event,
                 } if g == generation => gpu.push_subtitle(event),
+                FromReader::SecondSubtitles {
+                    generation: g,
+                    kind,
+                } if g == generation => {
+                    gpu.begin_second_subtitles(kind.as_ref(), (info.width, info.height))
+                }
+                FromReader::SecondSubtitle {
+                    generation: g,
+                    event,
+                } if g == generation => gpu.push_second_subtitle(event),
                 // Left over from before the last seek.
-                FromReader::Subtitles { .. } | FromReader::Subtitle { .. } => {}
+                FromReader::Subtitles { .. }
+                | FromReader::Subtitle { .. }
+                | FromReader::SecondSubtitles { .. }
+                | FromReader::SecondSubtitle { .. } => {}
                 FromReader::Font { name, data } => gpu.add_font(&name, &data),
                 FromReader::Sound(track) => {
                     if let Some(sound) = &mut sound {
@@ -2604,6 +2734,7 @@ fn render_loop(
         }
         s.audio_track = audio_track;
         s.subtitle_track = subtitle_track;
+        s.second_subtitle_track = second_track;
     }
 
     keep_compiled(&gpu, options.shader_cache.as_deref(), &mut compiled_kept);
@@ -2649,6 +2780,7 @@ mod tests {
             subtitle_language: String::new(),
             audio_track: None,
             subtitles: None,
+            second_subtitle_language: String::new(),
             sound_place: None,
             own_sound: false,
         }

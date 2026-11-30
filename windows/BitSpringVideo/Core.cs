@@ -163,6 +163,8 @@ internal sealed class PlayerState
     public List<TrackInfo> SubtitleTracks = new();
     public int? AudioTrack;
     public int? SubtitleTrack;
+    /// <summary>A track of text shown at the top as well, in another language.</summary>
+    public int? SecondSubtitleTrack;
     /// <summary>In order; empty when the file has fewer than two.</summary>
     public List<ChapterInfo> Chapters = new();
     /// <summary>The chapter playing, by its place in Chapters.</summary>

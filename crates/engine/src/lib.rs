@@ -382,6 +382,8 @@ pub enum Read {
     Video(Packet),
     Audio(Packet),
     Subtitle(Packet),
+    /// Of the second subtitle track, shown at the same time.
+    SecondSubtitle(Packet),
     End,
 }
 
@@ -607,6 +609,15 @@ impl Source {
         }
     }
 
+    /// Read this subtitle track as well, to be shown at the same time as the first; or none.
+    pub fn select_second_subtitle(&mut self, index: Option<i32>) -> Result<(), Error> {
+        // SAFETY: plain call on an owned source.
+        match unsafe { ffi::bsv_source_select_subtitle2(self.ptr.as_ptr(), index.unwrap_or(-1)) } {
+            0 => Ok(()),
+            _ => Err(Error("that stream is not a subtitle track".into())),
+        }
+    }
+
     /// Fonts shipped inside the file, as (file name, contents).
     pub fn fonts(&self) -> Vec<(String, Vec<u8>)> {
         let mut fonts = Vec::new();
@@ -655,6 +666,7 @@ impl Source {
                 Ok(match out.kind {
                     1 => Read::Video(packet),
                     2 => Read::Audio(packet),
+                    4 => Read::SecondSubtitle(packet),
                     _ => Read::Subtitle(packet),
                 })
             }
@@ -1080,6 +1092,22 @@ impl SubtitleDecoder {
             .ok_or_else(|| Error(text(&error)))
     }
 
+    /// A decoder for the source's second subtitle track.
+    pub fn open_second(source: &Source) -> Result<SubtitleDecoder, Error> {
+        let mut error = [0 as c_char; 256];
+        // SAFETY: the source is alive for the call; the error buffer outlives it.
+        let ptr = unsafe {
+            ffi::bsv_subdec_open2(
+                source.ptr.as_ptr(),
+                error.as_mut_ptr(),
+                error.len() as c_int,
+            )
+        };
+        NonNull::new(ptr)
+            .map(|ptr| SubtitleDecoder { ptr })
+            .ok_or_else(|| Error(text(&error)))
+    }
+
     pub fn kind(&self) -> SubtitleKind {
         // SAFETY: plain calls on an owned decoder; the header is copied before returning.
         unsafe {
@@ -1468,6 +1496,37 @@ impl Gpu {
     pub fn clear_subtitles(&mut self) {
         // SAFETY: plain call on an owned gpu.
         unsafe { ffi::bsv_gpu_subs_clear(self.ptr.as_ptr()) };
+    }
+
+    /// Show a second track of subtitles at the top: text only, so a track of pictures (or
+    /// `None`) puts it away.
+    pub fn begin_second_subtitles(&mut self, kind: Option<&SubtitleKind>, video_size: (u32, u32)) {
+        let (on, header): (c_int, Option<&[u8]>) = match kind {
+            Some(SubtitleKind::Text { header }) => (1, header.as_deref()),
+            _ => (0, None),
+        };
+        // SAFETY: the header outlives the call, which copies it.
+        unsafe {
+            ffi::bsv_gpu_subs2_begin(
+                self.ptr.as_ptr(),
+                on,
+                header.map_or(std::ptr::null(), |h| h.as_ptr() as *const c_char),
+                header.map_or(0, |h| h.len() as c_int),
+                video_size.0 as c_int,
+                video_size.1 as c_int,
+            )
+        };
+    }
+
+    pub fn clear_second_subtitles(&mut self) {
+        // SAFETY: plain call on an owned gpu.
+        unsafe { ffi::bsv_gpu_subs2_clear(self.ptr.as_ptr()) };
+    }
+
+    pub fn push_second_subtitle(&mut self, event: SubtitleEvent) {
+        // SAFETY: ownership of the event moves to the gpu.
+        unsafe { ffi::bsv_gpu_subs2_push(self.ptr.as_ptr(), event.ptr.as_ptr()) };
+        std::mem::forget(event);
     }
 
     /// Queue a subtitle for showing at its time.

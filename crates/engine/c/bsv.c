@@ -143,6 +143,7 @@ struct bsv_source {
     AVStream *audio;
     const AVCodec *audio_codec;
     AVStream *subtitle;
+    AVStream *subtitle2; // a second subtitle track, shown at the same time
     // Time zero for every stream, so picture and sound share one timeline.
     double origin;
     double video_frame_time;
@@ -185,7 +186,7 @@ static void choose_streams(bsv_source *s)
 {
     for (unsigned i = 0; i < s->fmt->nb_streams; i++) {
         AVStream *st = s->fmt->streams[i];
-        bool wanted = st == s->video || st == s->audio || st == s->subtitle;
+        bool wanted = st == s->video || st == s->audio || st == s->subtitle || st == s->subtitle2;
         st->discard = wanted ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
     }
 }
@@ -365,12 +366,17 @@ int bsv_source_read(bsv_source *s, struct bsv_packet *out)
             st = s->audio;
         else if (s->subtitle && pkt->stream_index == s->subtitle->index)
             st = s->subtitle;
+        else if (s->subtitle2 && pkt->stream_index == s->subtitle2->index)
+            st = s->subtitle2;
         if (!st) {
             av_packet_unref(pkt);
             continue;
         }
         out->avpacket = pkt;
-        out->kind = st == s->video ? BSV_PACKET_VIDEO : st == s->audio ? BSV_PACKET_AUDIO : BSV_PACKET_SUBTITLE;
+        out->kind = st == s->video      ? BSV_PACKET_VIDEO
+                    : st == s->audio    ? BSV_PACKET_AUDIO
+                    : st == s->subtitle ? BSV_PACKET_SUBTITLE
+                                        : BSV_PACKET_SUBTITLE2;
         out->duration = pkt->duration > 0 ? pkt->duration * av_q2d(st->time_base)
                                           : st == s->video ? s->video_frame_time : 0.02;
         return 1;
@@ -506,6 +512,16 @@ int bsv_source_select_subtitle(bsv_source *s, int index)
     return 0;
 }
 
+int bsv_source_select_subtitle2(bsv_source *s, int index)
+{
+    AVStream *st = index < 0 ? NULL : stream_of(s, index, AVMEDIA_TYPE_SUBTITLE);
+    if (index >= 0 && !st)
+        return -1;
+    s->subtitle2 = st;
+    choose_streams(s);
+    return 0;
+}
+
 // Fonts shipped inside the file (Matroska attachments), which styled subtitles rely on.
 int bsv_source_font(const bsv_source *s, int n, const char **name, const void **data, int *len)
 {
@@ -575,19 +591,20 @@ void bsv_subdec_close(bsv_subdec *d)
     av_free(d);
 }
 
-bsv_subdec *bsv_subdec_open(const bsv_source *s, char *error, int error_len)
+// A decoder for one of the source's subtitle tracks.
+static bsv_subdec *subdec_open(const bsv_source *s, const AVStream *track, char *error, int error_len)
 {
-    if (!s->subtitle) {
+    if (!track) {
         set_error(error, error_len, "no subtitle track is selected", 0);
         return NULL;
     }
     bsv_subdec *d = av_mallocz(sizeof(*d));
     if (!d)
         return NULL;
-    const AVCodecParameters *par = s->subtitle->codecpar;
+    const AVCodecParameters *par = track->codecpar;
     const AVCodec *codec = avcodec_find_decoder(par->codec_id);
     const AVCodecDescriptor *desc = avcodec_descriptor_get(par->codec_id);
-    d->time_base = av_q2d(s->subtitle->time_base);
+    d->time_base = av_q2d(track->time_base);
     d->origin = s->origin;
     d->bitmap = desc && (desc->props & AV_CODEC_PROP_BITMAP_SUB);
     d->styled = par->codec_id == AV_CODEC_ID_ASS || par->codec_id == AV_CODEC_ID_SSA;
@@ -602,7 +619,7 @@ bsv_subdec *bsv_subdec_open(const bsv_source *s, char *error, int error_len)
         set_error(error, error_len, "cannot set up the subtitle decoder", ret);
         goto fail;
     }
-    d->dec->pkt_timebase = s->subtitle->time_base;
+    d->dec->pkt_timebase = track->time_base;
     if ((ret = avcodec_open2(d->dec, codec, NULL)) < 0) {
         set_error(error, error_len, "cannot start the subtitle decoder", ret);
         goto fail;
@@ -612,6 +629,16 @@ bsv_subdec *bsv_subdec_open(const bsv_source *s, char *error, int error_len)
 fail:
     bsv_subdec_close(d);
     return NULL;
+}
+
+bsv_subdec *bsv_subdec_open(const bsv_source *s, char *error, int error_len)
+{
+    return subdec_open(s, s->subtitle, error, error_len);
+}
+
+bsv_subdec *bsv_subdec_open2(const bsv_source *s, char *error, int error_len)
+{
+    return subdec_open(s, s->subtitle2, error, error_len);
 }
 
 int bsv_subdec_is_bitmap(const bsv_subdec *d)
@@ -1935,6 +1962,16 @@ int bsv_tempo_receive(bsv_tempo *t, const float **samples, int *frames)
 
 #define BSV_SUB_EVENTS 32
 
+// What one layer of subtitles has drawn, ready for the screen.
+struct sub_canvas {
+    pl_tex tex;
+    uint8_t *buffer;
+    size_t buffer_size;
+    int x, y, w, h;       // where the texture's contents go
+    int frame_w, frame_h; // the size text was last laid out for
+    bool ready;
+};
+
 struct bsv_gpu {
     pl_log log;
     // The graphics API underneath: Direct3D 11 on Windows, Vulkan elsewhere (over Metal on the
@@ -1972,16 +2009,16 @@ struct bsv_gpu {
     int subs_video_w, subs_video_h;
     ASS_Library *ass;
     ASS_Renderer *ass_renderer;
+    ASS_Renderer *ass_renderer2; // the second track's: each keeps its own settings
     ASS_Track *ass_track;
     bsv_sub_event *sub_events[BSV_SUB_EVENTS]; // picture events, in the order they start
     int sub_event_count;
     const bsv_sub_event *sub_shown; // the picture event now in the texture
-    pl_tex sub_tex;
-    uint8_t *sub_buffer;
-    size_t sub_buffer_size;
-    int sub_x, sub_y, sub_w, sub_h; // where the texture's contents go
-    int sub_frame_w, sub_frame_h;   // the size text was last laid out for
-    bool sub_ready;
+    struct sub_canvas sub;
+    // A second track, of text only, shown at the top: two languages at once.
+    ASS_Track *ass_track2;
+    bool sub2_plain;
+    struct sub_canvas sub2;
     float sub_lift; // pixels at the bottom of the window that subtitles keep clear of
     double sub_delay; // seconds subtitles are shown after the moment they are timed for
     // How the picture is placed: a shape other than its own (width over height, 0 for its
@@ -2143,7 +2180,7 @@ static void subs_drop_events(bsv_gpu *g)
         bsv_sub_event_free(g->sub_events[i]);
     g->sub_event_count = 0;
     g->sub_shown = NULL;
-    g->sub_ready = false;
+    g->sub.ready = false;
 }
 
 static void subs_free(bsv_gpu *g)
@@ -2151,21 +2188,57 @@ static void subs_free(bsv_gpu *g)
     subs_drop_events(g);
     if (g->ass_track)
         ass_free_track(g->ass_track);
+    if (g->ass_track2)
+        ass_free_track(g->ass_track2);
     if (g->ass_renderer)
         ass_renderer_done(g->ass_renderer);
+    if (g->ass_renderer2)
+        ass_renderer_done(g->ass_renderer2);
     if (g->ass)
         ass_library_done(g->ass);
     g->ass_track = NULL;
+    g->ass_track2 = NULL;
     g->ass_renderer = NULL;
+    g->ass_renderer2 = NULL;
     g->ass = NULL;
-    av_freep(&g->sub_buffer);
-    g->sub_buffer_size = 0;
+    av_freep(&g->sub.buffer);
+    g->sub.buffer_size = 0;
+    av_freep(&g->sub2.buffer);
+    g->sub2.buffer_size = 0;
 }
 
 void bsv_gpu_subs_add_font(bsv_gpu *g, const char *name, const void *data, int len)
 {
     if (ensure_ass(g))
         ass_add_font(g->ass, name, data, len);
+}
+
+// A renderer for one layer of text, made the first time it is needed.
+static ASS_Renderer *subs_renderer(bsv_gpu *g, ASS_Renderer **renderer)
+{
+    if (!*renderer && ensure_ass(g)) {
+        *renderer = ass_renderer_init(g->ass);
+        if (*renderer)
+            ass_set_fonts(*renderer, NULL, BSV_SUBTITLE_FONT, ASS_FONTPROVIDER_AUTODETECT, NULL, 1);
+    }
+    return *renderer;
+}
+
+// A track of text, styled by `header`, or by the built-in style when there is none.
+static ASS_Track *subs_new_track(bsv_gpu *g, const char *header, int header_len)
+{
+    if (!ensure_ass(g))
+        return NULL;
+    ASS_Track *track = ass_new_track(g->ass);
+    if (!track)
+        return NULL;
+    if (header && header_len > 0)
+        ass_process_codec_private(track, header, header_len);
+    else
+        ass_process_codec_private(track, DEFAULT_ASS_HEADER, (int) strlen(DEFAULT_ASS_HEADER));
+    // The same line can arrive twice after a seek; libass then keeps one.
+    ass_set_check_readorder(track, 1);
+    return track;
 }
 
 void bsv_gpu_subs_begin(bsv_gpu *g, int kind, const char *header, int header_len, int video_w, int video_h)
@@ -2179,27 +2252,26 @@ void bsv_gpu_subs_begin(bsv_gpu *g, int kind, const char *header, int header_len
     g->sub_plain = !(header && header_len > 0);
     g->subs_video_w = video_w;
     g->subs_video_h = video_h;
-    if (kind != 1 || !ensure_ass(g))
+    if (kind != 1)
         return;
-    if (!g->ass_renderer) {
-        g->ass_renderer = ass_renderer_init(g->ass);
-        if (!g->ass_renderer) {
-            g->subs_kind = 0;
-            return;
-        }
-        ass_set_fonts(g->ass_renderer, NULL, BSV_SUBTITLE_FONT, ASS_FONTPROVIDER_AUTODETECT, NULL, 1);
-    }
-    g->ass_track = ass_new_track(g->ass);
-    if (!g->ass_track) {
+    if (subs_renderer(g, &g->ass_renderer))
+        g->ass_track = subs_new_track(g, header, header_len);
+    if (!g->ass_track)
         g->subs_kind = 0;
-        return;
+}
+
+void bsv_gpu_subs2_begin(bsv_gpu *g, int on, const char *header, int header_len, int video_w, int video_h)
+{
+    if (g->ass_track2) {
+        ass_free_track(g->ass_track2);
+        g->ass_track2 = NULL;
     }
-    if (header && header_len > 0)
-        ass_process_codec_private(g->ass_track, header, header_len);
-    else
-        ass_process_codec_private(g->ass_track, DEFAULT_ASS_HEADER, (int) strlen(DEFAULT_ASS_HEADER));
-    // The same line can arrive twice after a seek; libass then keeps one.
-    ass_set_check_readorder(g->ass_track, 1);
+    g->sub2.ready = false;
+    g->sub2_plain = !(header && header_len > 0);
+    g->subs_video_w = video_w;
+    g->subs_video_h = video_h;
+    if (on && subs_renderer(g, &g->ass_renderer2))
+        g->ass_track2 = subs_new_track(g, header, header_len);
 }
 
 void bsv_gpu_subs_set_look(bsv_gpu *g, float scale, float nits)
@@ -2214,18 +2286,16 @@ void bsv_gpu_subs_set_style(bsv_gpu *g, int yellow, int boxed, float height, int
     g->sub_boxed = boxed;
     g->sub_height = height < 0 ? 0 : height > 0.5f ? 0.5f : height;
     g->sub_in_bars = in_bars;
-    g->sub_ready = false;
+    g->sub.ready = false;
+    g->sub2.ready = false;
 }
 
-// The user's colour and background for plain text, put over the built-in style.
-static void subs_override(bsv_gpu *g)
+// The user's colour and background for plain text, put over the built-in style; and for the
+// second track, its place at the top.
+static void subs_override(bsv_gpu *g, ASS_Renderer *renderer, bool plain, bool top)
 {
-    if (!g->sub_plain) {
-        ass_set_selective_style_override_enabled(g->ass_renderer, ASS_OVERRIDE_DEFAULT);
-        return;
-    }
-    // libass colours are 0xRRGGBBAA, AA counting transparency.
-    // libass copies the names, so they must be there, though only the flagged fields apply.
+    // libass colours are 0xRRGGBBAA, AA counting transparency. It copies the names, so they
+    // must be there, though only the flagged fields apply.
     ASS_Style style = {
         .Name = "Default",
         .FontName = BSV_SUBTITLE_FONT,
@@ -2240,9 +2310,13 @@ static void subs_override(bsv_gpu *g)
         .BorderStyle = g->sub_boxed ? 3 : 1,
         .Outline = g->sub_boxed ? 9 : 2.6,
         .Shadow = g->sub_boxed ? 0 : 1.2,
+        // Top, centred, in libass's own terms (VALIGN_TOP | HALIGN_CENTER), not a file's.
+        .Alignment = 4 | 2,
     };
-    ass_set_selective_style_override(g->ass_renderer, &style);
-    ass_set_selective_style_override_enabled(g->ass_renderer, ASS_OVERRIDE_BIT_COLORS | ASS_OVERRIDE_BIT_BORDER);
+    int bits = (plain ? ASS_OVERRIDE_BIT_COLORS | ASS_OVERRIDE_BIT_BORDER : 0) | (top ? ASS_OVERRIDE_BIT_ALIGNMENT : 0);
+    if (bits)
+        ass_set_selective_style_override(renderer, &style);
+    ass_set_selective_style_override_enabled(renderer, bits ? bits : ASS_OVERRIDE_DEFAULT);
 }
 
 void bsv_gpu_subs_set_lift(bsv_gpu *g, float pixels)
@@ -2252,8 +2326,10 @@ void bsv_gpu_subs_set_lift(bsv_gpu *g, float pixels)
 
 void bsv_gpu_subs_set_delay(bsv_gpu *g, double seconds)
 {
-    if (seconds != g->sub_delay)
-        g->sub_ready = false;
+    if (seconds != g->sub_delay) {
+        g->sub.ready = false;
+        g->sub2.ready = false;
+    }
     g->sub_delay = seconds;
 }
 
@@ -2264,14 +2340,26 @@ void bsv_gpu_subs_clear(bsv_gpu *g)
         ass_flush_events(g->ass_track);
 }
 
+void bsv_gpu_subs2_clear(bsv_gpu *g)
+{
+    g->sub2.ready = false;
+    if (g->ass_track2)
+        ass_flush_events(g->ass_track2);
+}
+
+static void subs_add_text(ASS_Track *track, const bsv_sub_event *e)
+{
+    long long start = llround(e->start * 1000);
+    long long duration = llround(e->duration * 1000);
+    for (int i = 0; i < e->text_count; i++)
+        ass_process_chunk(track, e->texts[i], (int) strlen(e->texts[i]), start, duration);
+}
+
 void bsv_gpu_subs_push(bsv_gpu *g, bsv_sub_event *e)
 {
     if (g->subs_kind == 1 && g->ass_track) {
-        long long start = llround(e->start * 1000);
-        long long duration = llround(e->duration * 1000);
-        for (int i = 0; i < e->text_count; i++)
-            ass_process_chunk(g->ass_track, e->texts[i], (int) strlen(e->texts[i]), start, duration);
-        g->sub_ready = false;
+        subs_add_text(g->ass_track, e);
+        g->sub.ready = false;
         bsv_sub_event_free(e);
     } else if (g->subs_kind == 2) {
         if (g->sub_event_count == BSV_SUB_EVENTS) {
@@ -2287,44 +2375,52 @@ void bsv_gpu_subs_push(bsv_gpu *g, bsv_sub_event *e)
     }
 }
 
-static bool subs_buffer(bsv_gpu *g, int w, int h)
+void bsv_gpu_subs2_push(bsv_gpu *g, bsv_sub_event *e)
+{
+    if (g->ass_track2) {
+        subs_add_text(g->ass_track2, e);
+        g->sub2.ready = false;
+    }
+    bsv_sub_event_free(e);
+}
+
+static bool subs_buffer(struct sub_canvas *c, int w, int h)
 {
     size_t need = (size_t) w * h * 4;
-    if (need > g->sub_buffer_size) {
-        av_freep(&g->sub_buffer);
-        g->sub_buffer = av_malloc(need);
-        g->sub_buffer_size = g->sub_buffer ? need : 0;
+    if (need > c->buffer_size) {
+        av_freep(&c->buffer);
+        c->buffer = av_malloc(need);
+        c->buffer_size = c->buffer ? need : 0;
     }
-    if (!g->sub_buffer)
+    if (!c->buffer)
         return false;
-    memset(g->sub_buffer, 0, need);
-    g->sub_w = w;
-    g->sub_h = h;
+    memset(c->buffer, 0, need);
+    c->w = w;
+    c->h = h;
     return true;
 }
 
-static bool subs_upload(bsv_gpu *g)
+static bool subs_upload(pl_gpu gpu, struct sub_canvas *c)
 {
-    pl_gpu gpu = g->gpu;
     pl_fmt fmt = pl_find_named_fmt(gpu, "rgba8");
     if (!fmt)
         return false;
-    bool ok = pl_tex_recreate(gpu, &g->sub_tex, pl_tex_params(
-        .w = g->sub_w,
-        .h = g->sub_h,
+    bool ok = pl_tex_recreate(gpu, &c->tex, pl_tex_params(
+        .w = c->w,
+        .h = c->h,
         .format = fmt,
         .sampleable = true,
         .host_writable = true,
     ));
     return ok && pl_tex_upload(gpu, pl_tex_transfer_params(
-        .tex = g->sub_tex,
-        .ptr = g->sub_buffer,
-        .row_pitch = (size_t) g->sub_w * 4,
+        .tex = c->tex,
+        .ptr = c->buffer,
+        .row_pitch = (size_t) c->w * 4,
     ));
 }
 
 // Blend libass's list of single-colour alpha bitmaps into one premultiplied RGBA picture.
-static bool subs_draw_text(bsv_gpu *g, const ASS_Image *images)
+static bool subs_draw_text(pl_gpu gpu, struct sub_canvas *c, const ASS_Image *images)
 {
     int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN;
     for (const ASS_Image *im = images; im; im = im->next) {
@@ -2335,10 +2431,10 @@ static bool subs_draw_text(bsv_gpu *g, const ASS_Image *images)
         x1 = FFMAX(x1, im->dst_x + im->w);
         y1 = FFMAX(y1, im->dst_y + im->h);
     }
-    if (x1 <= x0 || y1 <= y0 || !subs_buffer(g, x1 - x0, y1 - y0))
+    if (x1 <= x0 || y1 <= y0 || !subs_buffer(c, x1 - x0, y1 - y0))
         return false;
-    g->sub_x = x0;
-    g->sub_y = y0;
+    c->x = x0;
+    c->y = y0;
 
     for (const ASS_Image *im = images; im; im = im->next) {
         if (im->w <= 0 || im->h <= 0)
@@ -2347,7 +2443,7 @@ static bool subs_draw_text(bsv_gpu *g, const ASS_Image *images)
         unsigned opacity = 255 - (im->color & 0xFF);
         for (int y = 0; y < im->h; y++) {
             const uint8_t *src = im->bitmap + (size_t) y * im->stride;
-            uint8_t *dst = g->sub_buffer + ((size_t) (im->dst_y - y0 + y) * g->sub_w + (im->dst_x - x0)) * 4;
+            uint8_t *dst = c->buffer + ((size_t) (im->dst_y - y0 + y) * c->w + (im->dst_x - x0)) * 4;
             for (int x = 0; x < im->w; x++, dst += 4) {
                 unsigned a = src[x] * opacity / 255;
                 if (!a)
@@ -2360,10 +2456,10 @@ static bool subs_draw_text(bsv_gpu *g, const ASS_Image *images)
             }
         }
     }
-    return subs_upload(g);
+    return subs_upload(gpu, c);
 }
 
-static bool subs_draw_pictures(bsv_gpu *g, const bsv_sub_event *e)
+static bool subs_draw_pictures(pl_gpu gpu, struct sub_canvas *c, const bsv_sub_event *e)
 {
     int x0 = INT_MAX, y0 = INT_MAX, x1 = INT_MIN, y1 = INT_MIN;
     for (int i = 0; i < e->picture_count; i++) {
@@ -2373,107 +2469,87 @@ static bool subs_draw_pictures(bsv_gpu *g, const bsv_sub_event *e)
         x1 = FFMAX(x1, p->x + p->w);
         y1 = FFMAX(y1, p->y + p->h);
     }
-    if (x1 <= x0 || y1 <= y0 || !subs_buffer(g, x1 - x0, y1 - y0))
+    if (x1 <= x0 || y1 <= y0 || !subs_buffer(c, x1 - x0, y1 - y0))
         return false;
-    g->sub_x = x0;
-    g->sub_y = y0;
+    c->x = x0;
+    c->y = y0;
     for (int i = 0; i < e->picture_count; i++) {
         const struct sub_picture *p = &e->pictures[i];
         for (int y = 0; y < p->h; y++) {
-            memcpy(g->sub_buffer + ((size_t) (p->y - y0 + y) * g->sub_w + (p->x - x0)) * 4,
+            memcpy(c->buffer + ((size_t) (p->y - y0 + y) * c->w + (p->x - x0)) * 4,
                    p->rgba + (size_t) y * p->w * 4, (size_t) p->w * 4);
         }
     }
-    return subs_upload(g);
+    return subs_upload(gpu, c);
 }
 
-// Fill in the overlay for time `pts`, if a subtitle is due. `out` is the frame being drawn to.
-static bool subs_prepare(bsv_gpu *g, double pts, const struct pl_frame *out, struct pl_overlay *overlay,
-                         struct pl_overlay_part *part)
+// Lay out the text of `track` due at `pts` into `c`. `left` and `top` come in as where the
+// picture is in the window and go out as where the canvas's own coordinates begin. `second`:
+// the top layer, which keeps no chosen height (that is the bottom one's).
+static bool subs_text(bsv_gpu *g, ASS_Renderer *renderer, ASS_Track *track, bool plain, bool second,
+                      struct sub_canvas *c, double pts, const struct pl_frame *out, float *left, float *top,
+                      float width, float height)
 {
-    float left = fminf(out->crop.x0, out->crop.x1), top = fminf(out->crop.y0, out->crop.y1);
-    float width = fabsf(out->crop.x1 - out->crop.x0), height = fabsf(out->crop.y1 - out->crop.y0);
-    if (width < 16 || height < 16)
-        return false;
-    float scale = 1;
-
-    if (g->subs_kind == 1 && g->ass_track && g->ass_renderer) {
-        // Text is laid out at the size the picture has on screen, so it is as sharp as the display.
-        int w = (int) lroundf(width), h = (int) lroundf(height);
-        if (g->sub_in_bars) {
-            // Laid out over the whole window, the picture's place in it given as margins:
-            // lines go down into the bars, signs placed on the picture stay on it.
-            int window_w = out->planes[0].texture->params.w, window_h = out->planes[0].texture->params.h;
-            int t = (int) lroundf(top), l = (int) lroundf(left);
-            ass_set_frame_size(g->ass_renderer, window_w, window_h);
-            ass_set_margins(g->ass_renderer, t, FFMAX(window_h - t - h, 0), l, FFMAX(window_w - l - w, 0));
-            ass_set_use_margins(g->ass_renderer, 1);
-            w = window_w;
-            h = window_h;
-            left = 0;
-            top = 0;
-        } else {
-            ass_set_frame_size(g->ass_renderer, w, h);
-            ass_set_margins(g->ass_renderer, 0, 0, 0, 0);
-            ass_set_use_margins(g->ass_renderer, 0);
-        }
-        ass_set_storage_size(g->ass_renderer, g->subs_video_w, g->subs_video_h);
-        ass_set_font_scale(g->ass_renderer, g->sub_scale > 0 ? g->sub_scale : 1.0);
-        ass_set_line_position(g->ass_renderer, g->sub_height * 100);
-        subs_override(g);
-        int changed = 0;
-        ASS_Image *images = ass_render_frame(g->ass_renderer, g->ass_track, llround(pts * 1000), &changed);
-        if (!images) {
-            g->sub_ready = false;
-            return false;
-        }
-        if (changed || !g->sub_ready || w != g->sub_frame_w || h != g->sub_frame_h) {
-            g->sub_frame_w = w;
-            g->sub_frame_h = h;
-            g->sub_ready = subs_draw_text(g, images);
-        }
-    } else if (g->subs_kind == 2) {
-        // The event on screen is the last one that has started.
-        while (g->sub_event_count >= 2 && g->sub_events[1]->start <= pts) {
-            if (g->sub_shown == g->sub_events[0])
-                g->sub_shown = NULL;
-            bsv_sub_event_free(g->sub_events[0]);
-            memmove(g->sub_events, g->sub_events + 1, (g->sub_event_count - 1) * sizeof(g->sub_events[0]));
-            g->sub_event_count--;
-        }
-        const bsv_sub_event *e = g->sub_event_count ? g->sub_events[0] : NULL;
-        if (!e || e->start > pts || e->picture_count == 0 || (e->duration > 0 && pts > e->start + e->duration))
-            return false;
-        if (e != g->sub_shown) {
-            g->sub_ready = subs_draw_pictures(g, e);
-            g->sub_shown = e;
-        }
-        // Picture subtitles are drawn for their own canvas, usually the full 16:9 frame even
-        // when the video has had its black bars cut off: fit by width, centre vertically.
-        if (e->canvas_w > 0 && e->canvas_h > 0) {
-            scale = width / e->canvas_w;
-            top += (height - e->canvas_h * scale) / 2;
-        }
-        // Raised as text is, by the same share of the picture's height.
-        top -= g->sub_height * height;
+    // Text is laid out at the size the picture has on screen, so it is as sharp as the display.
+    int w = (int) lroundf(width), h = (int) lroundf(height);
+    if (g->sub_in_bars) {
+        // Laid out over the whole window, the picture's place in it given as margins: lines
+        // go into the bars, signs placed on the picture stay on it.
+        int window_w = out->planes[0].texture->params.w, window_h = out->planes[0].texture->params.h;
+        int t = (int) lroundf(*top), l = (int) lroundf(*left);
+        ass_set_frame_size(renderer, window_w, window_h);
+        ass_set_margins(renderer, t, FFMAX(window_h - t - h, 0), l, FFMAX(window_w - l - w, 0));
+        ass_set_use_margins(renderer, 1);
+        w = window_w;
+        h = window_h;
+        *left = 0;
+        *top = 0;
     } else {
+        ass_set_frame_size(renderer, w, h);
+        ass_set_margins(renderer, 0, 0, 0, 0);
+        ass_set_use_margins(renderer, 0);
+    }
+    ass_set_storage_size(renderer, g->subs_video_w, g->subs_video_h);
+    ass_set_font_scale(renderer, g->sub_scale > 0 ? g->sub_scale : 1.0);
+    ass_set_line_position(renderer, second ? 0 : g->sub_height * 100);
+    subs_override(g, renderer, plain, second);
+    int changed = 0;
+    ASS_Image *images = ass_render_frame(renderer, track, llround(pts * 1000), &changed);
+    if (!images) {
+        c->ready = false;
         return false;
     }
-    if (!g->sub_ready || !g->sub_tex)
-        return false;
+    if (changed || !c->ready || w != c->frame_w || h != c->frame_h) {
+        c->frame_w = w;
+        c->frame_h = h;
+        c->ready = subs_draw_text(g->gpu, c, images);
+    }
+    return c->ready;
+}
 
-    float x = left + g->sub_x * scale, y = top + g->sub_y * scale;
-    float w = g->sub_w * scale, h = g->sub_h * scale;
-    // Never below the bottom of the window, nor under the controls while they are showing.
-    float bottom = (float) out->planes[0].texture->params.h - g->sub_lift;
-    if (y + h > bottom)
-        y = fmaxf(bottom - h, 0);
+// The overlay that puts `c` on the frame, its coordinates starting at (`left`, `top`) and
+// drawn `scale` times larger.
+static void subs_overlay(bsv_gpu *g, struct sub_canvas *c, float left, float top, float scale, bool second,
+                         const struct pl_frame *out, struct pl_overlay *overlay, struct pl_overlay_part *part)
+{
+    float x = left + c->x * scale, y = top + c->y * scale;
+    float w = c->w * scale, h = c->h * scale;
+    if (second) {
+        // Never above the top of the window, nor under the row of controls there while they
+        // are showing: about three quarters of the height kept clear at the bottom.
+        y = fmaxf(y, g->sub_lift * 0.75f);
+    } else {
+        // Never below the bottom of the window, nor under the controls while they are showing.
+        float bottom = (float) out->planes[0].texture->params.h - g->sub_lift;
+        if (y + h > bottom)
+            y = fmaxf(bottom - h, 0);
+    }
     *part = (struct pl_overlay_part) {
-        .src = { 0, 0, (float) g->sub_w, (float) g->sub_h },
+        .src = { 0, 0, (float) c->w, (float) c->h },
         .dst = { x, y, x + w, y + h },
     };
     *overlay = (struct pl_overlay) {
-        .tex = g->sub_tex,
+        .tex = c->tex,
         .mode = PL_OVERLAY_NORMAL,
         .coords = PL_OVERLAY_COORDS_DST_FRAME,
         .repr = pl_color_repr_rgb,
@@ -2487,6 +2563,68 @@ static bool subs_prepare(bsv_gpu *g, double pts, const struct pl_frame *out, str
     // A different white level for the subtitles alone, leaving the picture untouched.
     if (g->sub_nits > 0)
         overlay->color.hdr.max_luma = g->sub_nits;
+}
+
+// Fill in the overlay of the main track for time `pts`, if a subtitle is due. `out` is the
+// frame being drawn to.
+static bool subs_prepare(bsv_gpu *g, double pts, const struct pl_frame *out, struct pl_overlay *overlay,
+                         struct pl_overlay_part *part)
+{
+    float left = fminf(out->crop.x0, out->crop.x1), top = fminf(out->crop.y0, out->crop.y1);
+    float width = fabsf(out->crop.x1 - out->crop.x0), height = fabsf(out->crop.y1 - out->crop.y0);
+    if (width < 16 || height < 16)
+        return false;
+    float scale = 1;
+
+    if (g->subs_kind == 1 && g->ass_track && g->ass_renderer) {
+        if (!subs_text(g, g->ass_renderer, g->ass_track, g->sub_plain, false, &g->sub, pts, out, &left, &top,
+                       width, height))
+            return false;
+    } else if (g->subs_kind == 2) {
+        // The event on screen is the last one that has started.
+        while (g->sub_event_count >= 2 && g->sub_events[1]->start <= pts) {
+            if (g->sub_shown == g->sub_events[0])
+                g->sub_shown = NULL;
+            bsv_sub_event_free(g->sub_events[0]);
+            memmove(g->sub_events, g->sub_events + 1, (g->sub_event_count - 1) * sizeof(g->sub_events[0]));
+            g->sub_event_count--;
+        }
+        const bsv_sub_event *e = g->sub_event_count ? g->sub_events[0] : NULL;
+        if (!e || e->start > pts || e->picture_count == 0 || (e->duration > 0 && pts > e->start + e->duration))
+            return false;
+        if (e != g->sub_shown) {
+            g->sub.ready = subs_draw_pictures(g->gpu, &g->sub, e);
+            g->sub_shown = e;
+        }
+        // Picture subtitles are drawn for their own canvas, usually the full 16:9 frame even
+        // when the video has had its black bars cut off: fit by width, centre vertically.
+        if (e->canvas_w > 0 && e->canvas_h > 0) {
+            scale = width / e->canvas_w;
+            top += (height - e->canvas_h * scale) / 2;
+        }
+        // Raised as text is, by the same share of the picture's height.
+        top -= g->sub_height * height;
+    } else {
+        return false;
+    }
+    if (!g->sub.ready || !g->sub.tex)
+        return false;
+    subs_overlay(g, &g->sub, left, top, scale, false, out, overlay, part);
+    return true;
+}
+
+// The same for the second track, at the top.
+static bool subs2_prepare(bsv_gpu *g, double pts, const struct pl_frame *out, struct pl_overlay *overlay,
+                          struct pl_overlay_part *part)
+{
+    float left = fminf(out->crop.x0, out->crop.x1), top = fminf(out->crop.y0, out->crop.y1);
+    float width = fabsf(out->crop.x1 - out->crop.x0), height = fabsf(out->crop.y1 - out->crop.y0);
+    if (width < 16 || height < 16 || !g->ass_track2 || !g->ass_renderer2)
+        return false;
+    if (!subs_text(g, g->ass_renderer2, g->ass_track2, g->sub2_plain, true, &g->sub2, pts, out, &left, &top,
+                   width, height) || !g->sub2.tex)
+        return false;
+    subs_overlay(g, &g->sub2, left, top, 1, true, out, overlay, part);
     return true;
 }
 
@@ -2496,7 +2634,9 @@ void bsv_gpu_destroy(bsv_gpu *g)
         return;
     subs_free(g);
     if (g->gpu)
-        pl_tex_destroy(g->gpu, &g->sub_tex);
+        pl_tex_destroy(g->gpu, &g->sub.tex);
+    if (g->gpu)
+        pl_tex_destroy(g->gpu, &g->sub2.tex);
     pl_queue_destroy(&g->queue);
     pl_renderer_destroy(&g->rr);
     pl_options_free(&g->opts);
@@ -3032,11 +3172,16 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     }
     stats->interlaced = ref->first_field != PL_FIELD_NONE;
 
-    struct pl_overlay subtitle;
-    struct pl_overlay_part subtitle_part;
-    if (g->subs_kind && subs_prepare(g, pts - g->sub_delay, &out, &subtitle, &subtitle_part)) {
-        out.overlays = &subtitle;
-        out.num_overlays = 1;
+    struct pl_overlay subtitles[2];
+    struct pl_overlay_part subtitle_parts[2];
+    int shown = 0;
+    if (g->subs_kind && subs_prepare(g, pts - g->sub_delay, &out, &subtitles[shown], &subtitle_parts[shown]))
+        shown++;
+    if (g->ass_track2 && subs2_prepare(g, pts - g->sub_delay, &out, &subtitles[shown], &subtitle_parts[shown]))
+        shown++;
+    if (shown) {
+        out.overlays = subtitles;
+        out.num_overlays = shown;
         stats->subtitle_shown = 1;
     }
 

@@ -669,8 +669,18 @@ public sealed partial class MainWindow : Window
         menu.Items.Add(new MenuFlyoutSeparator());
         foreach (var track in state.SubtitleTracks)
             menu.Items.Add(Choice(SubtitleLabel(track), "subtitles", state.SubtitleTrack == track.Id, $"subtitle-track {track.Id}"));
-        // Moved to meet the speech when they come too early or too late.
         if (state.SubtitleTrack == null) return;
+        // A second language at the top: text only, and not the track at the bottom.
+        var second = state.SubtitleTracks.Where(t => !t.Pictures && t.Id != state.SubtitleTrack).ToList();
+        if (second.Count > 0)
+        {
+            menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(new MenuFlyoutItem { Text = L("Also at the top", "Ещё сверху"), IsEnabled = false });
+            menu.Items.Add(Choice(L("None", "Нет"), "subtitles2", state.SecondSubtitleTrack == null, "second-subtitle-track off"));
+            foreach (var track in second)
+                menu.Items.Add(Choice(SubtitleLabel(track), "subtitles2", state.SecondSubtitleTrack == track.Id, $"second-subtitle-track {track.Id}"));
+        }
+        // Moved to meet the speech when they come too early or too late.
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(new MenuFlyoutItem { Text = SubtitleDelayNote(state.SubtitleDelay), IsEnabled = false });
         menu.Items.Add(Action(L("Earlier by 0.1 s", "Раньше на 0.1 с"), "Z", "subtitle-delay-by -0.1"));

@@ -209,6 +209,7 @@ unsafe extern "C" {
     pub fn bsv_source_subtitle_index(s: *const bsv_source) -> c_int;
     pub fn bsv_source_select_audio(s: *mut bsv_source, index: c_int) -> c_int;
     pub fn bsv_source_select_subtitle(s: *mut bsv_source, index: c_int) -> c_int;
+    pub fn bsv_source_select_subtitle2(s: *mut bsv_source, index: c_int) -> c_int;
     pub fn bsv_source_font(
         s: *const bsv_source,
         n: c_int,
@@ -218,6 +219,11 @@ unsafe extern "C" {
     ) -> c_int;
 
     pub fn bsv_subdec_open(
+        s: *const bsv_source,
+        error: *mut c_char,
+        error_len: c_int,
+    ) -> *mut bsv_subdec;
+    pub fn bsv_subdec_open2(
         s: *const bsv_source,
         error: *mut c_char,
         error_len: c_int,
@@ -327,6 +333,16 @@ unsafe extern "C" {
         video_h: c_int,
     );
     pub fn bsv_gpu_subs_clear(g: *mut bsv_gpu);
+    pub fn bsv_gpu_subs2_begin(
+        g: *mut bsv_gpu,
+        on: c_int,
+        header: *const c_char,
+        header_len: c_int,
+        video_w: c_int,
+        video_h: c_int,
+    );
+    pub fn bsv_gpu_subs2_clear(g: *mut bsv_gpu);
+    pub fn bsv_gpu_subs2_push(g: *mut bsv_gpu, e: *mut bsv_sub_event);
     pub fn bsv_gpu_subs_set_delay(g: *mut bsv_gpu, seconds: c_double);
     pub fn bsv_gpu_set_picture(g: *mut bsv_gpu, shape: c_double, cut: c_double, fill: c_int);
     pub fn bsv_still_open(

@@ -120,6 +120,8 @@ pub struct Host {
     muted: bool,
     /// How fast files play: kept from one to the next until the player is closed.
     speed: f64,
+    /// The language of the subtitles shown at the top as well: the next file gets them too.
+    second_language: String,
     /// How the picture is placed: kept the same way.
     picture: Picture,
     /// Files played lately, read from the history when nothing is open; forgotten when a
@@ -190,6 +192,7 @@ impl Host {
             volume: saved.volume,
             muted: false,
             speed: 1.0,
+            second_language: String::new(),
             picture: Picture::default(),
             recent: None,
             devices: None,
@@ -240,6 +243,17 @@ impl Host {
                     .chose_audio(track, place.as_ref().map(|(_, place)| place.as_str()));
             }
             Command::SelectSubtitle(track) => self.memory.chose_subtitles(track),
+            Command::SelectSecondSubtitle(track) => {
+                let tracks = self
+                    .session
+                    .as_ref()
+                    .map(|s| s.player.status().tracks)
+                    .unwrap_or_default();
+                self.second_language = track
+                    .and_then(|i| tracks.iter().find(|t| t.index == i))
+                    .map(|t| t.language.clone())
+                    .unwrap_or_default();
+            }
             // Kept for the files after this one, until the player is closed.
             Command::SetSpeed(speed) => {
                 self.speed = speed.clamp(playback::MIN_SPEED, playback::MAX_SPEED);
@@ -387,6 +401,7 @@ impl Host {
             subtitle_language: self.prefs.subtitle_language.clone(),
             audio_track: recalled.audio_track,
             subtitles: recalled.subtitles,
+            second_subtitle_language: self.second_language.clone(),
             sound_place: recalled.sound_place,
             own_sound: recalled.own_sound,
         };
