@@ -1,13 +1,10 @@
 package app.bitspring.video
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,9 +41,12 @@ fun Remote(
     var key by remember(computer.id) { mutableStateOf(computers.key(computer)) }
     val held = key
     if (held == null) {
-        Asking(computers, computer, back) { given ->
-            computers.remember(computer, given)
-            key = given
+        // Words to read and one or two things to press: not the width of the screen.
+        Column(Modifier.width(600.dp)) {
+            Asking(computers, computer, back) { given ->
+                computers.remember(computer, given)
+                key = given
+            }
         }
         return
     }
@@ -63,7 +63,7 @@ fun Remote(
     val shown = listing
     LaunchedEffect(shown, gone) { if (shown != null || gone) runCatching { here.requestFocus() } }
     when {
-        gone -> Column {
+        gone -> Column(Modifier.width(600.dp)) {
             BasicText(
                 L(
                     "\"${computer.name}\" does not answer, no longer lets this television in, " +
@@ -84,7 +84,7 @@ fun Remote(
 
         shown == null -> {}
 
-        shown.entries.isEmpty() -> Column {
+        shown.entries.isEmpty() -> Column(Modifier.width(600.dp)) {
             BasicText(
                 L("No films in this folder.", "В этой папке нет фильмов."),
                 Modifier.padding(horizontal = 14.dp),
@@ -95,24 +95,27 @@ fun Remote(
         }
 
         else -> {
-            val start = shown.entries.indexOfFirst { it.path == cameFrom }.coerceAtLeast(0)
-            LazyColumn(
-                state = rememberLazyListState(initialFirstVisibleItemIndex = (start - 3).coerceAtLeast(0)),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                itemsIndexed(shown.entries) { index, entry ->
+            // What the films' names begin with alike is the series' name: it is said once,
+            // above, and each tile says what tells it from the others.
+            val films = shown.entries.filter { !it.folder }.map { Words.film(it.name) }
+            val common = Words.shared(films)
+            val items = remember(shown, model.state.recent) {
+                shown.entries.map { entry ->
                     val seen = model.state.recent.firstOrNull {
                         it.path.substringAfter("/file/") == entry.path && it.path.contains("/${computer.id}/")
                     }
-                    ListRow(
-                        title = if (entry.folder) entry.name else Words.title(entry.name),
-                        opens = entry.folder,
+                    Item(
+                        key = entry.path,
+                        title = if (entry.folder) Words.film(entry.name) else Words.film(entry.name).removePrefix(common).trim(' ', '-', '.', '_').ifEmpty { Words.film(entry.name) },
+                        whole = Words.film(entry.name),
+                        folder = entry.folder,
+                        source = if (entry.folder) Looks.Source.SharedFolder(computer, entry.path) else Looks.Source.Shared(computer, entry.path, entry.size),
                         progress = seen?.takeIf { it.duration > 0 }?.let { (it.position / it.duration).toFloat() },
-                        onPress = { if (entry.folder) enter(entry) else model.playShared(computer, entry.path) },
-                        modifier = if (index == start) Modifier.focusRequester(here) else Modifier,
+                        press = { if (entry.folder) enter(entry) else model.playShared(computer, entry.path) },
                     )
                 }
             }
+            Shelf(model, items, cameFrom)
         }
     }
 }

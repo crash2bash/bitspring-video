@@ -82,6 +82,65 @@ object Words {
         return if (atmos) L("$name with Atmos", "$name с Atmos") else name
     }
 
+    private val brackets = Regex("""\s*\[[^\]]*]""")
+    private val made = Regex(
+        """(?i)(^|[ ._(\-])(2160p|1080[pi]|720p|576p|480p|4k|uhd|web[- .]?dl|web[- .]?rip|blu[- .]?ray|bdrip|bdremux|remux|hdtv|dvdrip|hdr10\+?|hdr|dovi|hevc|[xh][. ]?26[45]|av1|10[- ]?bit)($|[ ._)\-])""",
+    )
+
+    /**
+     * A file's name as people would say the film's: without the ending, without what a
+     * release adds about how it was made ("[2160p WEB-DL DV HDR10]", ".1080p.BluRay.x264"),
+     * and with spaces where a name was written with dots.
+     */
+    fun film(name: String): String {
+        var text = title(name).replace(brackets, " ")
+        if (!text.contains(' ')) text = text.replace('.', ' ').replace('_', ' ')
+        made.find(text)?.let { found -> if (found.range.first >= 3) text = text.substring(0, found.range.first) }
+        text = text.trim(' ', '-', '.', '_', '(').replace(Regex("""\s+"""), " ")
+        return text.ifEmpty { title(name) }
+    }
+
+    /**
+     * What the names of a folder's films begin with alike, up to the end of a word: the
+     * series' name, when they are its episodes. Empty when they share nothing worth leaving out.
+     */
+    fun shared(names: List<String>): String {
+        if (names.size < 2) return ""
+        var common = names.first()
+        for (name in names) common = common.commonPrefixWith(name)
+        // Not through the middle of a number or a word: "Episode 1" and "Episode 12" share "Episode ".
+        while (common.isNotEmpty() && common.last().isLetterOrDigit()) common = common.dropLast(1)
+        return if (common.trim(' ', '-', '.', '_').length >= 4 && names.all { it.length > common.length }) common else ""
+    }
+
+    /** "4K", "1080p": how large a picture is, as it is written on a box. */
+    fun size(width: Int, height: Int): String = when {
+        width >= 3800 || height >= 2100 -> "4K"
+        width >= 1900 || height >= 1000 -> "1080p"
+        width >= 1200 || height >= 700 -> "720p"
+        height > 0 -> "${height}p"
+        else -> ""
+    }
+
+    /** "Dolby Vision", "HDR10", "HLG"; nothing for a picture of the ordinary range. */
+    fun range(range: String): String = when (range) {
+        "dolby-vision" -> "Dolby Vision"
+        "hdr10" -> "HDR10"
+        "hlg" -> "HLG"
+        else -> ""
+    }
+
+    /** "27 min", "1 h 52 min": how long a film is. */
+    fun length(seconds: Double): String {
+        if (!seconds.isFinite() || seconds < 30) return ""
+        val minutes = Math.round(seconds / 60)
+        return when {
+            minutes < 60 -> L("$minutes min", "$minutes мин")
+            minutes % 60 == 0L -> L("${minutes / 60} h", "${minutes / 60} ч")
+            else -> L("${minutes / 60} h ${minutes % 60} min", "${minutes / 60} ч ${minutes % 60} мин")
+        }
+    }
+
     /** A file's name as a title: without the folder and the ending. */
     fun title(name: String): String = name.substringAfterLast('/').substringBeforeLast('.', name)
 }

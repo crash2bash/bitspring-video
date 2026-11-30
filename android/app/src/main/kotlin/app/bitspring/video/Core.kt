@@ -50,6 +50,16 @@ object Core {
     @JvmStatic
     external fun command(host: Long, command: String)
 
+    /**
+     * A look at a film apart from playing it: the frame at [at] seconds (negative: where one
+     * is usually taken) is written to [picture] as a PNG [width] pixels wide, and what the
+     * film is comes back as JSON (duration, width, height, range); null when it cannot be
+     * read. Unlike the rest, this needs no player and takes as long as decoding one picture:
+     * call it off the main thread.
+     */
+    @JvmStatic
+    external fun glance(path: String, at: Double, width: Int, picture: String): String?
+
     /** The player's state as JSON, brought up to date first. */
     @JvmStatic
     external fun state(host: Long): String

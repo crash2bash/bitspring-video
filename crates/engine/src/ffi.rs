@@ -374,6 +374,7 @@ unsafe extern "C" {
         error_len: c_int,
     ) -> *mut bsv_still;
     pub fn bsv_still_close(s: *mut bsv_still);
+    pub fn bsv_still_info(s: *const bsv_still, out: *mut bsv_media_info);
     pub fn bsv_still_save(
         s: *mut bsv_still,
         seconds: c_double,

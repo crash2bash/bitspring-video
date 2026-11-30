@@ -918,20 +918,20 @@ static void enable_hardware(bsv_video *v, const AVCodec *codec)
     }
 }
 
-static void fill_info(bsv_video *v, const bsv_source *s)
+// What a file says of its picture before any of it is decoded.
+static void fill_info_of(struct bsv_media_info *info, AVFormatContext *fmt, AVStream *video)
 {
-    struct bsv_media_info *info = &v->info;
-    const AVCodecParameters *par = s->video->codecpar;
+    const AVCodecParameters *par = video->codecpar;
     const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(par->format);
 
     info->width = par->width;
     info->height = par->height;
-    AVRational sar = av_guess_sample_aspect_ratio(s->fmt, s->video, NULL);
+    AVRational sar = av_guess_sample_aspect_ratio(fmt, video, NULL);
     info->pixel_aspect = sar.num > 0 && sar.den > 0 ? av_q2d(sar) : 1;
     info->bit_depth = desc ? desc->comp[0].depth : 8;
-    AVRational rate = av_guess_frame_rate(s->fmt, s->video, NULL);
+    AVRational rate = av_guess_frame_rate(fmt, video, NULL);
     info->fps = rate.num > 0 && rate.den > 0 ? av_q2d(rate) : 0;
-    info->duration = s->fmt->duration != AV_NOPTS_VALUE ? s->fmt->duration / (double) AV_TIME_BASE : 0;
+    info->duration = fmt->duration != AV_NOPTS_VALUE ? fmt->duration / (double) AV_TIME_BASE : 0;
     snprintf(info->codec, sizeof(info->codec), "%s", avcodec_get_name(par->codec_id));
     snprintf(info->pixel_format, sizeof(info->pixel_format), "%s", desc ? desc->name : "unknown");
     info->primaries = par->color_primaries;
@@ -964,6 +964,11 @@ static void fill_info(bsv_video *v, const bsv_source *s)
         info->dv_bl_compatibility = dv->dv_bl_signal_compatibility_id;
         info->dv_el_present = dv->el_present_flag;
     }
+}
+
+static void fill_info(bsv_video *v, const bsv_source *s)
+{
+    fill_info_of(&v->info, s->fmt, s->video);
 }
 
 static void forget_recent(bsv_video *v)
@@ -1739,6 +1744,12 @@ bsv_still *bsv_still_open(const char *path, char *error, int error_len)
 fail:
     bsv_still_close(s);
     return NULL;
+}
+
+void bsv_still_info(const bsv_still *s, struct bsv_media_info *out)
+{
+    memset(out, 0, sizeof(*out));
+    fill_info_of(out, s->fmt, s->st);
 }
 
 // The picture at `seconds`: the one on screen then (exact), or the nearest keyframe before.

@@ -36,7 +36,7 @@ class Computers(context: Context) {
     /** A computer that answered: who it says it is, and where. */
     data class Found(val id: String, val name: String, val host: String, val port: Int)
 
-    data class Entry(val name: String, val path: String, val folder: Boolean)
+    data class Entry(val name: String, val path: String, val folder: Boolean, val size: Long = 0)
 
     data class Listing(val name: String, val entries: List<Entry>)
 
@@ -196,9 +196,42 @@ class Computers(context: Context) {
             json.optString("name"),
             List(entries.length()) { index ->
                 val entry = entries.getJSONObject(index)
-                Entry(entry.optString("name"), entry.optString("path"), entry.optBoolean("folder"))
+                Entry(entry.optString("name"), entry.optString("path"), entry.optBoolean("folder"), entry.optLong("size"))
             },
         )
+    }
+
+    /**
+     * What a film of [computer] is, as JSON (see [Core.glance]), with a frame of it written
+     * to [picture]: at [at] seconds, or where one is usually taken. The computer makes both.
+     * Null when it does not answer or prove itself, or the file is no film it can read.
+     */
+    fun glance(computer: Found, path: String, at: Double?, picture: java.io.File): String? {
+        val pass = enter(computer) ?: return null
+        val time = if (at != null) "?t=${at.toLong()}" else ""
+        val about = get(computer, "/${computer.id}/${pass.token}/about/$path$time") ?: return null
+        return try {
+            val connection = URL("http://${pass.host}:${pass.port}/${computer.id}/${pass.token}/still/$path$time")
+                .openConnection() as HttpURLConnection
+            connection.connectTimeout = 3000
+            connection.readTimeout = 8000
+            connection.instanceFollowRedirects = false
+            try {
+                if (connection.responseCode != 200) return null
+                val partial = java.io.File(picture.path + ".part")
+                connection.inputStream.use { from -> partial.outputStream().use { to -> from.copyTo(to) } }
+                // A frame is a few hundred kilobytes: anything far larger is not one.
+                if (partial.length() > 8L * 1024 * 1024 || !partial.renameTo(picture)) {
+                    partial.delete()
+                    return null
+                }
+                about
+            } finally {
+                connection.disconnect()
+            }
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /**

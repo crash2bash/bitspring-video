@@ -1159,3 +1159,37 @@ pub unsafe extern "system" fn Java_app_bitspring_video_Core_state(
     // SAFETY: `env` is the calling thread's.
     unsafe { java_string(env, &host.state) }
 }
+
+/// A look at a film apart from playing it, for the screen where films are chosen: the frame
+/// at `at` seconds (negative: where one is usually taken) written to `picture` as a PNG
+/// `width` pixels wide, and what the film is, as JSON (see `glance`); null when the file is
+/// no film that can be read. It takes as long as decoding one picture does: call it from a
+/// thread that may wait.
+///
+/// # Safety
+/// `path` and `picture` must be strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "system" fn Java_app_bitspring_video_Core_glance(
+    env: *mut JNIEnv,
+    _class: jclass,
+    path: jstring,
+    at: f64,
+    width: i32,
+    picture: jstring,
+) -> jstring {
+    // SAFETY: upheld by the caller.
+    let (path, picture) = unsafe { (text(env, path), text(env, picture)) };
+    let (Some(path), Some(picture)) = (path, picture) else {
+        return std::ptr::null_mut();
+    };
+    let at = (at >= 0.0).then_some(at);
+    let width = width.clamp(64, 1920) as u32;
+    match bitspring_video::glance::look(&path, at, width, std::path::Path::new(&picture)) {
+        Ok(glance) => match serde_json::to_string(&glance) {
+            // SAFETY: `env` is the calling thread's.
+            Ok(json) => unsafe { java_string(env, &json) },
+            Err(_) => std::ptr::null_mut(),
+        },
+        Err(_) => std::ptr::null_mut(),
+    }
+}

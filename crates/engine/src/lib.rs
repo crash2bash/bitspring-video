@@ -1020,6 +1020,15 @@ impl Still {
             .ok_or_else(|| Error(text(&error)))
     }
 
+    /// What the file says of its picture, before any of it is decoded: its size and length,
+    /// its colour, whether it is Dolby Vision.
+    pub fn info(&self) -> MediaInfo {
+        let mut c = ffi::bsv_media_info::default();
+        // SAFETY: `c` is a valid out-pointer, and the reader is ours.
+        unsafe { ffi::bsv_still_info(self.ptr.as_ptr(), &mut c) };
+        MediaInfo::from_c(&c)
+    }
+
     /// Write the picture at `seconds` to `path` as a PNG, `width` pixels wide (`None`: as large
     /// as it is shown). `exact`: the very picture on screen then; otherwise the keyframe
     /// before it, which is much quicker.

@@ -220,6 +220,8 @@ void bsv_audio_set_clear_speech(bsv_audio *a, int on);
 typedef struct bsv_still bsv_still;
 bsv_still *bsv_still_open(const char *path, char *error, int error_len);
 void bsv_still_close(bsv_still *s);
+// What the file says of its picture: size, length, colour, Dolby Vision. Nothing is decoded.
+void bsv_still_info(const bsv_still *s, struct bsv_media_info *out);
 // Write the picture at `seconds` as a PNG at `path`, `width` pixels wide (0: as large as it is
 // shown). exact: the very picture on screen at that time; otherwise the nearest keyframe before
 // it, which is quick. Returns 0, or -1 with `error` filled.

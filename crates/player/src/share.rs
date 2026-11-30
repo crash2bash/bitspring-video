@@ -206,6 +206,10 @@ struct State {
     approve: Approve,
     /// Who is being served now, once for each connection.
     connections: Mutex<Vec<IpAddr>>,
+    /// The folder frames of films are kept in, once made for a television's tiles.
+    stills: PathBuf,
+    /// Held while a film is looked at: one at a time, however many tiles ask at once.
+    looking: Mutex<()>,
     stop: AtomicBool,
     port: u16,
 }
@@ -342,10 +346,13 @@ impl Share {
             reading: Mutex::new(HashMap::new()),
             approve,
             connections: Mutex::new(Vec::new()),
+            stills: store.with_file_name("shared-stills"),
+            looking: Mutex::new(()),
             stop: AtomicBool::new(false),
             port,
         });
         state.save();
+        forget_old_stills(&state.stills);
 
         let mut threads = Vec::new();
         let serving = state.clone();
@@ -917,6 +924,10 @@ fn serve(mut stream: TcpStream, state: &Arc<State>) -> io::Result<()> {
                     let _sending = state.sending(who);
                     file(&mut stream, state, parts, range.as_deref(), head)
                 }
+                // What a film is and what it looks like, for the television's tiles.
+                Some((what, parts)) if what == "about" || what == "still" => {
+                    glance(&mut stream, state, parts, asked, what == "still", head)
+                }
                 _ => not_found(&mut stream),
             }
         }
@@ -996,6 +1007,92 @@ fn list(stream: &mut TcpStream, state: &State, parts: &[String], head: bool) -> 
         body.to_string().as_bytes(),
         head,
     )
+}
+
+/// How wide the frames made for a television's tiles are, in pixels.
+const STILL_WIDTH: u32 = 960;
+/// How long a frame is kept after it was made.
+const STILLS_KEPT: Duration = Duration::from_secs(30 * 24 * 3600);
+
+/// Frames made long ago are thrown away: the films may be gone, or changed.
+fn forget_old_stills(folder: &Path) {
+    let Ok(read) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in read.flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|about| about.modified())
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age > STILLS_KEPT);
+        if old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// A film's length and kind of picture (`about`, as JSON) or a frame of it (`still`, a PNG):
+/// at the time `t` of the address in seconds, or where a frame is usually taken. A film is
+/// opened once for both, and what was made is kept for the next asking.
+fn glance(
+    stream: &mut TcpStream,
+    state: &State,
+    parts: &[String],
+    asked: &str,
+    picture: bool,
+    head: bool,
+) -> io::Result<()> {
+    use sha2::{Digest, Sha256};
+    let Some((_, path)) = state.resolve(parts) else {
+        return not_found(stream);
+    };
+    let Ok(about) = std::fs::metadata(&path) else {
+        return not_found(stream);
+    };
+    if !about.is_file() || !queue::is_video(&path) {
+        return not_found(stream);
+    }
+    // Whole seconds, within a day: what a film can be asked at, and few enough to keep.
+    let at = query(asked, "t")
+        .and_then(|t| t.parse::<f64>().ok())
+        .filter(|t| t.is_finite() && (0.0..86400.0).contains(t))
+        .map(f64::floor);
+    let changed = about
+        .modified()
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_secs());
+    let sum = Sha256::digest(format!(
+        "{}\n{}\n{changed}\n{at:?}",
+        path.to_string_lossy(),
+        about.len()
+    ));
+    let name: String = sum[..12].iter().map(|b| format!("{b:02x}")).collect();
+    let frame = state.stills.join(format!("{name}.png"));
+    let facts = state.stills.join(format!("{name}.json"));
+    if !frame.is_file() || !facts.is_file() {
+        let _one = state.looking.lock().unwrap();
+        if !frame.is_file() || !facts.is_file() {
+            let Ok(glance) = crate::glance::look(&path.to_string_lossy(), at, STILL_WIDTH, &frame)
+            else {
+                return not_found(stream);
+            };
+            let text = serde_json::to_string(&glance).unwrap_or_default();
+            if std::fs::write(&facts, text).is_err() {
+                return not_found(stream);
+            }
+        }
+    }
+    let (file, kind) = if picture {
+        (&frame, "image/png")
+    } else {
+        (&facts, "application/json")
+    };
+    match std::fs::read(file) {
+        Ok(body) => respond(stream, "200 OK", kind, &body, head),
+        Err(_) => not_found(stream),
+    }
 }
 
 /// The part of a file a `Range` header asks for, as (first byte, how many); `None` when it
@@ -1492,6 +1589,10 @@ mod tests {
         // And nothing else: not what is no film, not what lies outside, by any spelling.
         for target in [
             format!("/{id}/{token}/file/{r}/notes.txt"),
+            format!("/{id}/{token}/about/{r}/notes.txt"),
+            format!("/{id}/{token}/still/{r}/../outside.mkv"),
+            // Ten bytes are no film: nothing to tell of it, and nothing kept.
+            format!("/{id}/{token}/about/{r}/One.mkv"),
             format!("/{id}/{token}/file/{r}/../outside.mkv"),
             format!("/{id}/{token}/file/{r}/%2E%2E/outside.mkv"),
             format!("/{id}/{token}/file/{r}/..%2Foutside.mkv"),

@@ -206,9 +206,20 @@ switched off (`set soundPassOn 0`), and the log says which way the sound went (`
 Dolby TrueHD and DTS are decoded here: their channels are kept, TrueHD's Atmos is not.
 
 Its interface is the player's own, drawn in Compose for a remote: no ready-made television
-components. Where a film is chosen there are two lists, set in words, since there are no
-posters to show: the films played lately with how much of each is left, and the places films
-are kept (the device's storage, a USB drive) with their folders. Over a film there is nothing
+components. Where a film is chosen there are no posters: the player looks at nothing but
+the person's own files, so a film is shown by a frame out of itself. First come the films
+left unfinished, each by the frame it was stopped at, with how much is left; under them the
+places films are kept (the device's storage, a USB drive, the person's computers). Inside a
+place the folders and films are laid out one of three ways, chosen at the top right and
+remembered: as tiles, as a list, or as names beside one large frame with what the film is.
+A folder is a stack of frames, its first film's on top. Under a film it says how large the
+picture is, how long the film, and its range of light in the colour of what this television
+will do with it: brass where it takes that kind, violet where it will be fitted. In a
+series' folder what the names share is said once, in the heading, and each episode goes by
+what tells it apart; what a release adds to a name about how it was made is left out, the
+file itself being asked. A frame of a film on the television is made by the core there (in
+software, about a second for a 4K one on the Shield), one from a computer is made by the
+computer and sent; both are kept for a month. Over a film there is nothing
 until a key is pressed; then the name, the line of time and a row of words to press (sound,
 subtitles, chapters, speed, the list of episodes, the signal, settings), each opening a panel
 at the right. What the remote is on is porcelain all through, its words in slate, so that
@@ -290,6 +301,12 @@ and the people on it, not for anything wider: someone listening on it sees which
 watched, could see the key at the moment a television is let in, and could use a pass
 while it lasts by taking the television's address.
 
+For the television's tiles the computer also says what a film is (its length, its picture's
+size and range of light) and sends one frame of it, at a time asked for or where a frame is
+usually taken: made once, a fifth of a second for a 4K film on a Mac, and kept for a month
+beside the settings. Only for videos in the shared folders, by the same pass, one film at a
+time.
+
 Tried between a Mac and the Shield, over Wi-Fi: the Mac found, the code compared and
 accepted, a 4K Dolby Vision episode of 2.3 GB started in a third of a second, in Dolby Vision
 with its sound handed on undecoded, a seek from the start to the fifteenth minute playing
@@ -334,8 +351,9 @@ the signal panel offers the choice, and it is remembered.
   application, called through JNI. It plays into two windows of the application's: the
   decoder's, and a see-through one above it for subtitles. `crates/engine/c/bsv_android.inc`
   is the engine's part for that system: the device's decoder and the two windows.
-- `android/`: the Android TV application, in Kotlin, its interface in Compose (`Home.kt`,
-  `Player.kt`, `Sheets.kt`; colours and the way a thing looks under the remote in `Theme.kt`).
+- `android/`: the Android TV application, in Kotlin, its interface in Compose (`Home.kt`
+  and `Shelf.kt` where a film is chosen, `Looks.kt` for the frames shown there, `Player.kt`,
+  `Sheets.kt`; colours and the way a thing looks under the remote in `Theme.kt`).
   It talks to the core as the others do: state as JSON, commands as text.
 - `windows/BitSpringVideo`: the Windows application, in C# and WinUI 3. It talks to the core
   the way the Mac's interface does: state as JSON, commands as text.

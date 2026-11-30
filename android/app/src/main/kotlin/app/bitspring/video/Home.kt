@@ -1,21 +1,20 @@
 package app.bitspring.video
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicText
@@ -29,9 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -39,10 +35,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Where a film is chosen. Two lists side by side: on the left the films played lately, each
- * with how much of it is left; on the right the places films are kept and, inside them,
- * folders and files. Words only, set large: there are no posters to show, and a name read
- * from across the room is what finds a film.
+ * Where a film is chosen. First the films left unfinished, each shown by the frame it was
+ * stopped at, and under them the places films are kept: this television, what is plugged
+ * into it, the person's computers. Inside a place, its folders and films, laid out the way
+ * the person chose: as tiles, as a list, or as names beside one large frame.
+ *
+ * There are no posters. The player looks at nothing but the person's own files, so what it
+ * shows of a film is a picture out of the film itself.
  */
 @Composable
 fun Home(model: Model) {
@@ -57,17 +56,16 @@ fun Home(model: Model) {
             allowed = storage.allowed()
         }
     }
-    // The folder shown on the right, and the place it is in; none: the places themselves.
+    // The folder shown, and the place it is in; none: the first screen.
     var place by remember { mutableStateOf<Storage.Place?>(null) }
     var folder by remember { mutableStateOf<File?>(null) }
-    // The folder just come out of: the remote is put back on its line.
+    // The folder just come out of: the remote is put back on it.
     var leftFolder by remember { mutableStateOf<File?>(null) }
     // Or a computer of the person's is being looked into: which one, the folders gone down
     // into on it, and the one just come out of.
     var computer by remember { mutableStateOf<Computers.Found?>(null) }
     var trail by remember { mutableStateOf(listOf<Computers.Entry>()) }
     var leftPath by remember { mutableStateOf<String?>(null) }
-    val first = remember { FocusRequester() }
 
     fun goUp() {
         if (computer != null) {
@@ -89,58 +87,21 @@ fun Home(model: Model) {
     // computer switched on a minute ago should be there without anything being pressed.
     LaunchedEffect(Unit) {
         while (true) {
-            model.found = withContext(Dispatchers.IO) { model.computers.search() }
+            val found = withContext(Dispatchers.IO) { model.computers.search() }
+            // Told only when it differs: a list drawn again takes the remote off its line.
+            if (found != model.found) model.found = found
             delay(4000)
         }
     }
 
     Box(Modifier.fillMaxSize().background(Ink.ground)) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 40.dp)) {
-            Column(Modifier.weight(1.15f).fillMaxHeight()) {
-                // Headings stand over the words of the rows, not over the rows' edges.
-                Line(L("Continue", "Продолжить"), Type.title, Modifier.padding(horizontal = 14.dp))
-                Spacer(Modifier.height(18.dp))
-                if (state.recent.isEmpty()) {
-                    BasicText(
-                        L(
-                            "Nothing has been played yet.\nChoose a film on the right.",
-                            "Пока ничего не смотрели.\nВыберите фильм справа.",
-                        ),
-                        Modifier.padding(horizontal = 14.dp),
-                        style = Type.body.copy(color = Ink.quiet),
-                    )
-                } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        itemsIndexed(state.recent) { index, film ->
-                            val part = if (film.duration > 0) (film.position / film.duration).toFloat() else null
-                            ListRow(
-                                title = Words.title(film.name),
-                                note = if (film.duration > 0) Words.left(film.duration - film.position) else null,
-                                progress = part,
-                                onPress = { model.play(film.path) },
-                                modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.width(48.dp))
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                val open = folder
-                val looking = computer
-                Line(
-                    when {
-                        looking != null -> trail.lastOrNull()?.name ?: looking.name
-                        open == null -> L("Where to look", "Где искать")
-                        open == place?.root -> place?.name.orEmpty()
-                        else -> open.name
-                    },
-                    Type.title,
-                    Modifier.padding(horizontal = 14.dp),
-                )
-                Spacer(Modifier.height(18.dp))
-                when {
-                    looking != null -> Remote(
+        val open = folder
+        val looking = computer
+        Column(Modifier.fillMaxSize().padding(start = 42.dp, end = 42.dp, top = 30.dp)) {
+            when {
+                looking != null -> {
+                    Heading(model, Words.film(trail.lastOrNull()?.name ?: looking.name), switch = model.computers.key(looking) != null)
+                    Remote(
                         model = model,
                         computer = looking,
                         path = trail.lastOrNull()?.path.orEmpty(),
@@ -148,139 +109,232 @@ fun Home(model: Model) {
                         enter = { trail = trail + it },
                         back = { goUp() },
                     )
+                }
 
-                    open == null -> {
-                        // The places films are kept here, once the player may read them, and
-                        // the person's computers that answered.
-                        val places = remember(allowed) { if (allowed) storage.places() else emptyList() }
-                        val back = places.indexOfFirst { it.root == leftFolder }
-                        val here = remember { FocusRequester() }
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (!allowed) {
-                                item {
-                                    BasicText(
-                                        L(
-                                            "The player finds films, and the subtitles beside them, by their names. " +
-                                                "For that it needs access to all files.",
-                                            "Плеер находит фильмы и субтитры рядом с ними по именам файлов. " +
-                                                "Для этого ему нужен доступ ко всем файлам.",
-                                        ),
-                                        Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp),
-                                        style = Type.body.copy(color = Ink.quiet),
-                                    )
-                                }
-                                item {
-                                    ListRow(
-                                        title = L("Allow access to files", "Разрешить доступ к файлам"),
-                                        onPress = { noSettings = !storage.ask() },
-                                        modifier = if (state.recent.isEmpty()) Modifier.focusRequester(first) else Modifier,
-                                    )
-                                }
-                                if (noSettings) {
-                                    item {
-                                        BasicText(
-                                            L(
-                                                "This television has no screen for that. From a computer: " +
-                                                    "adb shell appops set app.bitspring.video MANAGE_EXTERNAL_STORAGE allow",
-                                                "На этом телевизоре нет такого экрана. С компьютера: " +
-                                                    "adb shell appops set app.bitspring.video MANAGE_EXTERNAL_STORAGE allow",
-                                            ),
-                                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                            style = Type.small.copy(color = Ink.quiet),
-                                        )
-                                    }
-                                }
-                            }
-                            itemsIndexed(places) { index, found ->
-                                ListRow(
-                                    title = found.name,
-                                    opens = true,
-                                    onPress = {
-                                        place = found
-                                        folder = found.root
-                                    },
-                                    modifier = when {
-                                        index == back -> Modifier.focusRequester(here)
-                                        index == 0 && state.recent.isEmpty() -> Modifier.focusRequester(first)
-                                        else -> Modifier
-                                    },
-                                )
-                            }
-                            itemsIndexed(model.found) { _, found ->
-                                ListRow(
-                                    title = found.name,
-                                    note = if (model.computers.key(found) != null) {
-                                        L("A computer of yours", "Ваш компьютер")
-                                    } else {
-                                        L("On this network: asks once to let you in", "В этой сети: один раз спросит разрешения")
-                                    },
-                                    opens = true,
-                                    onPress = {
-                                        trail = emptyList()
-                                        computer = found
-                                    },
-                                    modifier = if (found.id == leftPath) Modifier.focusRequester(here) else Modifier,
-                                )
-                            }
+                open != null -> {
+                    Heading(model, if (open == place?.root) place?.name.orEmpty() else Words.film(open.name), switch = true)
+                    var entries by remember(open) { mutableStateOf<List<Storage.Entry>?>(null) }
+                    LaunchedEffect(open) { entries = withContext(Dispatchers.IO) { storage.list(open) } }
+                    val shown = entries
+                    when {
+                        shown == null -> {}
+                        shown.isEmpty() -> Column(Modifier.width(600.dp)) {
+                            val here = remember(open) { FocusRequester() }
+                            BasicText(
+                                L("No films in this folder.", "В этой папке нет фильмов."),
+                                Modifier.padding(horizontal = 14.dp),
+                                style = Type.body.copy(color = Ink.quiet),
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            ListRow(L("Back", "Назад"), { goUp() }, Modifier.focusRequester(here))
+                            LaunchedEffect(Unit) { runCatching { here.requestFocus() } }
                         }
-                        LaunchedEffect(back, leftPath) {
-                            if (back >= 0 || model.found.any { it.id == leftPath }) runCatching { here.requestFocus() }
-                        }
-                    }
 
-                    else -> {
-                        var entries by remember(open) { mutableStateOf<List<Storage.Entry>?>(null) }
-                        LaunchedEffect(open) { entries = withContext(Dispatchers.IO) { storage.list(open) } }
-                        val shown = entries
-                        val here = remember(open) { FocusRequester() }
-                        // On the folder just come out of, or else on the first line.
-                        val start = shown?.indexOfFirst { it.file == leftFolder }?.coerceAtLeast(0) ?: 0
-                        LaunchedEffect(shown) { if (shown != null) runCatching { here.requestFocus() } }
-                        when {
-                            shown == null -> {}
-                            shown.isEmpty() -> Column {
-                                BasicText(
-                                    L("No films in this folder.", "В этой папке нет фильмов."),
-                                    Modifier.padding(horizontal = 14.dp),
-                                    style = Type.body.copy(color = Ink.quiet),
-                                )
-                                Spacer(Modifier.height(16.dp))
-                                ListRow(L("Back", "Назад"), { goUp() }, Modifier.focusRequester(here))
-                            }
-
-                            else -> LazyColumn(
-                                state = rememberLazyListState(initialFirstVisibleItemIndex = (start - 3).coerceAtLeast(0)),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                itemsIndexed(shown) { index, entry ->
+                        else -> {
+                            val common = Words.shared(shown.filter { !it.folder }.map { Words.film(it.file.name) })
+                            val items = remember(shown, state.recent) {
+                                shown.map { entry ->
                                     val seen = state.recent.firstOrNull { it.path == entry.file.path }
-                                    ListRow(
-                                        title = entry.name,
-                                        opens = entry.folder,
+                                    val name = Words.film(entry.file.name)
+                                    Item(
+                                        key = entry.file.path,
+                                        title = if (entry.folder) name else name.removePrefix(common).trim(' ', '-', '.', '_').ifEmpty { name },
+                                        whole = name,
+                                        folder = entry.folder,
+                                        source = if (entry.folder) Looks.Source.LocalFolder(entry.file) else Looks.Source.Local(entry.file),
                                         progress = seen?.takeIf { it.duration > 0 }?.let { (it.position / it.duration).toFloat() },
-                                        onPress = { if (entry.folder) folder = entry.file else model.play(entry.file.path) },
-                                        modifier = if (index == start) Modifier.focusRequester(here) else Modifier,
+                                        press = { if (entry.folder) folder = entry.file else model.play(entry.file.path) },
                                     )
                                 }
                             }
+                            Shelf(model, items, leftFolder?.path)
                         }
                     }
                 }
+
+                else -> First(
+                    model = model,
+                    allowed = allowed,
+                    noSettings = noSettings,
+                    ask = { noSettings = !storage.ask() },
+                    cameFrom = leftFolder?.path ?: leftPath,
+                    openPlace = { found ->
+                        place = found
+                        folder = found.root
+                    },
+                    openComputer = { found ->
+                        trail = emptyList()
+                        computer = found
+                    },
+                )
             }
         }
         (model.notice ?: state.error)?.let { error ->
             Line(
                 error,
                 Type.body,
-                Modifier.align(Alignment.BottomStart).padding(horizontal = 62.dp, vertical = 28.dp),
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(Ink.ground)
+                    .padding(horizontal = 56.dp, vertical = 18.dp),
                 color = Ink.alarm,
             )
         }
     }
-    // The remote starts on the film last watched; the list of them arrives a moment after the
-    // screen does.
-    LaunchedEffect(state.recent.isEmpty(), allowed) {
-        if (folder == null) runCatching { first.requestFocus() }
+}
+
+/** A screen's name, and at its right the choice of how a folder is laid out. */
+@Composable
+private fun Heading(model: Model, title: String, switch: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Line(title, Type.title, Modifier.weight(1f))
+        if (switch) {
+            Spacer(Modifier.width(24.dp))
+            ShownSwitch(model)
+        }
+    }
+}
+
+/**
+ * The first screen: the films left unfinished, and the places to look for others.
+ * [cameFrom] is the place just come out of, for the remote to be put back on.
+ */
+@Composable
+private fun First(
+    model: Model,
+    allowed: Boolean,
+    noSettings: Boolean,
+    ask: () -> Unit,
+    cameFrom: String?,
+    openPlace: (Storage.Place) -> Unit,
+    openComputer: (Computers.Found) -> Unit,
+) {
+    val state = model.state
+    val first = remember { FocusRequester() }
+    val back = remember { FocusRequester() }
+    val places = remember(allowed) { if (allowed) model.storage.places() else emptyList() }
+
+    Line(L("Continue", "Продолжить"), Type.title, Modifier.padding(start = 12.dp, bottom = 10.dp))
+    if (state.recent.isEmpty()) {
+        BasicText(
+            L(
+                "Nothing has been played yet. Choose below where to look for a film.",
+                "Пока ничего не смотрели. Выберите ниже, где искать фильм.",
+            ),
+            Modifier.padding(horizontal = 12.dp).height(120.dp),
+            style = Type.body.copy(color = Ink.quiet),
+        )
+    } else {
+        val films = remember(state.recent, model.found) {
+            state.recent.map { film ->
+                Item(
+                    key = film.path,
+                    title = Words.film(film.name),
+                    folder = false,
+                    source = model.source(film.path),
+                    // The frame it was stopped at: the film is known by where one was in it.
+                    // One hardly begun was stopped in its logos or its opening, which say
+                    // nothing: for it, the frame any film is shown by.
+                    at = film.position.takeIf { it > 90 },
+                    progress = if (film.duration > 0) (film.position / film.duration).toFloat() else null,
+                    note = when {
+                        film.duration <= 0 -> null
+                        film.duration - film.position < 30 -> L("Watched", "Досмотрено")
+                        else -> Words.left(film.duration - film.position)
+                    },
+                    press = { model.play(film.path) },
+                )
+            }
+        }
+        LazyRow(
+            state = rememberLazyListState(),
+            contentPadding = PaddingValues(end = 42.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            itemsIndexed(films, key = { _, film -> film.key }) { index, film ->
+                Tile(model, film, Modifier.width(270.dp).then(if (index == 0) Modifier.focusRequester(first) else Modifier), lines = 1)
+            }
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    Line(L("Where to look", "Где искать"), Type.title, Modifier.padding(start = 12.dp, bottom = 12.dp))
+    if (!allowed) {
+        BasicText(
+            L(
+                "The player finds films, and the subtitles beside them, by their names. For that it needs access to all files.",
+                "Плеер находит фильмы и субтитры рядом с ними по именам файлов. Для этого ему нужен доступ ко всем файлам.",
+            ),
+            Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp).width(640.dp),
+            style = Type.body.copy(color = Ink.quiet),
+        )
+    }
+    LazyRow(contentPadding = PaddingValues(start = 6.dp, end = 42.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!allowed) {
+            item {
+                Place(
+                    L("Allow access to files", "Разрешить доступ к файлам"),
+                    L("Opens the system's settings", "Откроет настройки системы"),
+                    ask,
+                    if (state.recent.isEmpty()) Modifier.focusRequester(first) else Modifier,
+                )
+            }
+        }
+        itemsIndexed(places) { index, found ->
+            Place(
+                found.name,
+                if (index == 0) L("Its own storage", "Своя память") else L("Plugged in", "Подключён"),
+                { openPlace(found) },
+                when {
+                    found.root.path == cameFrom -> Modifier.focusRequester(back)
+                    index == 0 && state.recent.isEmpty() && allowed -> Modifier.focusRequester(first)
+                    else -> Modifier
+                },
+            )
+        }
+        itemsIndexed(model.found, key = { _, found -> found.id }) { _, found ->
+            Place(
+                found.name,
+                if (model.computers.key(found) != null) {
+                    L("A computer of yours", "Ваш компьютер")
+                } else {
+                    L("On this network: asks once to let you in", "В этой сети: один раз спросит разрешения")
+                },
+                { openComputer(found) },
+                if (found.id == cameFrom) Modifier.focusRequester(back) else Modifier,
+            )
+        }
+    }
+    if (noSettings) {
+        BasicText(
+            L(
+                "This television has no screen for that. From a computer: adb shell appops set app.bitspring.video MANAGE_EXTERNAL_STORAGE allow",
+                "На этом телевизоре нет такого экрана. С компьютера: adb shell appops set app.bitspring.video MANAGE_EXTERNAL_STORAGE allow",
+            ),
+            Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            style = Type.small.copy(color = Ink.quiet),
+        )
+    }
+    // The remote starts on the place just come out of, or else on the film last watched;
+    // the list of them arrives a moment after the screen does.
+    LaunchedEffect(state.recent.isEmpty(), allowed, cameFrom) {
+        if (cameFrom == null || runCatching { back.requestFocus() }.isFailure) runCatching { first.requestFocus() }
+    }
+}
+
+/** A place films are kept, to go into: its name, and a word on what it is. */
+@Composable
+private fun Place(name: String, note: String, onPress: () -> Unit, modifier: Modifier = Modifier) {
+    Pressable(onPress, modifier.width(250.dp).border(1.dp, Ink.porcelain.copy(alpha = 0.16f), Rounded), resting = Ink.slate) { on ->
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Line(name, Type.row, color = if (on) Ink.slate else Ink.porcelain)
+                Line(note, Type.small, color = if (on) Ink.slate.copy(alpha = 0.7f) else Ink.quiet)
+            }
+            Spacer(Modifier.width(10.dp))
+            Chevron(if (on) Ink.slate.copy(alpha = 0.7f) else Ink.quiet)
+        }
     }
 }
 
@@ -316,22 +370,9 @@ fun ListRow(
             }
             if (opens) {
                 Spacer(Modifier.width(12.dp))
-                Canvas(Modifier.size(9.dp, 16.dp)) {
-                    val stroke = 2.dp.toPx()
-                    drawLine(dim, Offset(1f, 1f), Offset(size.width - 1f, size.height / 2), stroke, StrokeCap.Round)
-                    drawLine(dim, Offset(size.width - 1f, size.height / 2), Offset(1f, size.height - 1f), stroke, StrokeCap.Round)
-                }
+                Chevron(dim)
             }
         }
     }
 }
 
-/** How much of a film has been watched: a line, filled that far. */
-@Composable
-private fun Watched(part: Float, ink: Color) {
-    Canvas(Modifier.fillMaxWidth().height(3.dp)) {
-        val y = size.height / 2
-        drawLine(ink.copy(alpha = 0.22f), Offset(0f, y), Offset(size.width, y), size.height, StrokeCap.Round)
-        if (part > 0f) drawLine(ink, Offset(0f, y), Offset(size.width * part, y), size.height, StrokeCap.Round)
-    }
-}

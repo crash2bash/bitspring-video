@@ -59,7 +59,15 @@ class PlayerActivity : ComponentActivity() {
             setZOrderMediaOverlay(true)
             holder.setFormat(PixelFormat.TRANSLUCENT)
         }
-        model = Model({ host }, Storage(this), Computers(applicationContext))
+        val storage = Storage(this)
+        val computers = Computers(applicationContext)
+        model = Model(
+            { host },
+            storage,
+            computers,
+            Looks(File(cacheDir, "looks"), computers, storage),
+            getSharedPreferences("interface", MODE_PRIVATE),
+        )
         val face = ComposeView(this).apply {
             setContent {
                 // The core is asked how things stand: often while the bar is up and its
@@ -184,6 +192,7 @@ class PlayerActivity : ComponentActivity() {
                 else -> 0
             }
         }
+        model.displayKinds = kinds
         // Luminances come back as nonsense (zero, infinity, not a number) when not known.
         fun known(nits: Float?) = nits?.takeIf { it.isFinite() && it > 0f } ?: 0f
         Core.setDisplay(

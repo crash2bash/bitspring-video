@@ -15,7 +15,48 @@ enum class Sheet { None, Sound, Subtitles, Chapters, Speed, Queue, Signal, Setti
  * What the interface knows: the core's state as last read, and what of its own is showing.
  * Everything is touched from the main thread only.
  */
-class Model(private val host: () -> Long, val storage: Storage, val computers: Computers) {
+class Model(
+    private val host: () -> Long,
+    val storage: Storage,
+    val computers: Computers,
+    /** What films look like: their frames, and what they are. */
+    val looks: Looks,
+    /** Where the interface keeps its own choices between runs. */
+    private val kept: android.content.SharedPreferences,
+) {
+    /** A folder's films are on the screen: the choice of layout has somewhere to lead down to. */
+    var shelfShown by mutableStateOf(false)
+
+    /** How a folder's films are laid out. */
+    var shown by mutableStateOf(runCatching { Shown.valueOf(kept.getString("shown", null) ?: "") }.getOrDefault(Shown.Tiles))
+        private set
+
+    fun show(wanted: Shown) {
+        shown = wanted
+        kept.edit().putString("shown", wanted.name).apply()
+    }
+
+    /**
+     * What the television says it can show, as [Core.setDisplay] is told it: 1 Dolby Vision,
+     * 2 HDR10, 4 HLG, added together.
+     */
+    var displayKinds = 0
+
+    /**
+     * What will become of a film's range of light on this television, before it is played:
+     * shown as made where the television takes that kind, changed to fit where it does not.
+     * Null for a picture of the ordinary range, which needs nothing.
+     */
+    fun treatment(range: String): Treatment? {
+        val taken = when (range) {
+            "dolby-vision" -> displayKinds and 1 != 0
+            "hdr10" -> displayKinds and 2 != 0
+            "hlg" -> displayKinds and 4 != 0
+            else -> return null
+        }
+        return if (taken) Treatment.AsMade else Treatment.Changed
+    }
+
     /** The computers that answered when the network was last asked who serves films. */
     var found by mutableStateOf<List<Computers.Found>>(emptyList())
 
@@ -115,6 +156,18 @@ class Model(private val host: () -> Long, val storage: Storage, val computers: C
                 ?: withContext(Dispatchers.IO) { computers.search() }.firstOrNull { it.id == id }
             if (now == null) notice = absent else open(now, path)
         }
+    }
+
+    /**
+     * Where the frame of a film played before comes from: the file, or the computer it is
+     * on, if that one is answering now. Null for a film on a computer that is away.
+     */
+    fun source(path: String): Looks.Source? {
+        if (!path.startsWith("http://")) return Looks.Source.Local(java.io.File(path))
+        val parts = path.removePrefix("http://").split('/', limit = 5)
+        val computer = found.firstOrNull { it.id == parts.getOrNull(1) } ?: return null
+        val film = parts.getOrNull(4)?.takeIf { parts.getOrNull(3) == "file" } ?: return null
+        return Looks.Source.Shared(computer, film)
     }
 
     /** Back to where a film is chosen. */
