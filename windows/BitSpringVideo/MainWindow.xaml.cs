@@ -55,6 +55,10 @@ public sealed partial class MainWindow : Window
 
     private readonly Flyout signalFlyout = new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
     private readonly Flyout settingsFlyout = new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+    private readonly Flyout televisionFlyout = new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight };
+    private bool televisionOpen;
+    /// <summary>What the television's panel was last drawn from (see <see cref="SharingInfo.Shown"/>).</summary>
+    private string televisionShown = "";
     private readonly Flyout queueFlyout = new() { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
     private bool queueOpen;
 
@@ -96,6 +100,7 @@ public sealed partial class MainWindow : Window
         Tip(NextButton, L("The next one (N)", "Следующее (N)"));
         Tip(SignalButton, L("How the picture is being shown", "Как показывается картинка"));
         Tip(SettingsButton, L("Settings", "Настройки"));
+        AutomationProperties.SetName(TelevisionButton, L("Films for the television", "Фильмы для телевизора"));
         Tip(DurationButton, L("Switch between length and time left", "Длительность или оставшееся время"));
         Tip(ChaptersButton, L("Chapters (Page Up, Page Down)", "Главы (Page Up, Page Down)"));
         // Drawn, not a glyph: it has no text of its own for a screen reader to say.
@@ -129,6 +134,10 @@ public sealed partial class MainWindow : Window
 
         SignalButton.Flyout = signalFlyout;
         SettingsButton.Flyout = settingsFlyout;
+        TelevisionButton.Flyout = televisionFlyout;
+        televisionFlyout.Opening += (_, _) => RefreshTelevision();
+        televisionFlyout.Opened += (_, _) => televisionOpen = true;
+        televisionFlyout.Closed += (_, _) => televisionOpen = false;
         QueueButton.Flyout = queueFlyout;
         queueFlyout.Opening += (_, _) =>
         {
@@ -166,20 +175,21 @@ public sealed partial class MainWindow : Window
         var chaptersMenu = new MenuFlyout();
         chaptersMenu.Opening += (_, _) => FillChaptersMenu(chaptersMenu);
         ChaptersButton.Flyout = chaptersMenu;
-        foreach (var flyout in new FlyoutBase[] { signalFlyout, settingsFlyout, queueFlyout, subtitlesMenu, soundMenu, chaptersMenu, speedMenu, pictureMenu, sleepMenu })
+        foreach (var flyout in new FlyoutBase[] { signalFlyout, settingsFlyout, televisionFlyout, queueFlyout, subtitlesMenu, soundMenu, chaptersMenu, speedMenu, pictureMenu, sleepMenu })
         {
             flyout.Opened += (_, _) => flyoutsOpen++;
             flyout.Closed += (_, _) => flyoutsOpen = Math.Max(0, flyoutsOpen - 1);
         }
 
         // While the pointer rests on a control, the controls stay.
-        foreach (var piece in new FrameworkElement[] { TitlePill, QueuePill, SignalPill, SettingsPill, Transport })
+        foreach (var piece in new FrameworkElement[] { TitlePill, QueuePill, SignalPill, SettingsPill, TelevisionPill, Transport })
         {
             piece.PointerEntered += (_, _) => hovering++;
             piece.PointerExited += (_, _) => hovering = Math.Max(0, hovering - 1);
         }
         Chrome.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(300) };
         SettingsPill.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(300) };
+        TelevisionPill.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(300) };
 
         SetUpMediaKeys();
         Video.SizeChanged += (_, _) => ResizeVideo();
@@ -213,6 +223,10 @@ public sealed partial class MainWindow : Window
                 break;
             case "settings" when launch.Files.Count == 0 || state.Signal != null:
                 settingsFlyout.ShowAt(SettingsButton);
+                showWhenReady = null;
+                break;
+            case "television" when launch.Files.Count == 0 || state.Signal != null:
+                televisionFlyout.ShowAt(TelevisionButton);
                 showWhenReady = null;
                 break;
             case "mini" when state.Signal != null:
@@ -315,21 +329,34 @@ public sealed partial class MainWindow : Window
     /// While a film plays nobody touches the keyboard, and without this the display goes dark
     /// and the machine to sleep in the middle of it. Let go on pause and at the end.
     /// </summary>
-    private void KeepAwake(bool wanted)
+    /// <remarks>
+    /// While a television reads a film from this computer (<paramref name="serving"/>), and a
+    /// little after, the machine is kept from sleep too: that would stop the film in another
+    /// room. The display may go dark: nobody is here.
+    /// </remarks>
+    private void KeepAwake(bool wanted, bool serving)
     {
-        if (wanted == awake) return;
-        awake = wanted;
+        var want = wanted ? 2 : serving ? 1 : 0;
+        if (want == awake) return;
+        awake = want;
         const uint untilToldOtherwise = 0x80000000, display = 0x00000002, machine = 0x00000001;
-        Native.SetThreadExecutionState(wanted ? untilToldOtherwise | display | machine : untilToldOtherwise);
+        Native.SetThreadExecutionState(want switch
+        {
+            2 => untilToldOtherwise | display | machine,
+            1 => untilToldOtherwise | machine,
+            _ => untilToldOtherwise,
+        });
     }
 
-    private bool awake;
+    /// <summary>0: nothing is kept on; 1: the machine; 2: the machine and the display.</summary>
+    private int awake;
 
     private void Apply(PlayerState s)
     {
         BindKeys(s.Settings.Keys);
-        KeepAwake(s.IsPlaying);
+        KeepAwake(s.IsPlaying, s.Sharing?.KeepAwake == true);
         UpdateMediaKeys(s);
+        ApplyTelevision(s);
         // Changed while the same file plays: by a key, a menu, the system's controls.
         if (applied is PlayerState before && s.File != null && s.File == before.File)
         {
@@ -479,11 +506,14 @@ public sealed partial class MainWindow : Window
         var big = !IsMini;
         Chrome.Visibility = big && state.File != null ? Visibility.Visible : Visibility.Collapsed;
         SettingsPill.Visibility = big ? Visibility.Visible : Visibility.Collapsed;
+        TelevisionPill.Visibility = big && state.Sharing != null ? Visibility.Visible : Visibility.Collapsed;
         MiniControls.Visibility = big || state.File == null ? Visibility.Collapsed : Visibility.Visible;
         Chrome.Opacity = keep ? 1 : 0;
         Chrome.IsHitTestVisible = keep;
         SettingsPill.Opacity = keep ? 1 : 0;
         SettingsPill.IsHitTestVisible = keep;
+        TelevisionPill.Opacity = keep ? 1 : 0;
+        TelevisionPill.IsHitTestVisible = keep;
         MiniPlay.Opacity = keep ? 1 : 0;
         MiniPlay.IsHitTestVisible = keep;
         MiniBack.Opacity = keep ? 1 : 0;
@@ -573,6 +603,57 @@ public sealed partial class MainWindow : Window
         var files = await picker.PickMultipleFilesAsync();
         if (files.Count > 0)
             player.Send((adding ? "queue-add " : "open ") + string.Join("\n", files.Select(f => f.Path)));
+    }
+
+    /// <summary>Choose a folder of films for the television to watch, and show the panel again with it in.</summary>
+    private async Task ChooseSharedFolder()
+    {
+        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.VideosLibrary };
+        picker.FileTypeFilter.Add("*");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+        var folder = await picker.PickSingleFolderAsync();
+        if (folder != null) player.Send("set shareAdd " + folder.Path);
+        televisionFlyout.ShowAt(TelevisionButton);
+    }
+
+    /// <summary>
+    /// Keep the television's pill and panel in step with the player. The pill says by its
+    /// shape, not by a colour, whether films are shared (dim while not) and whether a
+    /// television is watching (a play mark). A television asking to be let in is put where
+    /// it cannot be missed: the panel opens by itself, out of the small window if need be,
+    /// and the taskbar button flashes.
+    /// </summary>
+    private void ApplyTelevision(PlayerState s)
+    {
+        if (s.Sharing is not SharingInfo sharing) return;
+        TelevisionGlyph.Opacity = sharing.On ? 1 : 0.6;
+        TelevisionPlaying.Visibility = sharing.Watching ? Visibility.Visible : Visibility.Collapsed;
+        // The pill is wider by its play mark, and what stands at its left makes room.
+        TelevisionPill.Width = sharing.Watching ? 50 : 36;
+        SignalPill.Margin = new Thickness(0, 40, sharing.Watching ? 126 : 112, 0);
+        var watching = sharing.Televisions.FirstOrDefault(t => t.Watching);
+        Tip(TelevisionButton, watching != null
+            ? L($"{watching.Name} is watching", $"{watching.Name} смотрит")
+            : sharing.On
+                ? L("The television can watch films from this computer", "Телевизор может смотреть фильмы с этого компьютера")
+                : L("Watch this computer's films on the television", "Смотреть фильмы с этого компьютера на телевизоре"));
+        var asked = sharing.Asking != null && applied?.Sharing?.Asking == null;
+        if (asked)
+        {
+            if (IsMini) ToggleMini();
+            Native.FlashWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), 1);
+            lastPointer = DateTime.UtcNow;
+            if (!televisionOpen) televisionFlyout.ShowAt(TelevisionButton);
+        }
+        if (televisionOpen && sharing.Shown != televisionShown) RefreshTelevision();
+    }
+
+    /// <summary>Draw the television's panel again, from the player's latest state.</summary>
+    private void RefreshTelevision()
+    {
+        state = player.State();
+        televisionShown = state.Sharing?.Shown ?? "";
+        televisionFlyout.Content = TelevisionPanel(state);
     }
 
     /// <summary>Write the list to a playlist file: plain text, one path to a line.</summary>

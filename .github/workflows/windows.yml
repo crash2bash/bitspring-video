@@ -308,6 +308,16 @@ jobs:
           Remove-Item "$here\shots\history.json" -ErrorAction SilentlyContinue
           Photograph "11-mini" 14 @($clip, "--show", "mini") $true
           Photograph "12-recent" 8 @() $true
+          # Films for the television: the panel before anything is shared, then with a folder
+          # shared and a television that was let in. The second starts the server, which
+          # Windows may ask about; it is last, so that such a question spoils nothing else.
+          Photograph "13-television" 10 @("--show", "television")
+          $shared = ("$here\clip\series" -replace '\\', '\\')
+          "{`"quality`":`"fast`",`"shareOn`":true,`"shareFolders`":[`"$shared`"]}" | Set-Content "$here\shots\settings.json"
+          '{"id":"0123456789abcdef","televisions":[{"name":"Living room","key":"00112233445566778899aabbccddeeff"}]}' | Set-Content "$here\shots\shared.json"
+          Photograph "14-television-sharing" 12 @("--show", "television")
+          Remove-Item "$here\shots\shared.json" -ErrorAction SilentlyContinue
+          '{"quality":"fast"}' | Set-Content "$here\shots\settings.json"
           if (-not (Test-Path "$here\BitSpring-Video-windows\libncnn.dll")) {
             throw "The neural network's library is not in the folder"
           }

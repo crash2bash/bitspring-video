@@ -82,7 +82,7 @@ public sealed record Launch(List<string> Files, string? Settings, string? Log, s
             {
                 case "--settings" when i + 1 < args.Length: settings = args[++i]; break;
                 case "--log" when i + 1 < args.Length: log = args[++i]; break;
-                // For screenshots: open a panel ("signal", "settings", "queue"), keep the controls up.
+                // For screenshots: open a panel ("signal", "settings", "television", "queue"), keep the controls up.
                 case "--show" when i + 1 < args.Length: show = args[++i]; break;
                 case "--pin": pin = true; break;
                 case "--no-sound": sound = false; break;

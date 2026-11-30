@@ -94,6 +94,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>NSDesktopFolderUsageDescription</key><string>To find subtitle files kept next to the video.</string>
   <key>NSRemovableVolumesUsageDescription</key><string>To play videos from this disk and find their subtitle files.</string>
   <key>NSNetworkVolumesUsageDescription</key><string>To play videos from this network disk and find their subtitle files.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>To let your television find this Mac and play films from the folders you share with it.</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <!-- Every entry is offered in "Open With" and never takes a file type away from the player
        already chosen (the rank). Each names a picture for its files: without one a video file

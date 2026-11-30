@@ -152,7 +152,7 @@ class Computers(context: Context) {
         connection.readTimeout = 5000
         connection.instanceFollowRedirects = false
         try {
-            if (connection.responseCode == 200) connection.inputStream.bufferedReader().use { it.readText() } else null
+            if (connection.responseCode == 200) connection.inputStream.use { read(it, MOST_TEXT) }?.toString(Charsets.UTF_8) else null
         } finally {
             connection.disconnect()
         }
@@ -218,10 +218,12 @@ class Computers(context: Context) {
             connection.instanceFollowRedirects = false
             try {
                 if (connection.responseCode != 200) return null
+                // A frame is some hundreds of kilobytes: what goes on past a few megabytes is
+                // not one, and is not waited for or kept.
+                val bytes = connection.inputStream.use { read(it, MOST_PICTURE) } ?: return null
                 val partial = java.io.File(picture.path + ".part")
-                connection.inputStream.use { from -> partial.outputStream().use { to -> from.copyTo(to) } }
-                // A frame is a few hundred kilobytes: anything far larger is not one.
-                if (partial.length() > 8L * 1024 * 1024 || !partial.renameTo(picture)) {
+                partial.writeBytes(bytes)
+                if (!partial.renameTo(picture)) {
                     partial.delete()
                     return null
                 }
@@ -245,6 +247,22 @@ class Computers(context: Context) {
     }
 
     companion object {
+        /** The most that is read of an answer in words (a folder of thousands of files), and of a frame. */
+        private const val MOST_TEXT = 4 * 1024 * 1024
+        private const val MOST_PICTURE = 6 * 1024 * 1024
+
+        /** What a stream holds, up to [most] bytes; null when it holds more than that. */
+        private fun read(from: java.io.InputStream, most: Int): ByteArray? {
+            val all = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = from.read(buffer)
+                if (count < 0) return all.toByteArray()
+                if (all.size() + count > most) return null
+                all.write(buffer, 0, count)
+            }
+        }
+
         private const val ASK_PORT = 47810
         private const val QUESTION = "BitSpring Video?"
         private val random = SecureRandom()

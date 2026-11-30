@@ -80,6 +80,24 @@
         <!-- The strip the window is dragged by. The system draws its own buttons at its right end. -->
         <Grid x:Name="DragRegion" Height="32" VerticalAlignment="Top" Background="Transparent" />
 
+        <!-- Films for the person's television: beside the settings, and as much within reach. -->
+        <Border
+            x:Name="TelevisionPill"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Margin="0,40,66,0"
+            Width="36"
+            Height="36"
+            CornerRadius="18"
+            Background="{StaticResource GlassBrush}">
+            <Button x:Name="TelevisionButton" Style="{StaticResource OnGlass}" HorizontalAlignment="Center" Padding="8">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <FontIcon x:Name="TelevisionGlyph" Glyph="&#xE7F4;" FontSize="15" />
+                    <FontIcon x:Name="TelevisionPlaying" Glyph="&#xE768;" FontSize="9" Visibility="Collapsed" />
+                </StackPanel>
+            </Button>
+        </Border>
+
         <!-- Settings stay within reach when nothing is open. -->
         <Border
             x:Name="SettingsPill"
@@ -254,7 +272,7 @@
                 x:Name="SignalPill"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Top"
-                Margin="0,40,66,0"
+                Margin="0,40,112,0"
                 Height="36"
                 CornerRadius="18"
                 Visibility="Collapsed"

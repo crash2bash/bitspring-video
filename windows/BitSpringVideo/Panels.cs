@@ -1,5 +1,5 @@
-// The two panels that open from the top right: what is being done to the picture, and settings.
-// Both are rebuilt from the player's state each time they open.
+// The panels that open from the top right: what is being done to the picture, films for the
+// television, and settings. Each is rebuilt from the player's state each time it opens.
 
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -345,6 +345,219 @@ public sealed partial class MainWindow
         Place(Text(L("Display", "Дисплей"), 11), 0, 22);
         Bar(s.Display.Min ?? 0.05, displayMax, 26, new SolidColorBrush(Color.FromArgb(107, 0xE8, 0xED, 0xEA)));
         return canvas;
+    }
+
+    // ---- The television -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Films for the person's television: one switch, the folders shared, the televisions let
+    /// in, and, when a television asks to be let in, its name and the code it shows. That code
+    /// is the one large thing here: the same four figures, at the same moment, on two screens.
+    /// Nothing is coloured: colour means the signal, and this is not about one.
+    /// </summary>
+    private UIElement TelevisionPanel(PlayerState s)
+    {
+        var sharing = s.Sharing ?? new SharingInfo();
+        void Set(string key, string value)
+        {
+            player.Send($"set {key} {value}");
+            RefreshTelevision();
+        }
+        Button Plain(string text, Action press)
+        {
+            var button = new Button
+            {
+                Content = text,
+                FontSize = 12,
+                Padding = new Thickness(12, 4, 12, 5),
+                CornerRadius = new CornerRadius(13),
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            button.Click += (_, _) => press();
+            return button;
+        }
+
+        var panel = new StackPanel { Width = PanelWidth, Spacing = 18 };
+        panel.Children.Add(Text(L("On the television", "На телевизоре"), 15, strong: true));
+
+        if (sharing.Asking is SharingAsking asking)
+        {
+            var question = new StackPanel { Spacing = 10 };
+            question.Children.Add(Text(
+                L($"\"{asking.Name}\" asks to be let in", $"«{asking.Name}» просит доступ"), 13, strong: true));
+            var code = new TextBlock
+            {
+                Text = asking.Code,
+                FontFamily = new FontFamily("Bahnschrift"),
+                FontStretch = Windows.UI.Text.FontStretch.Condensed,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                FontSize = 44,
+                CharacterSpacing = 220,
+                Foreground = Resource("PorcelainBrush"),
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(code, string.Join(" ", asking.Code.ToCharArray()));
+            question.Children.Add(code);
+            question.Children.Add(Text(
+                L("Is this the code on the television's screen? Then it is yours.",
+                  "Этот код сейчас на экране телевизора? Значит, телевизор ваш."), 12, quiet: true));
+            // The one solid thing in the panel, as the key that skips an opening is over a film.
+            var letIn = new Button
+            {
+                Content = L("Let it in", "Пустить"),
+                FontSize = 13,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Padding = new Thickness(18, 6, 18, 7),
+                CornerRadius = new CornerRadius(16),
+            };
+            foreach (var key in new[] { "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed" })
+                letIn.Resources[key] = Resource("PorcelainBrush");
+            foreach (var key in new[] { "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed" })
+                letIn.Resources[key] = Resource("SlateBrush");
+            letIn.Click += (_, _) =>
+            {
+                player.Send("share-answer yes");
+                RefreshTelevision();
+            };
+            var refuse = new Button
+            {
+                Content = L("Refuse", "Отказать"),
+                FontSize = 13,
+                Padding = new Thickness(16, 6, 16, 7),
+                CornerRadius = new CornerRadius(16),
+            };
+            refuse.Click += (_, _) =>
+            {
+                player.Send("share-answer no");
+                RefreshTelevision();
+            };
+            var answers = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 2, 0, 0) };
+            answers.Children.Add(letIn);
+            answers.Children.Add(refuse);
+            question.Children.Add(answers);
+            panel.Children.Add(question);
+        }
+
+        var share = new ToggleSwitch { IsOn = sharing.On, OnContent = "", OffContent = "", MinWidth = 0 };
+        share.Toggled += (_, _) =>
+        {
+            player.Send($"set shareOn {(share.IsOn ? "1" : "0")}");
+            // Switched on with nothing to show: the next thing wanted is a folder.
+            if (share.IsOn && sharing.Folders.Count == 0)
+            {
+                televisionFlyout.Hide();
+                _ = ChooseSharedFolder();
+            }
+            else
+            {
+                RefreshTelevision();
+            }
+        };
+        var first = new StackPanel { Spacing = 8 };
+        var switchRow = Row(L("Let the television watch", "Показывать фильмы телевизору"), share);
+        if (switchRow.Children[0] is StackPanel label && label.Children[0] is TextBlock words)
+        {
+            words.FontSize = 13;
+            words.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            words.Foreground = Resource("PorcelainBrush");
+        }
+        first.Children.Add(switchRow);
+        if (sharing.Error is string error)
+        {
+            var failed = Text(L($"It could not be started: {error}", $"Не удалось начать: {error}"), 11);
+            failed.Foreground = new SolidColorBrush(Color.FromArgb(255, 0xE5, 0x62, 0x5E));
+            first.Children.Add(failed);
+        }
+        else
+        {
+            first.Children.Add(Text(
+                !sharing.On
+                    ? L("A television on the same network, running BitSpring Video, plays films from the folders you choose here.",
+                        "Телевизор в той же сети, на котором открыт BitSpring Video, играет фильмы из папок, выбранных здесь.")
+                    : L($"The television sees this computer as \"{sharing.Name}\", for as long as the player is open.",
+                        $"Телевизор видит этот компьютер как «{sharing.Name}», пока плеер открыт."),
+                11, quiet: true));
+        }
+        panel.Children.Add(first);
+
+        var folders = new List<UIElement>();
+        if (sharing.Folders.Count == 0)
+            folders.Add(Text(
+                L("Add a folder of films: without one the television has nothing to show.",
+                  "Добавьте папку с фильмами: без неё телевизору нечего показать."), 11, quiet: true));
+        foreach (var folder in sharing.Folders)
+        {
+            var remove = new Button
+            {
+                Content = new FontIcon { Glyph = "\uE711", FontSize = 9 },
+                Width = 24,
+                Height = 24,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(12),
+            };
+            Tip(remove, L("Stop sharing this folder", "Больше не показывать эту папку"));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(
+                remove, L($"Stop sharing {folder.Name}", $"Больше не показывать «{folder.Name}»"));
+            var path = folder.Path;
+            remove.Click += (_, _) => Set("shareRemove", path);
+            var row = Row(
+                folder.Name, remove,
+                folder.Missing ? L("Not found. Is its disk connected?", "Не найдена. Подключён ли её диск?") : folder.Path);
+            if (row.Children[0] is StackPanel names)
+            {
+                foreach (var line in names.Children.OfType<TextBlock>())
+                {
+                    line.TextWrapping = TextWrapping.NoWrap;
+                    line.TextTrimming = TextTrimming.CharacterEllipsis;
+                }
+                if (names.Children[0] is TextBlock name) name.Foreground = Resource("PorcelainBrush");
+                names.Opacity = folder.Missing ? 0.7 : 1;
+            }
+            Tip(row, folder.Path);
+            folders.Add(row);
+        }
+        folders.Add(Plain(L("Add a folder…", "Добавить папку…"), () =>
+        {
+            televisionFlyout.Hide();
+            _ = ChooseSharedFolder();
+        }));
+        panel.Children.Add(Group(L("Folders", "Папки"), folders.ToArray()));
+
+        if (sharing.On)
+        {
+            var televisions = new List<UIElement>();
+            if (sharing.Televisions.Count == 0)
+                televisions.Add(Text(
+                    L("Open BitSpring Video on the television: this computer appears there by itself. The first time, the television shows a code and you are asked here whether to let it in.",
+                      "Откройте BitSpring Video на телевизоре: этот компьютер появится там сам. В первый раз телевизор покажет код, а здесь спросят, пускать ли его."),
+                    11, quiet: true));
+            foreach (var television in sharing.Televisions)
+            {
+                var id = television.Id;
+                var forget = Plain(L("Forget", "Забыть"), () =>
+                {
+                    player.Send("share-forget " + id);
+                    RefreshTelevision();
+                });
+                Tip(forget, L("It will have to ask to be let in again", "Ему придётся просить доступ заново"));
+                var row = Row(television.Name, forget, television.Watching ? L("watching now", "смотрит сейчас") : null);
+                if (row.Children[0] is StackPanel names && names.Children[0] is TextBlock name)
+                    name.Foreground = Resource("PorcelainBrush");
+                televisions.Add(row);
+            }
+            panel.Children.Add(Group(L("Televisions", "Телевизоры"), televisions.ToArray()));
+        }
+
+        panel.Children.Add(Text(
+            L("For a home network: what is sent is not encrypted. Only videos and the subtitle and sound files beside them are read from these folders, and nothing is written. The first time, Windows may ask whether to let the player be reached on private networks.",
+              "Для домашней сети: передача не шифруется. Из этих папок читаются только видео и лежащие рядом субтитры и звуковые дорожки; ничего не записывается. В первый раз Windows может спросить, разрешить ли плееру доступ в частных сетях."),
+            11, quiet: true));
+
+        return new ScrollViewer
+        {
+            Content = panel,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            MaxHeight = Math.Max(240, Root.ActualHeight - 128),
+        };
     }
 
     // ---- Settings ----------------------------------------------------------------------------

@@ -315,12 +315,24 @@ player closed and a pretender answering the search under the Mac's name, the tel
 it the one question that asks for a proof, was not given one, and said that the wrong
 computer was answering: the key was not sent.
 
-So far it is started from the command line, and the asking is answered in the terminal: the
-Mac and Windows interfaces do not have it yet. Not built yet for films played this way: the
-next episode by itself and the list of episodes, subtitle and sound files kept beside the
-film on the computer, evening out of loudness and the finding of openings (those listen to
-the file beforehand). Not built at all yet: sending a film from the computer to the
-television, Windows network folders (SMB), DLNA, WebDAV, NFS.
+In the Mac and Windows applications this is a lens in the top row of the window, beside the
+settings: a television's outline, filled while films are shared, with a play mark while a
+television is watching. It opens a panel with one switch, the folders shared (added and
+taken away while a film plays: a folder is asked for by a name made from where it is, not
+by its place in the list), and the televisions let in, each of which can be forgotten. When
+a television asks to be let in the panel opens by itself, whatever the window was showing,
+with the television's name, the code it shows set large, and the two answers. Films are
+shared for as long as the player is open; while a television reads one, and for ten minutes
+after, the computer is kept from going to sleep. The first time, the system may ask whether
+the player may be reached on the local network. `--share` on the command line still does
+the same without a window, the question answered in the terminal.
+
+Not built yet for films played this way: the next episode by itself and the list of
+episodes, subtitle and sound files kept beside the film on the computer, evening out of
+loudness and the finding of openings (those listen to the file beforehand). Not built at all
+yet: sending a film from the computer to the television, Windows network folders (SMB), DLNA,
+WebDAV, NFS. The Windows panel has been built and photographed by the build machine, not
+tried by hand, and no television has yet watched films from a Windows computer.
 
 Dolby Vision: the RPU is applied by libplacebo (profiles 5 and 8; profile 7 plays its base layer
 with the RPU, the enhancement layer is not decoded). The output is HDR10 mapped to the display.
@@ -358,8 +370,10 @@ the signal panel offers the choice, and it is remembered.
 - `windows/BitSpringVideo`: the Windows application, in C# and WinUI 3. It talks to the core
   the way the Mac's interface does: state as JSON, commands as text.
 - `crates/player/src/share.rs`: the films of this computer served to a television, and the
-  letting in of televisions. `crates/engine/src/home.rs` is the check a television's side
-  makes on an address before it connects.
+  letting in of televisions. `sharing.rs` runs it for a window's interface (the switch, the
+  folders, a television's question and its answer); `glance.rs` looks at a film apart from
+  playing it, for the frames a television shows. `crates/engine/src/home.rs` is the check a
+  television's side makes on an address before it connects.
 - `scripts/`: builds the application bundle and gathers its libraries; `sync-check.sh` records
   the player's window with its sound and measures how far a flash is from its beep.
   `scripts/android/` builds the libraries, the core and the application for Android.

@@ -29,6 +29,10 @@ internal static class Native
     [DllImport("kernel32.dll")]
     public static extern uint SetThreadExecutionState(uint flags);
 
+    /// <summary>Has the window's button in the taskbar flash once: something is wanted of the person.</summary>
+    [DllImport("user32.dll")]
+    public static extern int FlashWindow(IntPtr window, int invert);
+
     [DllImport(Library)]
     public static extern void bsv_host_resize(IntPtr host, int width, int height, float scale);
 
@@ -182,6 +186,8 @@ internal sealed class PlayerState
     public SettingsInfo Settings = new();
     /// <summary>What plays after what: the folder's videos, or a playlist.</summary>
     public QueueInfo? Queue;
+    /// <summary>Films shared with the person's television (see <c>sharing.rs</c>).</summary>
+    public SharingInfo? Sharing;
 
     public bool IsPlaying => File != null && !Paused && !Ended;
 
@@ -349,6 +355,53 @@ internal sealed class DisplayInfo
     public double? Min;
     public double Headroom = 1;
     public bool PeakKnown;
+}
+
+/// <summary>Films shared with the person's television over the home network.</summary>
+internal sealed class SharingInfo
+{
+    /// <summary>The person wants it on; <see cref="Serving"/> says whether it is.</summary>
+    public bool On;
+    public bool Serving;
+    /// <summary>What this computer is listed as on a television.</summary>
+    public string Name = "";
+    public List<SharedFolder> Folders = new();
+    public List<SharedTelevision> Televisions = new();
+    /// <summary>A television is asking to be let in.</summary>
+    public SharingAsking? Asking;
+    /// <summary>A television is reading a film, or was a little while ago.</summary>
+    public bool KeepAwake;
+    public string? Error;
+
+    public bool Watching => Televisions.Any(t => t.Watching);
+
+    /// <summary>Everything the panel shows, in a line: it is drawn again when this changes.</summary>
+    public string Shown =>
+        $"{On}|{Serving}|{Name}|{Error}|{Asking?.Name}|{Asking?.Code}|" +
+        string.Join(",", Folders.Select(f => f.Path + (f.Missing ? "?" : ""))) + "|" +
+        string.Join(",", Televisions.Select(t => t.Id + t.Name + (t.Watching ? "!" : "")));
+}
+
+internal sealed class SharedFolder
+{
+    public string Name = "";
+    public string Path = "";
+    /// <summary>Not there now (its disk is not plugged in), so not served.</summary>
+    public bool Missing;
+}
+
+internal sealed class SharedTelevision
+{
+    public string Id = "";
+    public string Name = "";
+    public bool Watching;
+}
+
+internal sealed class SharingAsking
+{
+    public string Name = "";
+    /// <summary>The code the television says it shows.</summary>
+    public string Code = "";
 }
 
 internal sealed class SettingsInfo

@@ -96,7 +96,12 @@ class Looks(private val folder: File, private val computers: Computers, private 
             facts.writeText(json)
         }
         val json = runCatching { JSONObject(facts.readText()) }.getOrNull() ?: return null
-        val bitmap = runCatching { BitmapFactory.decodeFile(picture.path) }.getOrNull()
+        // Its size is read before the picture is: a frame is [WIDTH] across, and a file that
+        // claims to be far larger is not unpacked into memory.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeFile(picture.path, bounds) }
+        val fits = bounds.outWidth in 1..2 * WIDTH && bounds.outHeight in 1..2 * WIDTH
+        val bitmap = if (fits) runCatching { BitmapFactory.decodeFile(picture.path) }.getOrNull() else null
         return Look(
             bitmap?.asImageBitmap(),
             json.optDouble("duration", 0.0),
