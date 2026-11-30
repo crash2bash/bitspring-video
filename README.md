@@ -133,9 +133,13 @@ Early. What works today, on the Mac:
   person reads their names (2 before 10). The next and the previous are a key away, and when
   an episode ends the next one starts by itself: where the next file's name continues this
   one's (the two differ in a number), not where two films merely share a folder
-- Playlists: a folder opened whole, several files opened together, or an `.m3u8` file. A list
-  can be added to, put in order and saved; it plays through, and is picked up on the file it
-  was left on
+- Playlists: a folder opened whole, several files opened together, or an `.m3u8` file. Files
+  opened or added together go in the order of their names, as a folder's do (the system hands
+  them over in the order they were picked); a playlist keeps its own order. A list can be
+  added to, put in order and saved; it plays through, and is picked up on the file it was
+  left on
+- The list of what plays next shows what has been watched: a tick after a file watched to its
+  credits, a line under one under way as long as the share of it seen
 - A native interface in the system's Liquid Glass (macOS 26 or later): open or drop a file,
   transport, and a signal panel that shows the video's range of light against the display's
 

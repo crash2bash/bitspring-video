@@ -5,7 +5,7 @@
 //! renamed or moved. A video played from an address while it downloads (see `stream`) is
 //! known by what the address says it is.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -49,6 +49,10 @@ pub struct Remembered {
     pub subtitle_delay: f64,
     /// When it was last played, in seconds since 1970.
     pub updated: u64,
+    /// It has been watched to the credits, at least once. Kept since 2026-11-30; for what
+    /// was kept before, a position of exactly 0 says the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub watched: Option<bool>,
 }
 
 impl Remembered {
@@ -57,6 +61,20 @@ impl Remembered {
     pub fn resume_point(&self) -> Option<f64> {
         (self.position >= TOO_EARLY && !near_the_end(self.position, self.duration))
             .then(|| (self.position - RUN_UP).max(0.0))
+    }
+
+    /// How far it has been watched, for the list of what plays next: `Some(1.0)` to the
+    /// end, a share of it while it is under way, `None` if hardly or never.
+    pub fn progress(&self) -> Option<f32> {
+        if self.duration <= 0.0 {
+            return None;
+        }
+        if self.position >= TOO_EARLY {
+            return Some((self.position / self.duration).clamp(0.01, 0.99) as f32);
+        }
+        // Only the end of a film writes a position of exactly 0.
+        let watched = self.watched.unwrap_or(self.position == 0.0);
+        watched.then_some(1.0)
     }
 
     /// The subtitle choice made by hand: `Some(None)` is "off".
@@ -301,11 +319,12 @@ impl Memory {
         let Some(current) = &mut self.current else {
             return;
         };
-        let position = if ended || near_the_end(position, duration) {
-            0.0
-        } else {
-            position
-        };
+        let finished = ended || near_the_end(position, duration);
+        let position = if finished { 0.0 } else { position };
+        if finished && current.entry.watched != Some(true) {
+            current.entry.watched = Some(true);
+            current.unsaved = true;
+        }
         if (current.entry.position - position).abs() > 0.5 || current.entry.duration != duration {
             current.entry.position = position;
             current.entry.duration = duration;
@@ -318,6 +337,31 @@ impl Memory {
         if current.unsaved && (just_paused || current.written.elapsed() >= WRITE_EVERY) {
             self.write();
         }
+    }
+
+    /// How far each of these files has been watched (see [`Remembered::progress`]), by the
+    /// path each was last played from.
+    pub fn progress(&self, paths: &[PathBuf]) -> Vec<Option<f32>> {
+        let mut by_path: HashMap<&str, &Remembered> = self
+            .stored
+            .files
+            .values()
+            .filter(|e| !e.path.is_empty())
+            .map(|e| (e.path.as_str(), e))
+            .collect();
+        if let Some(current) = &self.current
+            && !current.entry.path.is_empty()
+        {
+            by_path.insert(current.entry.path.as_str(), &current.entry);
+        }
+        paths
+            .iter()
+            .map(|path| {
+                path.to_str()
+                    .and_then(|p| by_path.get(p))
+                    .and_then(|e| e.progress())
+            })
+            .collect()
     }
 
     /// The sound track was chosen by hand. `place` is given for a sound file next to the
@@ -544,6 +588,24 @@ mod tests {
             duration,
             ..Remembered::default()
         }
+    }
+
+    #[test]
+    fn what_was_watched_to_the_end_and_what_is_under_way() {
+        assert_eq!(stopped_at(600.0, 1200.0).progress(), Some(0.5));
+        assert_eq!(stopped_at(3.0, 1200.0).progress(), None);
+        // Kept before the mark was: the end wrote exactly 0.
+        assert_eq!(stopped_at(0.0, 1200.0).progress(), Some(1.0));
+        let started_again = Remembered {
+            watched: Some(true),
+            ..stopped_at(300.0, 1200.0)
+        };
+        assert_eq!(started_again.progress(), Some(0.25));
+        let opened_only = Remembered {
+            watched: Some(false),
+            ..stopped_at(0.0, 1200.0)
+        };
+        assert_eq!(opened_only.progress(), None);
     }
 
     #[test]

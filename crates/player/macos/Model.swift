@@ -190,6 +190,8 @@ struct QueueItem: Codable, Equatable {
     /// What to call it in the list: its name without what it shares with its neighbours.
     var label: String
     var name: String
+    /// How far it has been watched: 1 to the end, a share while under way; nil if hardly.
+    var progress: Double?
 }
 
 /// What plays after what: the videos of the open file's folder, or a playlist.

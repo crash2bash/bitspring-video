@@ -416,6 +416,8 @@ internal sealed class QueueItem
     /// <summary>What to call it in the list: its name without what it shares with its neighbours.</summary>
     public string Label = "";
     public string Name = "";
+    /// <summary>How far it has been watched: 1 to the end, a share while under way; null if hardly.</summary>
+    public double? Progress;
 }
 
 internal sealed class QueueInfo
@@ -437,5 +439,6 @@ internal sealed class QueueInfo
 
     /// <summary>Everything the list's panel shows, as one text: it is drawn again when this changes.</summary>
     public string Shown =>
-        $"{Kind}|{Name}|{Unsaved}|{Current}|{Continues}|" + string.Join("|", Items.Select(i => i.Name));
+        $"{Kind}|{Name}|{Unsaved}|{Current}|{Continues}|"
+        + string.Join("|", Items.Select(i => $"{i.Name}:{Math.Round(i.Progress ?? -1, 2)}"));
 }

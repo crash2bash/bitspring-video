@@ -758,7 +758,14 @@ impl Running {
 
         let mut failed = None;
         let shown = self.shown_display();
-        let queue = self.session.is_some().then(|| self.queue.state().clone());
+        let mut queue = self.session.is_some().then(|| self.queue.state().clone());
+        // With how far each file of it has been watched.
+        if let Some(queue) = &mut queue {
+            let progress = self.memory.progress(self.queue.paths());
+            for (item, progress) in queue.items.iter_mut().zip(progress) {
+                item.progress = progress;
+            }
+        }
         // The episodes beside this one, to find its opening and credits by.
         let neighbours = self.queue.neighbours();
         let has_next = self.queue.next().is_some();

@@ -698,6 +698,16 @@ public sealed partial class MainWindow
         label.TextTrimming = TextTrimming.CharacterEllipsis;
         label.MaxWidth = PanelWidth - 84;
         words.Children.Add(label);
+        // Watched to the end: a quiet tick after the name.
+        if (item.Progress >= 1)
+        {
+            words.Children.Add(new FontIcon
+            {
+                Glyph = "\uE73E", FontSize = 10,
+                Foreground = Resource("QuietBrush"),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+        }
         var play = new Button
         {
             Content = words,
@@ -712,6 +722,21 @@ public sealed partial class MainWindow
             if (!current) player.Send($"queue-play {index}");
         };
         row.Children.Add(play);
+        // Under way: how far, as a hairline under the name.
+        if (item.Progress is double share && share < 1)
+        {
+            row.Children.Add(new Rectangle
+            {
+                Height = 2,
+                RadiusX = 1, RadiusY = 1,
+                Width = Math.Max(3, (PanelWidth - 84) * share),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(28, 0, 0, 3),
+                Fill = new SolidColorBrush(Color.FromArgb(140, 0xE8, 0xED, 0xEA)),
+                IsHitTestVisible = false,
+            });
+        }
 
         var menu = new MenuFlyout();
         void Entry(string text, bool possible, string command)

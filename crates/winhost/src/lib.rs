@@ -612,7 +612,14 @@ impl Host {
             bsv_engine::log_line("Next:    the file has ended, going on to the one after it");
             self.go(Some(next));
         }
-        let queue = self.session.is_some().then(|| self.queue.state().clone());
+        let mut queue = self.session.is_some().then(|| self.queue.state().clone());
+        // With how far each file of it has been watched.
+        if let Some(queue) = &mut queue {
+            let progress = self.memory.progress(self.queue.paths());
+            for (item, progress) in queue.items.iter_mut().zip(progress) {
+                item.progress = progress;
+            }
+        }
         let shown = self.shown_display();
         let mut failed = None;
         let mut json = None;

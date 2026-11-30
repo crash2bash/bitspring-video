@@ -231,6 +231,13 @@ private struct QueuePanel: View {
                 .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { if !current { model.send("queue-play \(index)") } }
             Spacer(minLength: 4)
+            // Watched to the end: a quiet tick, out of the way of the name.
+            if item.progress ?? 0 >= 1, hovered != index || current {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color.quiet)
+                    .accessibilityLabel(L("Watched", "Просмотрено"))
+            }
             if hovered == index, !current, dragged == nil {
                 Button {
                     model.send("queue-remove \(index)")
@@ -247,6 +254,18 @@ private struct QueuePanel: View {
         }
         .padding(.horizontal, 8)
         .frame(height: rowHeight)
+        // Under way: how far, as a hairline under the name.
+        .overlay(alignment: .bottomLeading) {
+            if let progress = item.progress, progress < 1 {
+                GeometryReader { geometry in
+                    Capsule()
+                        .fill(Color.porcelain.opacity(0.55))
+                        .frame(width: max(3, (geometry.size.width - 36) * progress), height: 2)
+                        .offset(x: 28, y: geometry.size.height - 6)
+                }
+                .allowsHitTesting(false)
+            }
+        }
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color.black.opacity(lifted ? 0.4 : (current || hovered == index ? 0.22 : 0))))

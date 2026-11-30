@@ -484,18 +484,30 @@ fn read_playlist(file: &Path) -> Result<Vec<PathBuf>, String> {
 fn expand(paths: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let mut items = Vec::new();
     let mut problem = None;
+    // Files opened or dropped together come in whatever order the system hands them over
+    // (Finder's is the order they were picked in): each run of them is put in the order of
+    // their names, episode 2 before episode 10. Folders are listed that way already, and a
+    // playlist keeps the order it was written in.
+    let mut loose: Vec<PathBuf> = Vec::new();
+    let in_order = |loose: &mut Vec<PathBuf>, items: &mut Vec<PathBuf>| {
+        loose.sort_by(|a, b| natural(&stem_of(a), &stem_of(b)).then_with(|| a.cmp(b)));
+        items.append(loose);
+    };
     for path in paths {
         if path.is_dir() {
+            in_order(&mut loose, &mut items);
             items.extend(videos_in(path, None));
         } else if is_playlist(path) {
+            in_order(&mut loose, &mut items);
             match read_playlist(path) {
                 Ok(named) => items.extend(named),
                 Err(e) => problem = Some(e),
             }
         } else {
-            items.push(path.clone());
+            loose.push(path.clone());
         }
     }
+    in_order(&mut loose, &mut items);
     items.truncate(MOST_ITEMS);
     match problem {
         Some(e) if items.is_empty() => Err(e),
@@ -580,6 +592,9 @@ pub struct QueueItem {
     pub label: String,
     /// The file's whole name.
     pub name: String,
+    /// How far it has been watched: 1 to the end, a share while under way; none if hardly.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<f32>,
 }
 
 fn listing(work: impl FnOnce() -> Loaded + Send + 'static) -> Receiver<Loaded> {
@@ -716,6 +731,11 @@ impl Queue {
         self.changed();
     }
 
+    /// The files of the list, in its order.
+    pub fn paths(&self) -> &[PathBuf] {
+        &self.items
+    }
+
     pub fn current_path(&self) -> Option<&Path> {
         self.items.get(self.current?).map(PathBuf::as_path)
     }
@@ -850,6 +870,7 @@ impl Queue {
                 .map(|(label, path)| QueueItem {
                     label,
                     name: name_of(path),
+                    progress: None,
                 })
                 .collect();
             let state = QueueState {
@@ -906,6 +927,20 @@ mod tests {
 
     fn names(queue: &Queue) -> Vec<String> {
         queue.items.iter().map(|p| name_of(p)).collect()
+    }
+
+    #[test]
+    fn files_opened_together_play_in_the_order_of_their_numbers() {
+        let picked: Vec<PathBuf> = ["Show - 10.mkv", "Show - 2.mkv", "Show - 1.mkv"]
+            .iter()
+            .map(PathBuf::from)
+            .collect();
+        let names: Vec<String> = expand(&picked)
+            .unwrap()
+            .iter()
+            .map(|p| name_of(p))
+            .collect();
+        assert_eq!(names, ["Show - 1.mkv", "Show - 2.mkv", "Show - 10.mkv"]);
     }
 
     #[test]
