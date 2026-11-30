@@ -35,14 +35,16 @@ pub fn recognise(text: &str) -> Option<Stream> {
 }
 
 /// A film on a computer of the home network, served by the player there (see `share`) at
-/// `http://<address>:<port>/<key>/file/<folder>/<path>`.
+/// `http://<address>:<port>/<computer>/<pass>/file/<folder>/<path>`: the computer's name for
+/// itself, then what this television is admitted by for the time being.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shared {
     pub address: Home,
     /// What to call it: the file's name.
     pub name: String,
-    /// What the history knows it by: which computer's key, and the path there. The
-    /// computer's address is left out, since a network hands those out anew.
+    /// What the history knows it by: which computer, and the path there. The computer's
+    /// address and the pass are left out: a network hands addresses out anew, and a pass
+    /// lasts some hours.
     pub remembered_as: String,
 }
 
@@ -51,19 +53,20 @@ pub struct Shared {
 /// from the command line, a file or a playlist.
 pub fn recognise_shared(text: &str) -> Option<Shared> {
     let address = Home::parse(text)?;
-    let mut parts = address.path().strip_prefix('/')?.splitn(3, '/');
-    let (key, what, path) = (parts.next()?, parts.next()?, parts.next()?);
-    let hex = key.len() == 32 && key.bytes().all(|b| b.is_ascii_hexdigit());
-    if !hex || what != "file" || path.is_empty() {
+    let mut parts = address.path().strip_prefix('/')?.splitn(4, '/');
+    let (computer, pass, what, path) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let hex = |text: &str, length: usize| {
+        text.len() == length && text.bytes().all(|b| b.is_ascii_hexdigit())
+    };
+    if !hex(computer, 16) || !hex(pass, 32) || what != "file" || path.is_empty() {
         return None;
     }
     let name = name_in(address.path())?;
-    // The key lets a television in and is not for writing down beside what was watched:
-    // a number made from it tells the computers apart as well.
-    let computer = key.bytes().fold(0xcbf2_9ce4_8422_2325u64, |hash, byte| {
-        (hash ^ byte as u64).wrapping_mul(0x0000_0100_0000_01b3)
-    });
-    let remembered_as = format!("shared-{computer:016x}-{}", crate::queue::unescape(path));
+    let remembered_as = format!(
+        "shared-{}-{}",
+        computer.to_ascii_lowercase(),
+        crate::queue::unescape(path)
+    );
     Some(Shared {
         address,
         name,
@@ -160,47 +163,73 @@ mod tests {
 
     #[test]
     fn a_shared_film_is_known_by_its_computer_and_its_path() {
-        let at = |host: &str, key: &str, path: &str| {
-            recognise_shared(&format!("http://{host}/{key}/file/{path}"))
+        const COMPUTER: &str = "d63afd912d849fa8";
+        let at = |host: &str, computer: &str, pass: &str, path: &str| {
+            recognise_shared(&format!("http://{host}/{computer}/{pass}/file/{path}"))
         };
-        let film = at("192.168.0.5:47800", KEY, "0/Series/Episode%202.mkv").expect("a shared film");
+        let film = at(
+            "192.168.0.5:47800",
+            COMPUTER,
+            KEY,
+            "0/Series/Episode%202.mkv",
+        )
+        .expect("a shared film");
         assert_eq!(film.name, "Episode 2.mkv");
-        assert!(film.remembered_as.ends_with("-0/Series/Episode 2.mkv"));
-        assert!(
-            !film.remembered_as.contains(KEY),
-            "the key is not written into the history"
+        assert_eq!(
+            film.remembered_as,
+            format!("shared-{COMPUTER}-0/Series/Episode 2.mkv")
         );
-        // The computer was given another address: still the same film.
-        let moved = at("10.0.0.7:50123", KEY, "0/Series/Episode%202.mkv").unwrap();
-        assert_eq!(moved.remembered_as, film.remembered_as);
+        // The computer was given another address, and the television another pass: still
+        // the same film.
+        let other_pass = "f".repeat(32);
+        let later = at(
+            "10.0.0.7:50123",
+            COMPUTER,
+            &other_pass,
+            "0/Series/Episode%202.mkv",
+        )
+        .unwrap();
+        assert_eq!(later.remembered_as, film.remembered_as);
         // Another film, and the same path on another computer, are other films.
         assert_ne!(
-            at("192.168.0.5:47800", KEY, "0/Series/Episode%203.mkv")
-                .unwrap()
-                .remembered_as,
+            at(
+                "192.168.0.5:47800",
+                COMPUTER,
+                KEY,
+                "0/Series/Episode%203.mkv"
+            )
+            .unwrap()
+            .remembered_as,
             film.remembered_as
         );
-        let other = "f".repeat(32);
         assert_ne!(
-            at("192.168.0.5:47800", &other, "0/Series/Episode%202.mkv")
-                .unwrap()
-                .remembered_as,
+            at(
+                "192.168.0.5:47800",
+                "0000000000000000",
+                KEY,
+                "0/Series/Episode%202.mkv"
+            )
+            .unwrap()
+            .remembered_as,
             film.remembered_as
         );
         // Not at home, not a film's address, not on this machine: not one of these.
         for address in [
-            format!("http://8.8.8.8:47800/{KEY}/file/0/a.mkv"),
-            format!("http://127.0.0.1:47800/{KEY}/file/0/a.mkv"),
-            format!("http://192.168.0.5:47800/{KEY}/list/0"),
-            format!("http://192.168.0.5:47800/{KEY}/file/"),
-            "http://192.168.0.5:47800/short/file/0/a.mkv".to_string(),
-            format!("http://192.168.0.5/{KEY}/file/0/a.mkv"),
+            format!("http://8.8.8.8:47800/{COMPUTER}/{KEY}/file/0/a.mkv"),
+            format!("http://127.0.0.1:47800/{COMPUTER}/{KEY}/file/0/a.mkv"),
+            format!("http://192.168.0.5:47800/{COMPUTER}/{KEY}/list/0"),
+            format!("http://192.168.0.5:47800/{COMPUTER}/{KEY}/file/"),
+            format!("http://192.168.0.5:47800/{KEY}/file/0/a.mkv"),
+            format!("http://192.168.0.5:47800/{COMPUTER}/short/file/0/a.mkv"),
+            format!("http://192.168.0.5/{COMPUTER}/{KEY}/file/0/a.mkv"),
         ] {
             assert_eq!(recognise_shared(&address), None, "{address}");
         }
         // And the other way: what the command line takes as a stream never reaches a home.
         assert_eq!(
-            recognise(&format!("http://192.168.0.5:47800/{KEY}/file/0/a.mkv")),
+            recognise(&format!(
+                "http://192.168.0.5:47800/{COMPUTER}/{KEY}/file/0/a.mkv"
+            )),
             None
         );
     }

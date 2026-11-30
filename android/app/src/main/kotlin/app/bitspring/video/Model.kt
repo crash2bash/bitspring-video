@@ -3,6 +3,10 @@ package app.bitspring.video
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** The panel open at the right of the player, one at a time. */
 enum class Sheet { None, Sound, Subtitles, Chapters, Speed, Queue, Signal, Settings }
@@ -14,6 +18,9 @@ enum class Sheet { None, Sound, Subtitles, Chapters, Speed, Queue, Signal, Setti
 class Model(private val host: () -> Long, val storage: Storage, val computers: Computers) {
     /** The computers that answered when the network was last asked who serves films. */
     var found by mutableStateOf<List<Computers.Found>>(emptyList())
+
+    /** What waits on the network is started here and comes back to the main thread. */
+    private val scope = MainScope()
 
     var state by mutableStateOf(PlayerState())
         private set
@@ -36,24 +43,45 @@ class Model(private val host: () -> Long, val storage: Storage, val computers: C
     }
 
     fun play(path: String) {
+        if (path.startsWith("http://")) {
+            playAgain(path)
+            return
+        }
         controls = false
         sheet = Sheet.None
-        send("open ${atHome(path)}")
+        send("open $path")
         refresh()
     }
 
+    /** Play a film of [computer]'s, [path] as its listing gave it. */
+    fun playShared(computer: Computers.Found, path: String) {
+        scope.launch {
+            // A pass made now: the film may take hours, and the computer proves itself anew.
+            val address = withContext(Dispatchers.IO) { computers.address(computer, path, fresh = true) } ?: return@launch
+            controls = false
+            sheet = Sheet.None
+            send("open $address")
+            refresh()
+        }
+    }
+
     /**
-     * A film on a computer is remembered by the address it was played from, and a network
-     * hands addresses out anew: the address is brought up to date from where that computer
-     * answers now.
+     * A film on a computer is remembered by the address it was played from, which names
+     * the computer (`http://host:port/<computer>/<pass>/file/<path>`). A network hands
+     * addresses out anew and a pass lasts some hours, so both are made again from where
+     * that computer answers now. If it does not, the old address is tried, and the player
+     * says that it cannot be opened.
      */
-    private fun atHome(path: String): String {
-        if (!path.startsWith("http://")) return path
-        val rest = path.removePrefix("http://")
-        val key = rest.substringAfter('/', "").substringBefore('/')
-        val id = computers.owner(key) ?: return path
-        val now = found.firstOrNull { it.id == id } ?: return path
-        return "http://${now.host}:${now.port}/" + rest.substringAfter('/')
+    private fun playAgain(address: String) {
+        val parts = address.removePrefix("http://").split('/', limit = 5)
+        val now = parts.getOrNull(1)?.let { id -> found.firstOrNull { it.id == id } }
+        val path = parts.getOrNull(4)
+        if (now == null || path == null || parts.getOrNull(3) != "file") {
+            send("open $address")
+            refresh()
+            return
+        }
+        playShared(now, path)
     }
 
     /** Back to where a film is chosen. */

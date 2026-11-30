@@ -9,6 +9,13 @@
 //! - Nothing is served until the person has let that television in. The television shows a
 //!   short code; the computer shows the television's name and the code it claims, and the
 //!   person says yes or no. A yes gives the television a key of its own, kept on both sides.
+//! - After that the key itself never travels. Anyone on the network can claim to be this
+//!   computer (who it says it is can be heard by all), so a television first has the
+//!   computer prove that it holds the key: it sends a number, and takes back a keyed sum of
+//!   that number, a number of the computer's and the address it is speaking to, which only
+//!   the holder of the key can make and which is of no use from another address. What it
+//!   then asks by is a pass worked out from the same things on both sides, good for some
+//!   hours and for that television's address only.
 //! - Only the folders named are served, only videos and the subtitle and sound files that go
 //!   with them, and nothing is ever written. A path is followed to where it really leads
 //!   before anything is read, so no link in a folder leads out of it.
@@ -19,10 +26,10 @@
 //! household's network that is trusted here, not the internet.
 
 use std::collections::VecDeque;
-use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -38,14 +45,19 @@ pub const ASK_PORT: u16 = 47810;
 pub const QUESTION: &[u8] = b"BitSpring Video?";
 /// The port films are served on, when it is free; any other when it is not.
 const SERVE_PORT: u16 = 47800;
-/// The most televisions reading at once: each has a thread.
+/// The most connections served at once (each has a thread), and the most to one address: a
+/// player reading a film and looking through folders needs a handful.
 const MOST_CONNECTIONS: usize = 24;
+const MOST_FROM_ONE: usize = 8;
 /// The longest a request may be, and the longest a television may take to send one.
 const LONGEST_REQUEST: usize = 8192;
 const REQUEST_TIME: Duration = Duration::from_secs(10);
 /// How long a television's request to be let in stands, and how many may be made in ten minutes.
 const ASKING_STANDS: Duration = Duration::from_secs(120);
 const MOST_ASKINGS: usize = 6;
+/// How long a pass is good for, and how many are kept: the oldest goes when there are more.
+const PASS_LASTS: Duration = Duration::from_secs(12 * 3600);
+const MOST_PASSES: usize = 64;
 
 /// What is asked of whoever starts the server: a television wants in. Given its name and the
 /// code it shows; answers whether the person lets it in. Called on a thread of the server's
@@ -85,7 +97,18 @@ enum Asking {
 struct Request {
     /// A number of the television's own making, by which it asks again how things stand.
     nonce: String,
+    /// Where it asked from: nobody elsewhere is told how it stands.
+    from: IpAddr,
     state: Asking,
+    since: Instant,
+}
+
+/// What a television asks by once the computer has proved itself to it: worked out from the
+/// key on both sides, never the key.
+struct Pass {
+    token: String,
+    /// The address it was made for: it is no use from another.
+    from: IpAddr,
     since: Instant,
 }
 
@@ -96,8 +119,10 @@ struct State {
     kept: Mutex<Kept>,
     request: Mutex<Option<Request>>,
     askings: Mutex<VecDeque<Instant>>,
+    passes: Mutex<VecDeque<Pass>>,
     approve: Approve,
-    connections: AtomicUsize,
+    /// Who is being served now, once for each connection.
+    connections: Mutex<Vec<IpAddr>>,
     stop: AtomicBool,
     port: u16,
 }
@@ -134,6 +159,42 @@ fn random_hex(bytes: usize) -> io::Result<String> {
     let mut raw = vec![0u8; bytes];
     random(&mut raw)?;
     Ok(raw.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// A sum of `text` that only a holder of `key` can make (HMAC-SHA-256), in hex.
+pub fn keyed(key: &str, text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    const BLOCK: usize = 64;
+    let mut pad = [0u8; BLOCK];
+    if key.len() > BLOCK {
+        pad[..32].copy_from_slice(&Sha256::digest(key.as_bytes()));
+    } else {
+        pad[..key.len()].copy_from_slice(key.as_bytes());
+    }
+    let inner = Sha256::new()
+        .chain_update(pad.map(|b| b ^ 0x36))
+        .chain_update(text.as_bytes())
+        .finalize();
+    let outer = Sha256::new()
+        .chain_update(pad.map(|b| b ^ 0x5c))
+        .chain_update(inner)
+        .finalize();
+    outer.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// What a television is known by without its key being said: a part of a sum made with it.
+pub fn television_id(key: &str) -> String {
+    keyed(key, "television")[..16].to_string()
+}
+
+/// What the computer proves itself with, and the pass both sides work out: sums over the
+/// television's number, the computer's, and the address the television is speaking to.
+pub fn proof(key: &str, theirs: &str, ours: &str, address: &str) -> String {
+    keyed(key, &format!("computer\n{theirs}\n{ours}\n{address}"))
+}
+
+pub fn pass(key: &str, theirs: &str, ours: &str, address: &str) -> String {
+    keyed(key, &format!("pass\n{theirs}\n{ours}\n{address}"))[..32].to_string()
 }
 
 /// Whether two keys are the same, taking as long whichever byte differs.
@@ -221,8 +282,9 @@ impl Share {
             kept: Mutex::new(kept),
             request: Mutex::new(None),
             askings: Mutex::new(VecDeque::new()),
+            passes: Mutex::new(VecDeque::new()),
             approve,
-            connections: AtomicUsize::new(0),
+            connections: Mutex::new(Vec::new()),
             stop: AtomicBool::new(false),
             port,
         });
@@ -301,19 +363,67 @@ impl State {
         }
     }
 
-    fn knows(&self, key: &str) -> bool {
-        let kept = self.kept.lock().unwrap();
-        // Every key is looked at, so that how long it takes says nothing of which matched.
-        kept.televisions
-            .iter()
-            .fold(false, |found, t| same(&t.key, key) | found)
+    /// Count a connection from `from` in, unless there are as many as are served.
+    fn take_in(&self, from: IpAddr) -> bool {
+        let mut connections = self.connections.lock().unwrap();
+        let theirs = connections.iter().filter(|other| **other == from).count();
+        if connections.len() >= MOST_CONNECTIONS || theirs >= MOST_FROM_ONE {
+            return false;
+        }
+        connections.push(from);
+        true
+    }
+
+    fn let_go(&self, from: IpAddr) {
+        let mut connections = self.connections.lock().unwrap();
+        if let Some(at) = connections.iter().position(|other| *other == from) {
+            connections.swap_remove(at);
+        }
+    }
+
+    /// Whether `token` is a pass in force for a television at `from`.
+    fn admits(&self, token: &str, from: IpAddr) -> bool {
+        let mut passes = self.passes.lock().unwrap();
+        passes.retain(|pass| pass.since.elapsed() < PASS_LASTS);
+        // Every pass is looked at, so that how long it takes says nothing of which matched.
+        passes.iter().fold(false, |found, pass| {
+            (same(&pass.token, token) && pass.from == from) | found
+        })
+    }
+
+    /// A television that was let in asks the computer to prove itself: `who` is what the
+    /// television is known by, `theirs` a number of its making, `address` where it finds
+    /// itself speaking to. The answer is a number of ours and the proof; and from now on
+    /// that television, at `from`, is admitted by the pass that goes with them.
+    fn prove(&self, who: &str, theirs: &str, address: &str, from: IpAddr) -> Option<String> {
+        let key = {
+            let kept = self.kept.lock().unwrap();
+            kept.televisions
+                .iter()
+                .find(|t| same(&television_id(&t.key), who))
+                .map(|t| t.key.clone())?
+        };
+        let ours = random_hex(16).ok()?;
+        let mut passes = self.passes.lock().unwrap();
+        while passes.len() >= MOST_PASSES {
+            passes.pop_front();
+        }
+        passes.push_back(Pass {
+            token: pass(&key, theirs, &ours, address),
+            from,
+            since: Instant::now(),
+        });
+        Some(format!(
+            r#"{{"number":"{ours}","proof":"{}"}}"#,
+            proof(&key, theirs, &ours, address)
+        ))
     }
 
     /// A television asks to be let in, or asks again how its asking stands.
-    fn ask(self: &Arc<Self>, nonce: &str, name: &str, code: &str) -> String {
+    fn ask(self: &Arc<Self>, nonce: &str, name: &str, code: &str, from: IpAddr) -> String {
         let mut request = self.request.lock().unwrap();
         if let Some(current) = request.as_ref() {
-            if current.nonce == nonce {
+            if current.nonce == nonce && current.from == from {
                 return match &current.state {
                     Asking::Waiting if current.since.elapsed() < ASKING_STANDS => {
                         r#"{"state":"waiting"}"#.to_string()
@@ -342,6 +452,7 @@ impl State {
 
         *request = Some(Request {
             nonce: nonce.to_string(),
+            from,
             state: Asking::Waiting,
             since: Instant::now(),
         });
@@ -413,22 +524,22 @@ fn accept(listener: TcpListener, state: Arc<State>) {
     while !state.stop.load(Ordering::Acquire) {
         match listener.accept() {
             Ok((stream, from)) => {
-                if !at_home(&from.ip())
-                    || state.connections.load(Ordering::Acquire) >= MOST_CONNECTIONS
-                {
-                    continue; // dropped: closed without a word
+                let from = from.ip();
+                // Dropped without a word: from outside the home, or more than is served at
+                // once, in all or to one address.
+                if !at_home(&from) || !state.take_in(from) {
+                    continue;
                 }
-                state.connections.fetch_add(1, Ordering::AcqRel);
                 let serving = state.clone();
                 let spawned =
                     thread::Builder::new()
                         .name("bsv-share-read".into())
                         .spawn(move || {
                             let _ = serve(stream, &serving);
-                            serving.connections.fetch_sub(1, Ordering::AcqRel);
+                            serving.let_go(from);
                         });
                 if spawned.is_err() {
-                    state.connections.fetch_sub(1, Ordering::AcqRel);
+                    state.let_go(from);
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
@@ -517,24 +628,57 @@ fn not_found(stream: &mut TcpStream) -> io::Result<()> {
     respond(stream, "404 Not Found", "text/plain", b"", false)
 }
 
+/// A request's first line and headers, read within [`REQUEST_TIME`] from the first byte to
+/// the last and no longer than [`LONGEST_REQUEST`]: one sent a byte at a time, to hold a
+/// place, runs out of time like any other. `None` when it did not come whole.
+fn read_request(stream: &mut TcpStream) -> io::Result<Option<String>> {
+    let until = Instant::now() + REQUEST_TIME;
+    let mut request = Vec::new();
+    let mut chunk = [0u8; 1024];
+    loop {
+        let left = until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Ok(None);
+        }
+        stream.set_read_timeout(Some(left))?;
+        let got = match stream.read(&mut chunk) {
+            Ok(0) => return Ok(None),
+            Ok(got) => got,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                return Ok(None);
+            }
+            Err(e) => return Err(e),
+        };
+        request.extend_from_slice(&chunk[..got]);
+        if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+            request.truncate(end);
+            return Ok(String::from_utf8(request).ok());
+        }
+        if request.len() > LONGEST_REQUEST {
+            return Ok(None);
+        }
+    }
+}
+
 /// Read one request and answer it.
 fn serve(mut stream: TcpStream, state: &Arc<State>) -> io::Result<()> {
     stream.set_nonblocking(false)?;
-    stream.set_read_timeout(Some(REQUEST_TIME))?;
     stream.set_write_timeout(Some(Duration::from_secs(30)))?;
-    let mut reader = BufReader::new(stream.try_clone()?.take(LONGEST_REQUEST as u64));
-    let mut first = String::new();
-    reader.read_line(&mut first)?;
+    // Who is asking, and at which of this computer's addresses they reached it.
+    let from = stream.peer_addr()?.ip();
+    let reached = stream.local_addr()?;
+    let Some(request) = read_request(&mut stream)? else {
+        return Ok(()); // cut off, too long, or too slow in coming
+    };
+    let mut lines = request.lines();
+    let first = lines.next().unwrap_or_default();
     let mut range = None;
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line)? == 0 {
-            return Ok(()); // cut off, or longer than a request is allowed to be
-        }
-        let line = line.trim_end();
-        if line.is_empty() {
-            break;
-        }
+    for line in lines {
         if let Some((name, value)) = line.split_once(':')
             && name.eq_ignore_ascii_case("range")
         {
@@ -596,7 +740,7 @@ fn serve(mut stream: TcpStream, state: &Arc<State>) -> io::Result<()> {
             if !fits || name.trim().is_empty() {
                 return not_found(&mut stream);
             }
-            let body = state.ask(nonce, name.trim(), code);
+            let body = state.ask(nonce, name.trim(), code, from);
             respond(
                 &mut stream,
                 "200 OK",
@@ -605,8 +749,33 @@ fn serve(mut stream: TcpStream, state: &Arc<State>) -> io::Result<()> {
                 head,
             )
         }
-        // Everything else is for a television that has been let in, by its key.
-        [key, rest @ ..] if state.knows(key) => {
+        // A television that was let in has the computer prove itself, and is given what
+        // goes into its pass.
+        ["prove"] => {
+            let hex = |text: &str, length: usize| {
+                text.len() == length && text.bytes().all(|b| b.is_ascii_hexdigit())
+            };
+            let who = query(asked, "t").unwrap_or_default();
+            let theirs = query(asked, "n").unwrap_or_default();
+            if !hex(who, 16) || !hex(theirs, 32) {
+                return not_found(&mut stream);
+            }
+            match state.prove(who, theirs, &reached.to_string(), from) {
+                Some(body) => respond(
+                    &mut stream,
+                    "200 OK",
+                    "application/json",
+                    body.as_bytes(),
+                    head,
+                ),
+                None => not_found(&mut stream),
+            }
+        }
+        // Everything else is asked by a pass: this computer's name for itself, so that
+        // what was watched can be told apart by computer, then the pass.
+        [id, token, rest @ ..]
+            if *id == state.kept.lock().unwrap().id.as_str() && state.admits(token, from) =>
+        {
             let rest: Vec<String> = rest.iter().map(|part| part.to_string()).collect();
             match rest.split_first() {
                 Some((what, parts)) if what == "list" => list(&mut stream, state, parts, head),
@@ -870,6 +1039,49 @@ mod tests {
     }
 
     #[test]
+    fn a_keyed_sum_is_the_standard_one() {
+        // RFC 4231, test case 2.
+        assert_eq!(
+            keyed("Jefe", "what do ya want for nothing?"),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
+        // And what is made from a key says nothing a person could read the key from.
+        let key = "0123456789abcdef0123456789abcdef";
+        assert_eq!(television_id(key).len(), 16);
+        assert!(!key.contains(&television_id(key)));
+        assert_ne!(
+            pass(key, "a", "b", "10.0.0.1:1"),
+            pass(key, "a", "b", "10.0.0.2:1")
+        );
+    }
+
+    #[test]
+    fn a_request_sent_a_byte_at_a_time_runs_out_of_time() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let slow = thread::spawn(move || {
+            let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+            // Never the blank line that ends a request.
+            for _ in 0..200 {
+                if stream.write_all(b"G").is_err() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        });
+        let (mut stream, _) = listener.accept().unwrap();
+        let began = Instant::now();
+        assert_eq!(read_request(&mut stream).unwrap(), None);
+        let took = began.elapsed();
+        assert!(
+            took >= REQUEST_TIME && took < REQUEST_TIME + Duration::from_secs(3),
+            "{took:?}"
+        );
+        drop(stream);
+        let _ = slow.join();
+    }
+
+    #[test]
     fn keys_are_compared_whole() {
         assert!(same("abcdef", "abcdef"));
         assert!(!same("abcdef", "abcdeg"));
@@ -929,15 +1141,18 @@ mod tests {
         // Before it is let in: who is here, and nothing else.
         let (status, body) = get(port, "/hello", None);
         assert!(status.contains("200"), "{status}");
-        assert!(String::from_utf8_lossy(&body).contains("Test Mac"));
+        let hello = String::from_utf8_lossy(&body).into_owned();
+        assert!(hello.contains("Test Mac"));
+        let at = hello.find(r#""id":""#).unwrap() + 6;
+        let id = hello[at..at + 16].to_string();
         let nobody = "0".repeat(32);
         assert!(
-            get(port, &format!("/{nobody}/list"), None)
+            get(port, &format!("/{id}/{nobody}/list"), None)
                 .0
                 .contains("404")
         );
         assert!(
-            get(port, &format!("/{nobody}/file/0/One.mkv"), None)
+            get(port, &format!("/{id}/{nobody}/file/0/One.mkv"), None)
                 .0
                 .contains("404")
         );
@@ -984,12 +1199,51 @@ mod tests {
         assert_eq!(key.len(), 32, "no key was given");
         assert_eq!(share.televisions(), vec!["Living room".to_string()]);
 
-        // With it: the folders, a folder's videos in the order of their names, and a film.
-        let roots =
-            String::from_utf8_lossy(&get(port, &format!("/{key}/list"), None).1).into_owned();
+        // The key itself opens nothing: it is never what a television asks by.
+        assert!(
+            get(port, &format!("/{id}/{key}/list"), None)
+                .0
+                .contains("404")
+        );
+        assert!(get(port, &format!("/{key}/list"), None).0.contains("404"));
+
+        // The computer proves that it holds the key, for the address it is spoken to at,
+        // and the television works out its pass from the same numbers.
+        let who = television_id(&key);
+        let theirs = "c".repeat(32);
+        let address = format!("127.0.0.1:{port}");
+        let answer =
+            String::from_utf8_lossy(&get(port, &format!("/prove?t={who}&n={theirs}"), None).1)
+                .into_owned();
+        let field = |name: &str, length: usize| {
+            let at = answer.find(&format!(r#""{name}":""#)).expect("the field") + name.len() + 4;
+            answer[at..at + length].to_string()
+        };
+        let ours = field("number", 32);
+        assert_eq!(field("proof", 64), proof(&key, &theirs, &ours, &address));
+        // Said to be at another address (someone passing the question on), it would not match.
+        assert_ne!(
+            field("proof", 64),
+            proof(&key, &theirs, &ours, &format!("192.168.0.9:{port}"))
+        );
+        let token = pass(&key, &theirs, &ours, &address);
+        // Someone who is not a television of this computer's gets no proof to look at.
+        assert!(
+            get(
+                port,
+                &format!("/prove?t={}&n={theirs}", "0".repeat(16)),
+                None
+            )
+            .0
+            .contains("404")
+        );
+
+        // With the pass: the folders, a folder's videos in the order of their names, and a film.
+        let roots = String::from_utf8_lossy(&get(port, &format!("/{id}/{token}/list"), None).1)
+            .into_owned();
         assert!(roots.contains(r#""name":"Films""#), "{roots}");
-        let films =
-            String::from_utf8_lossy(&get(port, &format!("/{key}/list/0"), None).1).into_owned();
+        let films = String::from_utf8_lossy(&get(port, &format!("/{id}/{token}/list/0"), None).1)
+            .into_owned();
         assert!(
             films.contains("One.mkv") && films.contains("Series"),
             "{films}"
@@ -998,35 +1252,45 @@ mod tests {
             !films.contains("notes.txt"),
             "what is no video is not listed: {films}"
         );
-        let series = String::from_utf8_lossy(&get(port, &format!("/{key}/list/0/Series"), None).1)
-            .into_owned();
+        let series =
+            String::from_utf8_lossy(&get(port, &format!("/{id}/{token}/list/0/Series"), None).1)
+                .into_owned();
         assert!(
             series.find("Episode 2").unwrap() < series.find("Episode 10").unwrap(),
             "{series}"
         );
 
-        let (status, body) = get(port, &format!("/{key}/file/0/One.mkv"), None);
+        let (status, body) = get(port, &format!("/{id}/{token}/file/0/One.mkv"), None);
         assert!(status.contains("200"), "{status}");
         assert_eq!(body, b"0123456789");
-        let (status, body) = get(port, &format!("/{key}/file/0/One.mkv"), Some("bytes=3-5"));
+        let (status, body) = get(
+            port,
+            &format!("/{id}/{token}/file/0/One.mkv"),
+            Some("bytes=3-5"),
+        );
         assert!(status.contains("206"), "{status}");
         assert_eq!(body, b"345");
         assert!(
-            get(port, &format!("/{key}/file/0/One.mkv"), Some("bytes=50-"))
-                .0
-                .contains("416")
+            get(
+                port,
+                &format!("/{id}/{token}/file/0/One.mkv"),
+                Some("bytes=50-")
+            )
+            .0
+            .contains("416")
         );
 
         // And nothing else: not what is no film, not what lies outside, by any spelling.
         for target in [
-            format!("/{key}/file/0/notes.txt"),
-            format!("/{key}/file/0/../outside.mkv"),
-            format!("/{key}/file/0/%2E%2E/outside.mkv"),
-            format!("/{key}/file/0/..%2Foutside.mkv"),
-            format!("/{key}/file/1/One.mkv"),
-            format!("/{key}/file/0/link.mkv"),
-            format!("/{key}/list/0/.."),
-            format!("/{key}/file/0/Series"),
+            format!("/{id}/{token}/file/0/notes.txt"),
+            format!("/{id}/{token}/file/0/../outside.mkv"),
+            format!("/{id}/{token}/file/0/%2E%2E/outside.mkv"),
+            format!("/{id}/{token}/file/0/..%2Foutside.mkv"),
+            format!("/{id}/{token}/file/1/One.mkv"),
+            format!("/{id}/{token}/file/0/link.mkv"),
+            format!("/{id}/{token}/list/0/.."),
+            format!("/{id}/{token}/file/0/Series"),
+            format!("/{}/{token}/list", "f".repeat(16)),
         ] {
             let (status, body) = get(port, &target, None);
             assert!(status.contains("404"), "{target}: {status}");
@@ -1036,7 +1300,7 @@ mod tests {
         let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
         write!(
             stream,
-            "PUT /{key}/file/0/new.mkv HTTP/1.1\r\nContent-Length: 1\r\n\r\nx"
+            "PUT /{id}/{token}/file/0/new.mkv HTTP/1.1\r\nContent-Length: 1\r\n\r\nx"
         )
         .unwrap();
         let mut answer = String::new();

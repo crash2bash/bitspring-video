@@ -266,16 +266,32 @@ ones to continue.
 What is served and to whom is kept narrow. Only the folders named; only videos and the
 subtitle and sound files that go with them; nothing is written; a path is followed to where
 it really leads before anything is read, so a link inside a folder leads nowhere outside it.
-Nothing but who the computer is can be asked without the key a television is given when it
-is let in, and only addresses of a private network are answered at all. On its side the
-television connects only to a numbered address of a private network that the person chose in
-its interface: nothing in a file or a playlist can send it there. The network's own traffic
-is not encrypted, so this is for a home network and the people on it, not for anything wider.
+Only addresses of a private network are answered at all, a request has ten seconds to
+arrive whole, and one address is served a few connections at a time, so nothing on the
+network can hold the computer's player busy by asking slowly or often.
+
+When a television is let in it is given a key, once, and the key is never sent again by
+either side. Each time the television comes to the computer it sends a number made up on the
+spot; the computer answers with a number of its own and a proof that only the holder of the
+key can make, made over both numbers and the address the television came to. The television
+checks the proof before it asks for anything, so a device that answers the search under the
+computer's name learns nothing and is shown as not being that computer. From the same
+numbers both sides work out a pass, which is what the folders and films are asked by: it
+lasts twelve hours, not past the computer's player being closed, and is good only from the
+television's own address. On its side the television connects only to a numbered address of
+a private network that the person chose in its interface: nothing in a file or a playlist
+can send it there. The network's own traffic is not encrypted, so this is for a home network
+and the people on it, not for anything wider: someone listening on it sees which films are
+watched, could see the key at the moment a television is let in, and could use a pass
+while it lasts by taking the television's address.
 
 Tried between a Mac and the Shield, over Wi-Fi: the Mac found, the code compared and
 accepted, a 4K Dolby Vision episode of 2.3 GB started in a third of a second, in Dolby Vision
 with its sound handed on undecoded, a seek from the start to the fifteenth minute playing
-again in under two seconds.
+again in under two seconds, the film taken up later from where it was left. With the Mac's
+player closed and a pretender answering the search under the Mac's name, the television sent
+it the one question that asks for a proof, was not given one, and said that the wrong
+computer was answering: the key was not sent.
 
 So far it is started from the command line, and the asking is answered in the terminal: the
 Mac and Windows interfaces do not have it yet. Not built yet for films played this way: the

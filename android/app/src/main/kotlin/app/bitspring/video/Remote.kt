@@ -55,7 +55,7 @@ fun Remote(
     var listing by remember(computer.id, path) { mutableStateOf<Computers.Listing?>(null) }
     var gone by remember(computer.id, path) { mutableStateOf(false) }
     LaunchedEffect(computer, path) {
-        val answer = withContext(Dispatchers.IO) { computers.list(computer, held, path) }
+        val answer = withContext(Dispatchers.IO) { computers.list(computer, path) }
         listing = answer
         gone = answer == null
     }
@@ -66,8 +66,10 @@ fun Remote(
         gone -> Column {
             BasicText(
                 L(
-                    "\"${computer.name}\" does not answer, or no longer lets this television in.",
-                    "«${computer.name}» не отвечает или больше не пускает этот телевизор.",
+                    "\"${computer.name}\" does not answer, no longer lets this television in, " +
+                        "or what answers in its name is not the computer that did.",
+                    "«${computer.name}» не отвечает, больше не пускает этот телевизор, " +
+                        "или под его именем отвечает не тот компьютер.",
                 ),
                 Modifier.padding(horizontal = 14.dp),
                 style = Type.body.copy(color = Ink.quiet),
@@ -99,13 +101,14 @@ fun Remote(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 itemsIndexed(shown.entries) { index, entry ->
-                    val address = computers.address(computer, held, entry.path)
-                    val seen = model.state.recent.firstOrNull { it.path.substringAfter("/file/") == entry.path && it.path.contains("/$held/") }
+                    val seen = model.state.recent.firstOrNull {
+                        it.path.substringAfter("/file/") == entry.path && it.path.contains("/${computer.id}/")
+                    }
                     ListRow(
                         title = if (entry.folder) entry.name else Words.title(entry.name),
                         opens = entry.folder,
                         progress = seen?.takeIf { it.duration > 0 }?.let { (it.position / it.duration).toFloat() },
-                        onPress = { if (entry.folder) enter(entry) else model.play(address) },
+                        onPress = { if (entry.folder) enter(entry) else model.playShared(computer, entry.path) },
                         modifier = if (index == start) Modifier.focusRequester(here) else Modifier,
                     )
                 }

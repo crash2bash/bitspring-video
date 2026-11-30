@@ -12,13 +12,23 @@ import java.net.NetworkInterface
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.security.SecureRandom
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 /**
  * The person's computers on the home network that serve their films (the player there, with
  * folders shared: `crates/player/src/share.rs`). A television finds them by asking the network
  * who is there, asks once to be let in, and from then on lists their folders and plays what is
  * in them.
+ *
+ * Anyone on the network can answer in a computer's name, so a computer is never taken at its
+ * word. The key this television was given when it was let in is not sent again: the computer
+ * is first made to prove that it holds the key ([enter]), by a keyed sum over a number of
+ * this television's making, one of its own and the address it is being spoken to at. What is
+ * then asked by is a pass worked out from the same things, which is of use only at that
+ * address and for some hours.
  *
  * Everything here waits on the network: call it off the main thread.
  */
@@ -51,10 +61,41 @@ class Computers(context: Context) {
 
     fun remember(computer: Found, key: String) = keys.edit().putString(computer.id, key).apply()
 
-    fun forget(computer: Found) = keys.edit().remove(computer.id).apply()
+    fun forget(computer: Found) {
+        keys.edit().remove(computer.id).apply()
+        synchronized(passes) { passes.remove(computer.id) }
+    }
 
-    /** The id of the computer this key was given by, if any. */
-    fun owner(key: String): String? = keys.all.entries.firstOrNull { it.value == key }?.key
+    /** What a computer that has proved itself is asked by, and where it proved itself. */
+    private data class Pass(val host: String, val port: Int, val token: String)
+
+    private val passes = HashMap<String, Pass>()
+
+    /**
+     * Have [computer] prove that it is the one that let this television in, and work out the
+     * pass to ask it by. Null when this television was never let in there, when it does not
+     * answer, or when what answers in its name does not hold the key.
+     */
+    private fun enter(computer: Found, again: Boolean = false): Pass? {
+        val key = key(computer) ?: return null
+        synchronized(passes) {
+            val held = passes[computer.id]
+            if (!again && held != null && held.host == computer.host && held.port == computer.port) return held
+        }
+        val mine = ByteArray(16).also(random::nextBytes).joinToString("") { "%02x".format(it) }
+        val answer = get(computer, "/prove?t=${keyed(key, "television").take(16)}&n=$mine") ?: return null
+        val json = runCatching { JSONObject(answer) }.getOrNull() ?: return null
+        val theirs = json.optString("number")
+        val proof = json.optString("proof")
+        if (theirs.length != 32 || !theirs.all { it.isLetterOrDigit() }) return null
+        val at = "${computer.host}:${computer.port}"
+        val expected = keyed(key, "computer\n$mine\n$theirs\n$at")
+        // Compared whole, in the same time whichever figure differs.
+        if (!MessageDigest.isEqual(expected.toByteArray(), proof.toByteArray())) return null
+        val pass = Pass(computer.host, computer.port, keyed(key, "pass\n$mine\n$theirs\n$at").take(32))
+        synchronized(passes) { passes[computer.id] = pass }
+        return pass
+    }
 
     /** Ask the network who serves films, and wait a moment for the answers. */
     fun search(): List<Found> {
@@ -135,10 +176,21 @@ class Computers(context: Context) {
         }
     }
 
-    /** What a folder of [computer] holds ([path] as its listing gave it; empty: the folders it shares). Null when it does not answer, or no longer lets this television in. */
-    fun list(computer: Found, key: String, path: String): Listing? {
-        val answer = get(computer, "/$key/list" + if (path.isEmpty()) "" else "/$path") ?: return null
-        val json = runCatching { JSONObject(answer) }.getOrNull() ?: return null
+    /**
+     * What a folder of [computer] holds ([path] as its listing gave it; empty: the folders it
+     * shares). Null when it does not answer, does not prove itself, or no longer lets this
+     * television in.
+     */
+    fun list(computer: Found, path: String): Listing? {
+        val where = "/list" + if (path.isEmpty()) "" else "/$path"
+        var pass = enter(computer) ?: return null
+        var answer = get(computer, "/${computer.id}/${pass.token}$where")
+        if (answer == null) {
+            // A pass lasts some hours, and not past the computer's player being started again.
+            pass = enter(computer, again = true) ?: return null
+            answer = get(computer, "/${computer.id}/${pass.token}$where")
+        }
+        val json = runCatching { JSONObject(answer ?: return null) }.getOrNull() ?: return null
         val entries = json.optJSONArray("entries") ?: return null
         return Listing(
             json.optString("name"),
@@ -149,13 +201,27 @@ class Computers(context: Context) {
         )
     }
 
-    /** The address a film of [computer] is played from. */
-    fun address(computer: Found, key: String, path: String): String = "http://${computer.host}:${computer.port}/$key/file/$path"
+    /**
+     * The address a film of [computer] is played from, [path] as its listing gave it. Null
+     * when the computer does not prove itself. With [fresh], by a pass made now: for a film
+     * that may take hours.
+     */
+    fun address(computer: Found, path: String, fresh: Boolean = false): String? {
+        val pass = enter(computer, again = fresh) ?: return null
+        return "http://${pass.host}:${pass.port}/${computer.id}/${pass.token}/file/$path"
+    }
 
     companion object {
         private const val ASK_PORT = 47810
         private const val QUESTION = "BitSpring Video?"
         private val random = SecureRandom()
+
+        /** A sum of [text] that only a holder of [key] can make (HMAC-SHA-256), in hex. */
+        fun keyed(key: String, text: String): String {
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(key.toByteArray(), "HmacSHA256"))
+            return mac.doFinal(text.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
 
         /** A code for the person to compare: four figures. */
         fun code(): String = "%04d".format(random.nextInt(10000))
