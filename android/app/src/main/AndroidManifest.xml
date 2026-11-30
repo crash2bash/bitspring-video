@@ -32,8 +32,10 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
+                <!-- Files by their path only, for now: a `content:` address, which most file
+                     managers hand over, is not read yet, so the player does not offer itself
+                     for one. -->
                 <data android:scheme="file" />
-                <data android:scheme="content" />
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>

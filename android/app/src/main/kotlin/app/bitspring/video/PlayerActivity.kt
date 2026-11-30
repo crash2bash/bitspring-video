@@ -2,6 +2,7 @@ package app.bitspring.video
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Bundle
@@ -143,15 +144,25 @@ class PlayerActivity : Activity() {
     }
 
     /**
-     * Play what the intent names: a path given as `path`, or a file the system hands over.
-     * For trying things without a remote, `command` is one of the core's own commands:
+     * Play the file the system hands over ("open with": a `file:` address).
+     *
+     * Any application on the device can send this activity an intent, so nothing in one is
+     * trusted beyond that: it may name a file to play, and no more. The two extras below are
+     * for trying the player without a remote, and are read only in a build made for debugging,
+     * which is never the one people install. There `path` plays a file, and `command` is one
+     * of the core's own commands (some of which write files and change settings):
      * `adb shell am start -n app.bitspring.video/.PlayerActivity --es command "seek-to 90"`.
      */
     private fun open(intent: Intent) {
-        intent.getStringExtra("command")?.let { Core.command(host, it) }
-        val path = intent.getStringExtra("path")
+        val debugging = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (debugging) {
+            intent.getStringExtra("command")?.let { Core.command(host, it) }
+        }
+        val path = intent.getStringExtra("path")?.takeIf { debugging }
             ?: intent.data?.takeIf { it.scheme == "file" }?.path
             ?: return
+        // The core reads a line as a path: a name with a line break in it would be several.
+        if (path.contains('\n') || path.contains('\r')) return
         Core.command(host, "open $path")
     }
 

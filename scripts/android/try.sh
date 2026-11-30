@@ -6,6 +6,8 @@
 #
 # A command goes to the player that is running the same way the remote's keys do:
 #   adb shell am start -n app.bitspring.video/.PlayerActivity --es command "seek-to 90"
+# (The `path` and `command` extras are read by a build made for debugging only, which this
+# one is: any application could send them, and commands can write files.)
 #
 # For an emulator: an Android TV image, started with `-no-audio` (nothing then reaches this
 # machine's sound output) and, to keep it off the screen, `-no-window`. Its decoders take 8-bit

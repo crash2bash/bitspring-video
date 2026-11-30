@@ -245,23 +245,27 @@ static void droid_put_parameters(AMediaFormat *format, enum AVCodecID id, const 
         AMediaFormat_setBuffer(format, "csd-0", data, size);
         return;
     }
-    uint8_t *sequence = av_malloc(size + 8), *picture = av_malloc(size + 8);
-    int sequence_len = 0, picture_len = 0;
+    // Each unit is written with a start code of four bytes where the stream may have had
+    // three, so the copies can come out longer than what they are made from: by a byte a
+    // unit, and a unit with its start code is four bytes at least. The data is the file's
+    // own, so nothing is taken on trust: what would not fit is left out.
+    size_t room = (size_t) size + (size_t) size / 4 + 8;
+    uint8_t *sequence = av_malloc(room), *picture = av_malloc(room);
+    size_t sequence_len = 0, picture_len = 0;
     if (sequence && picture) {
         const uint8_t *limit = data + size, *end;
         for (const uint8_t *unit = droid_next_unit(data, limit, &end); unit; unit = droid_next_unit(end, limit, &end)) {
             if (end <= unit)
                 continue;
+            size_t length = (size_t) (end - unit);
             int kind = unit[0] & 0x1F;
-            uint8_t *to = kind == 7 ? sequence + sequence_len : kind == 8 ? picture + picture_len : NULL;
-            if (!to)
+            uint8_t *into = kind == 7 ? sequence : kind == 8 ? picture : NULL;
+            size_t *filled = kind == 7 ? &sequence_len : &picture_len;
+            if (!into || length + 4 > room - *filled)
                 continue;
-            memcpy(to, "\0\0\0\1", 4);
-            memcpy(to + 4, unit, end - unit);
-            if (kind == 7)
-                sequence_len += 4 + (int) (end - unit);
-            else
-                picture_len += 4 + (int) (end - unit);
+            memcpy(into + *filled, "\0\0\0\1", 4);
+            memcpy(into + *filled + 4, unit, length);
+            *filled += 4 + length;
         }
         if (sequence_len)
             AMediaFormat_setBuffer(format, "csd-0", sequence, sequence_len);
@@ -342,8 +346,9 @@ static AMediaCodec *droid_start(const bsv_video *v, const char *mime, const char
     AMediaFormat_setInt32(format, "width", v->par->width);
     AMediaFormat_setInt32(format, "height", v->par->height);
     // Room for the largest packet: a 4K picture at a Blu-ray's bitrate runs to megabytes.
+    // Between two and sixty-four megabytes, whatever size the file claims for its picture.
     int64_t room = (int64_t) v->par->width * v->par->height * 3 / 4;
-    AMediaFormat_setInt32(format, "max-input-size", (int32_t) FFMAX(room, 2 << 20));
+    AMediaFormat_setInt32(format, "max-input-size", (int32_t) av_clip64(room, 2 << 20, 64 << 20));
     droid_put_parameters(format, v->par->codec_id, parameters, parameters_len);
     droid_put_colour(format, v->par);
     if (dolby_profile) {
