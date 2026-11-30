@@ -2,6 +2,7 @@
 //!
 //!     bitspring-video <file>             play
 //!     bitspring-video <address>          play a video another program here is downloading
+//!     bitspring-video --share <folder>   serve the folder's films to a television at home
 //!     bitspring-video --displays         what each connected display can do
 //!     bitspring-video --sound-outputs    the sound outputs there are, and their ids
 //!     bitspring-video --info <file>      what the file is and how it would be shown
@@ -25,6 +26,9 @@ Usage:
   bitspring-video [options] http://127.0.0.1:<port>/...
                      a video that another program on this machine (BitSpring Torrent)
                      is still downloading, at the address it serves it from
+  bitspring-video --share <folder> [--share <folder> ...]
+                     serve these folders' films to the player on a television of the
+                     home network, until stopped; a television is let in here, once
   bitspring-video --displays
   bitspring-video --sound-outputs
   bitspring-video --info <file>
@@ -86,6 +90,8 @@ struct Args {
     settings: Option<String>,
     script: String,
     log: LogLevel,
+    /// Folders to serve to the person's television instead of playing anything.
+    share: Vec<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -106,6 +112,7 @@ fn parse_args() -> Result<Args, String> {
         settings: None,
         script: String::new(),
         log: LogLevel::Warning,
+        share: Vec::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -118,6 +125,7 @@ fn parse_args() -> Result<Args, String> {
             "--loudness" => args.loudness = true,
             "--software" => args.hardware = Some(false),
             "--settings" => args.settings = Some(value("--settings")?),
+            "--share" => args.share.push(value("--share")?),
             "--no-sound" => args.sound = false,
             "--audio-delay" => {
                 let ms: f64 = value("--audio-delay")?
@@ -186,6 +194,75 @@ fn print_displays() -> Result<(), String> {
         println!("{}", report::display(d));
     }
     Ok(())
+}
+
+/// What this computer is called, for a television to show.
+fn computer_name() -> String {
+    let asked = if cfg!(target_os = "macos") {
+        std::process::Command::new("scutil")
+            .args(["--get", "ComputerName"])
+            .output()
+    } else {
+        std::process::Command::new("hostname").output()
+    };
+    asked
+        .ok()
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Computer".into())
+}
+
+/// Serve folders of this computer to the person's television, until stopped (Ctrl-C). A
+/// television that asks to be let in is put to the person here, in the terminal.
+fn share(args: &Args) -> Result<(), String> {
+    use bitspring_video::share::Share;
+    use std::io::{BufRead, Write};
+
+    let preferences = args
+        .settings
+        .as_deref()
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(prefs::Preferences::default_path);
+    let store = preferences.with_file_name("shared.json");
+    let folders: Vec<std::path::PathBuf> =
+        args.share.iter().map(std::path::PathBuf::from).collect();
+    let approve = |name: &str, code: &str| -> bool {
+        print!(
+            "\nA television called \"{name}\" asks to watch these folders. It shows the code {code}.\n\
+             Let it in, if that is the code on its screen? [y/N] "
+        );
+        let _ = std::io::stdout().flush();
+        let mut answer = String::new();
+        let _ = std::io::stdin().lock().read_line(&mut answer);
+        let yes = matches!(
+            answer.trim().to_lowercase().as_str(),
+            "y" | "yes" | "д" | "да"
+        );
+        println!("{}", if yes { "Let in." } else { "Refused." });
+        yes
+    };
+    let name = computer_name();
+    let share =
+        Share::start(&name, &folders, &store, Box::new(approve)).map_err(|e| e.to_string())?;
+    println!("Serving, as \"{name}\":");
+    for (listed, path) in share.folders() {
+        println!("  {listed}  ({})", path.display());
+    }
+    let known = share.televisions();
+    if !known.is_empty() {
+        println!("Let in before: {}", known.join(", "));
+    }
+    println!("A television on this network running BitSpring Video finds this computer by itself.");
+    for address in bitspring_video::share::addresses() {
+        println!("  (it is at {address}, port {})", share.port());
+    }
+    println!(
+        "Only videos and the subtitle and sound files beside them are served, and nothing is written."
+    );
+    println!("The network's traffic is not encrypted: for a home network. Ctrl-C stops it.");
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(3600));
+    }
 }
 
 fn print_info(path: &str, args: &Args) -> Result<(), String> {
@@ -261,6 +338,9 @@ fn run() -> Result<(), String> {
             return Err("--info needs a file".into());
         };
         return print_info(&path, &args);
+    }
+    if !args.share.is_empty() {
+        return share(&args);
     }
 
     #[cfg(any(target_os = "macos", windows))]

@@ -1,0 +1,167 @@
+package app.bitspring.video
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * A computer of the person's, looked into from the television: first, once, the asking to be
+ * let in, with a code for the person to compare on the computer's screen; then its folders
+ * and the films in them, as the folders of the television's own storage are shown.
+ *
+ * [path] is the folder open on it (empty: the folders it shares), [cameFrom] the one just
+ * come out of.
+ */
+@Composable
+fun Remote(
+    model: Model,
+    computer: Computers.Found,
+    path: String,
+    cameFrom: String?,
+    enter: (Computers.Entry) -> Unit,
+    back: () -> Unit,
+) {
+    val computers = model.computers
+    var key by remember(computer.id) { mutableStateOf(computers.key(computer)) }
+    val held = key
+    if (held == null) {
+        Asking(computers, computer, back) { given ->
+            computers.remember(computer, given)
+            key = given
+        }
+        return
+    }
+
+    // What the folder holds; null while it is being asked for, and `gone` when no answer came.
+    var listing by remember(computer.id, path) { mutableStateOf<Computers.Listing?>(null) }
+    var gone by remember(computer.id, path) { mutableStateOf(false) }
+    LaunchedEffect(computer, path) {
+        val answer = withContext(Dispatchers.IO) { computers.list(computer, held, path) }
+        listing = answer
+        gone = answer == null
+    }
+    val here = remember(path) { FocusRequester() }
+    val shown = listing
+    LaunchedEffect(shown, gone) { if (shown != null || gone) runCatching { here.requestFocus() } }
+    when {
+        gone -> Column {
+            BasicText(
+                L(
+                    "\"${computer.name}\" does not answer, or no longer lets this television in.",
+                    "«${computer.name}» не отвечает или больше не пускает этот телевизор.",
+                ),
+                Modifier.padding(horizontal = 14.dp),
+                style = Type.body.copy(color = Ink.quiet),
+            )
+            Spacer(Modifier.height(16.dp))
+            ListRow(L("Back", "Назад"), back, Modifier.focusRequester(here))
+            ListRow(L("Ask to be let in again", "Попросить разрешения заново"), {
+                computers.forget(computer)
+                key = null
+            })
+        }
+
+        shown == null -> {}
+
+        shown.entries.isEmpty() -> Column {
+            BasicText(
+                L("No films in this folder.", "В этой папке нет фильмов."),
+                Modifier.padding(horizontal = 14.dp),
+                style = Type.body.copy(color = Ink.quiet),
+            )
+            Spacer(Modifier.height(16.dp))
+            ListRow(L("Back", "Назад"), back, Modifier.focusRequester(here))
+        }
+
+        else -> {
+            val start = shown.entries.indexOfFirst { it.path == cameFrom }.coerceAtLeast(0)
+            LazyColumn(
+                state = rememberLazyListState(initialFirstVisibleItemIndex = (start - 3).coerceAtLeast(0)),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                itemsIndexed(shown.entries) { index, entry ->
+                    val address = computers.address(computer, held, entry.path)
+                    val seen = model.state.recent.firstOrNull { it.path.substringAfter("/file/") == entry.path && it.path.contains("/$held/") }
+                    ListRow(
+                        title = if (entry.folder) entry.name else Words.title(entry.name),
+                        opens = entry.folder,
+                        progress = seen?.takeIf { it.duration > 0 }?.let { (it.position / it.duration).toFloat() },
+                        onPress = { if (entry.folder) enter(entry) else model.play(address) },
+                        modifier = if (index == start) Modifier.focusRequester(here) else Modifier,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Asking a computer to let this television in. The television shows a code; the computer
+ * shows this television's name and the code it was told, and its person says yes or no. The
+ * code is what lets them see that the television asking is the one in front of them.
+ */
+@Composable
+private fun Asking(computers: Computers, computer: Computers.Found, back: () -> Unit, allowed: (String) -> Unit) {
+    val code = remember(computer.id) { Computers.code() }
+    val nonce = remember(computer.id) { Computers.nonce() }
+    var stands by remember(computer.id) { mutableStateOf<Computers.Asked>(Computers.Asked.Waiting) }
+    LaunchedEffect(computer.id) {
+        while (true) {
+            val answer = withContext(Dispatchers.IO) { computers.ask(computer, nonce, code) }
+            stands = answer
+            if (answer is Computers.Asked.Allowed) {
+                allowed(answer.key)
+                return@LaunchedEffect
+            }
+            if (answer == Computers.Asked.Refused) return@LaunchedEffect
+            delay(1500)
+        }
+    }
+    val here = remember { FocusRequester() }
+    Column(Modifier.padding(horizontal = 14.dp)) {
+        BasicText(
+            L(
+                "On \"${computer.name}\", BitSpring Video is asking whether to let this television in. " +
+                    "Say yes there if it shows this code:",
+                "На компьютере «${computer.name}» BitSpring Video спрашивает, пустить ли этот телевизор. " +
+                    "Ответьте там «да», если он показывает этот код:",
+            ),
+            style = Type.body.copy(color = Ink.quiet),
+        )
+        Spacer(Modifier.height(14.dp))
+        Line(code.toCharArray().joinToString(" "), Type.figures)
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            when (stands) {
+                Computers.Asked.Waiting -> L("Waiting for the answer…", "Жду ответа…")
+                Computers.Asked.Refused -> L("It said no.", "Там ответили «нет».")
+                Computers.Asked.Busy -> L("The computer is busy with another television: a moment.", "Компьютер занят другим телевизором: минуту.")
+                Computers.Asked.Unreachable -> L("The computer does not answer.", "Компьютер не отвечает.")
+                is Computers.Asked.Allowed -> L("Let in.", "Пустили.")
+            },
+            style = Type.body,
+        )
+    }
+    Spacer(Modifier.height(16.dp))
+    ListRow(L("Back", "Назад"), back, Modifier.focusRequester(here))
+    LaunchedEffect(Unit) { runCatching { here.requestFocus() } }
+}

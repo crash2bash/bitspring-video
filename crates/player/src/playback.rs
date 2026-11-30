@@ -34,10 +34,10 @@ use bsv_display::policy::{HdrMode, Output, plan};
 use crate::language;
 use crate::sidecars::{self, Sidecar};
 use bsv_engine::{
-    Adjustment, AudioDecoder, AudioInfo, Between, Chapter, Decoded, Frame, Gpu, Interpolation,
-    Interpolator, Loopback, MediaInfo, Packet, Pull, Quality, Read, RenderStats, RenderStatus,
-    Source, Still, SubtitleDecoder, SubtitleEvent, SubtitleKind, SubtitleStyle, Tempo, Track,
-    TrackKind, Upscaler, VideoDecoder,
+    Adjustment, AudioDecoder, AudioInfo, Between, Chapter, Decoded, Frame, Gpu, Home,
+    Interpolation, Interpolator, Loopback, MediaInfo, Packet, Pull, Quality, Read, RenderStats,
+    RenderStatus, Source, Still, SubtitleDecoder, SubtitleEvent, SubtitleKind, SubtitleStyle,
+    Tempo, Track, TrackKind, Upscaler, VideoDecoder,
 };
 
 /// Decoded frames waiting for the renderer. A 4K 10-bit frame is about 25 MB.
@@ -80,6 +80,10 @@ pub enum Opened {
     /// A video another program on this machine is still downloading, by the address it is
     /// served at. It is not a path: nothing is looked for beside it.
     Stream(Loopback),
+    /// A film on a computer of the home network that the person has approved, which serves
+    /// it for a television to play (see `share`). Read like a stream: what the network has
+    /// not delivered yet is waited for.
+    Shared(Home),
 }
 
 impl Opened {
@@ -87,7 +91,7 @@ impl Opened {
     pub fn file(&self) -> Option<&str> {
         match self {
             Opened::File(path) => Some(path),
-            Opened::Stream(_) => None,
+            Opened::Stream(_) | Opened::Shared(_) => None,
         }
     }
 }
@@ -2536,6 +2540,12 @@ fn render_loop(
     let mut source = match &options.opened {
         Opened::File(path) => Source::open(path)?,
         Opened::Stream(address) => {
+            let shared = shared.clone();
+            Source::open_stream(address, move || {
+                gone.load(Ordering::Relaxed) || shared.overtaken()
+            })?
+        }
+        Opened::Shared(address) => {
             let shared = shared.clone();
             Source::open_stream(address, move || {
                 gone.load(Ordering::Relaxed) || shared.overtaken()

@@ -11,9 +11,37 @@ use std::ptr::NonNull;
 use bsv_display::policy::{self, Output, Primaries, Signal, SourceTransfer};
 
 mod ffi;
+mod home;
 mod loopback;
 
+pub use home::Home;
 pub use loopback::Loopback;
+
+/// An address the engine may connect to: one of the two kinds that have been checked, and
+/// nothing else can be made into one.
+pub trait Served: served::Checked {
+    /// The whole address.
+    fn address(&self) -> &str;
+}
+
+mod served {
+    /// Only the engine's own address types are checked.
+    pub trait Checked {}
+    impl Checked for super::Loopback {}
+    impl Checked for super::Home {}
+}
+
+impl Served for Loopback {
+    fn address(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl Served for Home {
+    fn address(&self) -> &str {
+        self.as_str()
+    }
+}
 
 #[derive(Debug)]
 pub struct Error(pub String);
@@ -487,10 +515,10 @@ impl Source {
     /// and seeking fail at once instead of waiting. When it answers `false` again the source
     /// can be used as before, beginning with a seek.
     pub fn open_stream(
-        address: &Loopback,
+        address: &impl Served,
         stop: impl Fn() -> bool + Send + Sync + 'static,
     ) -> Result<Source, Error> {
-        let c_url = CString::new(address.as_str())
+        let c_url = CString::new(address.address())
             .map_err(|_| Error("the address contains a NUL byte".into()))?;
         let stop: Box<Stop> = Box::new(Box::new(stop));
         let mut error = [0 as c_char; 256];

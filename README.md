@@ -247,7 +247,42 @@ Not yet built: pictures decoded in software, TrueHD and DTS handed on,
 files handed over by another application as a `content:` address. Not yet seen on a real device: plain HDR10, Dolby Vision profiles 5 and 7, a stream
 with Atmos, a television's own Android (only a box into a television so far). The emulator's decoders take neither 10-bit video nor HDR.
 
-Not there yet: playing from the network, bitstream passthrough to a receiver.
+## Films from the computer, on the television
+
+The player on a computer can serve folders of films to the player on a television, over the
+home network:
+
+```
+bitspring-video --share ~/Movies --share /Volumes/Films
+```
+
+The television finds the computer by itself (it asks the network who is there) and lists it
+under "Where to look". The first time, it asks to be let in: the television shows a code of
+four figures, the computer shows the television's name and the code it claims, and the person
+at the computer says yes or no. From then on the television lists those folders and plays
+what is in them, any part of a film in any order, and a film left unfinished is among the
+ones to continue.
+
+What is served and to whom is kept narrow. Only the folders named; only videos and the
+subtitle and sound files that go with them; nothing is written; a path is followed to where
+it really leads before anything is read, so a link inside a folder leads nowhere outside it.
+Nothing but who the computer is can be asked without the key a television is given when it
+is let in, and only addresses of a private network are answered at all. On its side the
+television connects only to a numbered address of a private network that the person chose in
+its interface: nothing in a file or a playlist can send it there. The network's own traffic
+is not encrypted, so this is for a home network and the people on it, not for anything wider.
+
+Tried between a Mac and the Shield, over Wi-Fi: the Mac found, the code compared and
+accepted, a 4K Dolby Vision episode of 2.3 GB started in a third of a second, in Dolby Vision
+with its sound handed on undecoded, a seek from the start to the fifteenth minute playing
+again in under two seconds.
+
+So far it is started from the command line, and the asking is answered in the terminal: the
+Mac and Windows interfaces do not have it yet. Not built yet for films played this way: the
+next episode by itself and the list of episodes, subtitle and sound files kept beside the
+film on the computer, evening out of loudness and the finding of openings (those listen to
+the file beforehand). Not built at all yet: sending a film from the computer to the
+television, Windows network folders (SMB), DLNA, WebDAV, NFS.
 
 Dolby Vision: the RPU is applied by libplacebo (profiles 5 and 8; profile 7 plays its base layer
 with the RPU, the enhancement layer is not decoded). The output is HDR10 mapped to the display.
@@ -283,6 +318,9 @@ the signal panel offers the choice, and it is remembered.
   It talks to the core as the others do: state as JSON, commands as text.
 - `windows/BitSpringVideo`: the Windows application, in C# and WinUI 3. It talks to the core
   the way the Mac's interface does: state as JSON, commands as text.
+- `crates/player/src/share.rs`: the films of this computer served to a television, and the
+  letting in of televisions. `crates/engine/src/home.rs` is the check a television's side
+  makes on an address before it connects.
 - `scripts/`: builds the application bundle and gathers its libraries; `sync-check.sh` records
   the player's window with its sound and measures how far a flash is from its beep.
   `scripts/android/` builds the libraries, the core and the application for Android.
@@ -375,6 +413,7 @@ bitspring-video <folder>            play the folder's videos, one after another
 bitspring-video <a> <b> <list.m3u8> play these in this order
 bitspring-video http://127.0.0.1:<port>/<key>/<info hash>/<n>/<name>
                                     play a video BitSpring Torrent is still downloading
+bitspring-video --share <folder>    serve the folder's films to a television on the home network
 bitspring-video --displays          what each connected display can do
 bitspring-video --sound-outputs     the sound outputs there are, and the ids the settings keep
 bitspring-video --info <file>       what the file is and how it would be shown

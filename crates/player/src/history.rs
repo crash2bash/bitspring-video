@@ -288,10 +288,24 @@ impl Memory {
     ///
     /// [`Stream::remembered_as`]: crate::stream::Stream::remembered_as
     pub fn opened_stream(&mut self, key: &str, name: &str) -> Recalled {
+        self.opened_elsewhere(key, name, "")
+    }
+
+    /// A film on another computer of the home is being opened (see [`Shared`]), known by
+    /// `key`. Unlike a stream it can be asked for again, at `address`, so it is among the
+    /// recent files: by that address, which a television brings up to date when the
+    /// computer has moved.
+    ///
+    /// [`Shared`]: crate::stream::Shared
+    pub fn opened_shared(&mut self, key: &str, name: &str, address: &str) -> Recalled {
+        self.opened_elsewhere(key, name, address)
+    }
+
+    fn opened_elsewhere(&mut self, key: &str, name: &str, path: &str) -> Recalled {
         self.closed();
         let mut entry = self.stored.files.get(key).cloned().unwrap_or_default();
         entry.name = name.to_string();
-        entry.path = String::new();
+        entry.path = path.to_string();
         // A sound file beside the video is not looked for, so none can have been chosen.
         entry.sound_place = None;
         let recalled = Recalled {
@@ -443,7 +457,12 @@ impl Memory {
             if recent.len() >= most {
                 break;
             }
-            if recent.iter().any(|r| r.path == entry.path) || !Path::new(&entry.path).is_file() {
+            // A film on another computer is listed without being looked for: whether that
+            // computer is there now is found out when it is asked for.
+            let elsewhere = entry.path.starts_with("http://");
+            if recent.iter().any(|r| r.path == entry.path)
+                || (!elsewhere && !Path::new(&entry.path).is_file())
+            {
                 continue;
             }
             recent.push(Recent {

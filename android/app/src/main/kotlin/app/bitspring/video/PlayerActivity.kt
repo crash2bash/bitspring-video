@@ -59,7 +59,7 @@ class PlayerActivity : ComponentActivity() {
             setZOrderMediaOverlay(true)
             holder.setFormat(PixelFormat.TRANSLUCENT)
         }
-        model = Model({ host }, Storage(this))
+        model = Model({ host }, Storage(this), Computers(applicationContext))
         val face = ComposeView(this).apply {
             setContent {
                 // The core is asked how things stand: often while the bar is up and its

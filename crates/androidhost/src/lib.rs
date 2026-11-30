@@ -21,6 +21,7 @@ use bitspring_video::report;
 use bitspring_video::sidecars;
 use bitspring_video::skips::{self, Skips};
 use bitspring_video::steps;
+use bitspring_video::stream;
 use bitspring_video::ui::{self, PictureChange, Playing, Request, State, View};
 use bsv_display::policy::HdrMode;
 use bsv_display::{Display, HdrStatus, Luminance, LuminanceSource, OsReport};
@@ -121,6 +122,8 @@ struct Session {
     logged_media: String,
     logged_signal: String,
     logged_sound: String,
+    /// It is read from the person's computer over the network, not from a file here.
+    shared: bool,
     /// Shown for a while when the file was picked up where it was left.
     resume_note: Option<ResumeNote>,
     /// Its opening and credits, and what is done about them.
@@ -341,6 +344,17 @@ impl Host {
         }
         self.subtitles_to_add = subtitles;
         self.sounds_to_add = sounds;
+        // A film on the person's computer is played by itself: there is no folder here to
+        // gather its neighbours from (the application asks the computer for them).
+        if let Some(film) = others
+            .first()
+            .filter(|text| stream::recognise_shared(text).is_some())
+        {
+            self.queue = Queue::default();
+            let film = film.clone();
+            self.play(&film);
+            return;
+        }
         let others = others.into_iter().map(PathBuf::from).collect();
         if let Some(file) = self.queue.open(others) {
             self.play(&file.to_string_lossy());
@@ -395,23 +409,44 @@ impl Host {
         self.close();
         self.recent = None;
         self.error = None;
-        let file_name = Path::new(path)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.to_string());
-        say(&format!("File:    {path}"));
-        let recalled = self.memory.opened(path);
-        // A folder opened whole, or a playlist, is picked up on this file the next time.
-        if let Some(list) = self.queue.remembered_as() {
-            self.memory.list_at(list, Path::new(path));
-        }
+        // A film on the person's computer, served to this television (see `share` in the
+        // player), or a file here.
+        let shared = stream::recognise_shared(path);
+        let (file_name, recalled) = match &shared {
+            Some(film) => {
+                // The address is left unsaid: the key in it is what lets this television in.
+                say(&format!(
+                    "Shared:  {}, from the computer at {}",
+                    film.name,
+                    film.address.host()
+                ));
+                let recalled = self
+                    .memory
+                    .opened_shared(&film.remembered_as, &film.name, path);
+                (film.name.clone(), recalled)
+            }
+            None => {
+                let file_name = Path::new(path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.to_string());
+                say(&format!("File:    {path}"));
+                let recalled = self.memory.opened(path);
+                // A folder opened whole, or a playlist, is picked up on this file the next time.
+                if let Some(list) = self.queue.remembered_as() {
+                    self.memory.list_at(list, Path::new(path));
+                }
+                (file_name, recalled)
+            }
+        };
         if let Some(from) = recalled.start {
             say(&format!("Resume:  from {}", report::clock(from)));
         }
         let options = Options {
-            // A file always: an address of a video still being downloaded (see `stream` in
-            // the player) is not taken by this application yet.
-            opened: Opened::File(path.to_string()),
+            opened: match &shared {
+                Some(film) => Opened::Shared(film.address.clone()),
+                None => Opened::File(path.to_string()),
+            },
             // The device's decoder is the only way to the screen here.
             hardware: true,
             mode: self.mode,
@@ -465,12 +500,18 @@ impl Host {
             logged_signal: String::new(),
             logged_sound: String::new(),
             resume_note: recalled.start.map(ResumeNote::new),
-            skips: Skips::new(path, Preferences::print_cache(&self.preferences_path)),
-            leveller: bitspring_video::levels::Leveller::new(
-                path,
+            // What is read over the network is played and no more: it is not listened to
+            // beforehand for its openings or its loudness, which would mean reading it twice.
+            skips: Skips::new(
+                if shared.is_some() { "" } else { path },
                 Preferences::print_cache(&self.preferences_path),
-                self.prefs.level_loudness,
             ),
+            leveller: bitspring_video::levels::Leveller::new(
+                if shared.is_some() { "" } else { path },
+                Preferences::print_cache(&self.preferences_path),
+                self.prefs.level_loudness && shared.is_none(),
+            ),
+            shared: shared.is_some(),
         });
     }
 
@@ -503,7 +544,7 @@ impl Host {
                 let on = self.prefs.level_loudness;
                 let cache = Preferences::print_cache(&self.preferences_path);
                 let db = self.session.as_mut().and_then(|session| {
-                    if on {
+                    if on && !session.shared {
                         session.leveller.start(&session.path, cache);
                     }
                     session.leveller.gain_db()

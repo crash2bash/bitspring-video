@@ -34,7 +34,8 @@ pub fn is_playlist(path: &Path) -> bool {
     ending(path).is_some_and(|e| PLAYLIST_ENDINGS.contains(&e.as_str()))
 }
 
-fn is_video(path: &Path) -> bool {
+/// Whether a file is a video, going by its name.
+pub fn is_video(path: &Path) -> bool {
     ending(path).is_some_and(|e| VIDEO_ENDINGS.contains(&e.as_str()))
 }
 

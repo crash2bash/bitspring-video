@@ -11,7 +11,10 @@ enum class Sheet { None, Sound, Subtitles, Chapters, Speed, Queue, Signal, Setti
  * What the interface knows: the core's state as last read, and what of its own is showing.
  * Everything is touched from the main thread only.
  */
-class Model(private val host: () -> Long, val storage: Storage) {
+class Model(private val host: () -> Long, val storage: Storage, val computers: Computers) {
+    /** The computers that answered when the network was last asked who serves films. */
+    var found by mutableStateOf<List<Computers.Found>>(emptyList())
+
     var state by mutableStateOf(PlayerState())
         private set
 
@@ -35,8 +38,22 @@ class Model(private val host: () -> Long, val storage: Storage) {
     fun play(path: String) {
         controls = false
         sheet = Sheet.None
-        send("open $path")
+        send("open ${atHome(path)}")
         refresh()
+    }
+
+    /**
+     * A film on a computer is remembered by the address it was played from, and a network
+     * hands addresses out anew: the address is brought up to date from where that computer
+     * answers now.
+     */
+    private fun atHome(path: String): String {
+        if (!path.startsWith("http://")) return path
+        val rest = path.removePrefix("http://")
+        val key = rest.substringAfter('/', "").substringBefore('/')
+        val id = computers.owner(key) ?: return path
+        val now = found.firstOrNull { it.id == id } ?: return path
+        return "http://${now.host}:${now.port}/" + rest.substringAfter('/')
     }
 
     /** Back to where a film is chosen. */
