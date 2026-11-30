@@ -128,6 +128,13 @@ struct SettingsInfo: Codable, Equatable {
     var dolbyVision: Bool
     var subtitleScale: Double
     var subtitleNits: Double
+    /// Plain text subtitles: "white" or "yellow", on an "outline" or a "box".
+    var subtitleColor: String
+    var subtitleBackground: String
+    /// Percent of the picture's height above the bottom.
+    var subtitleHeight: Double
+    /// Text in the black bar below a picture wider than the window.
+    var subtitleInBars: Bool
     /// ISO 639 code, or empty for forced subtitles only.
     var subtitleLanguage: String
     /// ISO 639 code, or empty for the file's own choice.
@@ -158,7 +165,7 @@ struct SettingsInfo: Codable, Equatable {
     static let standard = SettingsInfo(
         displayPeak: nil, reportedPeak: 0, quality: "high", upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, dolbyVision: true,
         subtitleScale: 1,
-        subtitleNits: 203, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,
+        subtitleNits: 203, subtitleColor: "white", subtitleBackground: "outline", subtitleHeight: 0, subtitleInBars: true, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,
         levelLoudness: true, skipSegments: "button", soundDevice: "", soundDeviceName: "", soundDevices: [], systemDevice: nil)
 }
 

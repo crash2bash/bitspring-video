@@ -382,6 +382,7 @@ impl Host {
             subtitle_lift: self.subtitle_lift(),
             subtitle_scale: self.prefs.subtitle_scale,
             subtitle_nits: self.prefs.subtitle_nits,
+            subtitle_style: self.prefs.subtitle_style(),
             audio_language: self.prefs.audio_language.clone(),
             subtitle_language: self.prefs.subtitle_language.clone(),
             audio_track: recalled.audio_track,
@@ -458,6 +459,9 @@ impl Host {
                 scale: self.prefs.subtitle_scale,
                 nits: self.prefs.subtitle_nits,
             }),
+            "subtitleColor" | "subtitleBackground" | "subtitleHeight" | "subtitleInBars" => {
+                self.send(Command::SubtitleStyle(self.prefs.subtitle_style()))
+            }
             "audioDelay" => self.send(Command::SetAudioDelay(
                 self.prefs.audio_delay_ms as f64 / 1000.0,
             )),

@@ -29,6 +29,14 @@ pub struct Preferences {
     pub subtitle_scale: f32,
     /// How bright subtitle white is, cd/m².
     pub subtitle_nits: f32,
+    /// Plain text subtitles (without styling of their own): "white" or "yellow", on an
+    /// "outline" or a "box".
+    pub subtitle_color: String,
+    pub subtitle_background: String,
+    /// How far above the bottom subtitles stand, in percent of the picture's height.
+    pub subtitle_height: f32,
+    /// Below a picture narrower than the window's shape, text goes into the black bar.
+    pub subtitle_in_bars: bool,
     /// ISO 639 code of the language to show subtitles in; empty for forced subtitles only.
     pub subtitle_language: String,
     /// ISO 639 code of the language to play sound in; empty for the file's own choice.
@@ -66,6 +74,10 @@ impl Default for Preferences {
             dolby_vision: true,
             subtitle_scale: 1.0,
             subtitle_nits: 203.0,
+            subtitle_color: "white".into(),
+            subtitle_background: "outline".into(),
+            subtitle_height: 0.0,
+            subtitle_in_bars: true,
             subtitle_language: String::new(),
             audio_language: String::new(),
             audio_delay_ms: 0.0,
@@ -85,6 +97,7 @@ impl Default for Preferences {
 pub const DISPLAY_PEAK: (f32, f32) = (200.0, 4000.0);
 pub const SUBTITLE_SCALE: (f32, f32) = (0.5, 2.0);
 pub const SUBTITLE_NITS: (f32, f32) = (60.0, 400.0);
+pub const SUBTITLE_HEIGHT: (f32, f32) = (0.0, 25.0);
 pub const AUDIO_DELAY_MS: (f32, f32) = (-200.0, 500.0);
 
 impl Preferences {
@@ -150,6 +163,13 @@ impl Preferences {
             .map(|p| p.clamp(DISPLAY_PEAK.0, DISPLAY_PEAK.1));
         self.subtitle_scale = within(self.subtitle_scale, SUBTITLE_SCALE, 1.0);
         self.subtitle_nits = within(self.subtitle_nits, SUBTITLE_NITS, 203.0);
+        self.subtitle_height = within(self.subtitle_height, SUBTITLE_HEIGHT, 0.0);
+        if !["white", "yellow"].contains(&self.subtitle_color.as_str()) {
+            self.subtitle_color = "white".into();
+        }
+        if !["outline", "box"].contains(&self.subtitle_background.as_str()) {
+            self.subtitle_background = "outline".into();
+        }
         self.audio_delay_ms = within(self.audio_delay_ms, AUDIO_DELAY_MS, 0.0);
         self.volume = within(self.volume, (0.0, 1.0), 1.0);
         if self.sound_device.is_empty() {
@@ -171,6 +191,10 @@ impl Preferences {
             "dolbyVision" => self.dolby_vision = matches!(value.trim(), "1" | "true"),
             "subtitleScale" => self.subtitle_scale = number.unwrap_or(1.0),
             "subtitleNits" => self.subtitle_nits = number.unwrap_or(203.0),
+            "subtitleColor" => self.subtitle_color = value.trim().to_string(),
+            "subtitleBackground" => self.subtitle_background = value.trim().to_string(),
+            "subtitleHeight" => self.subtitle_height = number.unwrap_or(0.0),
+            "subtitleInBars" => self.subtitle_in_bars = matches!(value.trim(), "1" | "true"),
             "subtitleLanguage" => self.subtitle_language = value.trim().to_string(),
             "audioLanguage" => self.audio_language = value.trim().to_string(),
             "audioDelay" => self.audio_delay_ms = number.unwrap_or(0.0),
@@ -190,6 +214,16 @@ impl Preferences {
     pub fn name_device(&mut self, devices: &[bsv_audio::Device]) {
         if let Some(device) = devices.iter().find(|d| d.id == self.sound_device) {
             self.sound_device_name = device.name.clone();
+        }
+    }
+
+    /// How subtitles are shown, for the renderer.
+    pub fn subtitle_style(&self) -> bsv_engine::SubtitleStyle {
+        bsv_engine::SubtitleStyle {
+            yellow: self.subtitle_color == "yellow",
+            boxed: self.subtitle_background == "box",
+            height: self.subtitle_height / 100.0,
+            in_bars: self.subtitle_in_bars,
         }
     }
 

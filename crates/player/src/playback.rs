@@ -31,7 +31,8 @@ use crate::sidecars::{self, Sidecar};
 use bsv_engine::{
     AudioDecoder, AudioInfo, Between, Chapter, Decoded, Frame, Gpu, Interpolation, Interpolator,
     MediaInfo, Packet, Pull, Quality, Read, RenderStats, RenderStatus, Source, Still,
-    SubtitleDecoder, SubtitleEvent, SubtitleKind, Tempo, Track, TrackKind, Upscaler, VideoDecoder,
+    SubtitleDecoder, SubtitleEvent, SubtitleKind, SubtitleStyle, Tempo, Track, TrackKind, Upscaler,
+    VideoDecoder,
 };
 
 /// Decoded frames waiting for the renderer. A 4K 10-bit frame is about 25 MB.
@@ -100,6 +101,7 @@ pub struct Options {
     /// Subtitle text size, 1.0 as styled; and how bright subtitle white is, in cd/m².
     pub subtitle_scale: f32,
     pub subtitle_nits: f32,
+    pub subtitle_style: SubtitleStyle,
     /// Languages to choose tracks by, as ISO 639 codes. Empty: sound as the file prefers,
     /// subtitles only when forced.
     pub audio_language: String,
@@ -138,6 +140,8 @@ pub enum Command {
     SelectSubtitle(Option<i32>),
     /// Keep subtitles clear of this many pixels at the bottom (the controls are showing there).
     SubtitleLift(f32),
+    /// How subtitles are shown: colour and background of plain text, height, the black bars.
+    SubtitleStyle(SubtitleStyle),
     /// Subtitle text size (1.0 as styled) and white level in cd/m².
     SubtitleLook {
         scale: f32,
@@ -2096,6 +2100,7 @@ fn render_loop(
     let mut lift = options.subtitle_lift;
     gpu.set_subtitle_lift(lift);
     gpu.set_subtitle_look(options.subtitle_scale, options.subtitle_nits);
+    gpu.set_subtitle_style(options.subtitle_style);
 
     'playing: loop {
         loop {
@@ -2221,6 +2226,7 @@ fn render_loop(
                 Ok(Command::ToggleMute) => muted = !muted,
                 Ok(Command::SubtitleLift(pixels)) => lift_wanted = pixels,
                 Ok(Command::SubtitleLook { scale, nits }) => gpu.set_subtitle_look(scale, nits),
+                Ok(Command::SubtitleStyle(style)) => gpu.set_subtitle_style(style),
                 Ok(Command::SetQuality(quality)) => {
                     if let Err(e) = gpu.set_options(quality, &options.renderer_options) {
                         eprintln!("[warn] {e}");
@@ -2638,6 +2644,7 @@ mod tests {
             subtitle_lift: 0.0,
             subtitle_scale: 1.0,
             subtitle_nits: 203.0,
+            subtitle_style: SubtitleStyle::default(),
             audio_language: language.into(),
             subtitle_language: String::new(),
             audio_track: None,

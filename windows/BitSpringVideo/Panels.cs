@@ -422,12 +422,26 @@ public sealed partial class MainWindow
             L("From the next file", "Со следующего файла")));
         panel.Children.Add(Group(L("Picture", "Картинка"), picture.ToArray()));
 
+        var inBars = new ToggleSwitch { IsOn = settings.SubtitleInBars, OnContent = "", OffContent = "", MinWidth = 0 };
+        inBars.Toggled += (_, _) => Set("subtitleInBars", inBars.IsOn ? "1" : "0");
         panel.Children.Add(Group(
             L("Subtitles", "Субтитры"),
             SliderRow(L("Size", "Размер"), settings.SubtitleScale, 0.5, 2, 0.05,
                 value => $"{Math.Round(value * 100)}%", value => Set("subtitleScale", Number(value))),
             SliderRow(L("Brightness in HDR", "Яркость в HDR"), settings.SubtitleNits, 60, 400, 1,
-                value => $"{Nits(value)} {NitsUnit}", value => Set("subtitleNits", Number(Math.Round(value))))));
+                value => $"{Nits(value)} {NitsUnit}", value => Set("subtitleNits", Number(Math.Round(value)))),
+            SliderRow(L("Height above the bottom", "Высота над краем"), settings.SubtitleHeight, 0, 25, 1,
+                value => $"{Math.Round(value)}%", value => Set("subtitleHeight", Number(Math.Round(value)))),
+            Text(L("Colour", "Цвет"), quiet: true),
+            Choices(new[] { ("white", L("White", "Белые")), ("yellow", L("Yellow", "Жёлтые")) },
+                settings.SubtitleColor, value => Set("subtitleColor", value)),
+            Text(L("Background", "Фон"), quiet: true),
+            Choices(new[] { ("outline", L("Outline", "Обводка")), ("box", L("Box", "Подложка")) },
+                settings.SubtitleBackground, value => Set("subtitleBackground", value)),
+            Row(L("In the black bar", "В чёрной полосе"), inBars),
+            Text(L("Colour and background are for plain subtitles: styled ones (ASS) and pictures (Blu-ray) keep their own look. The black bar is the one below a film wider than the window.",
+                   "Цвет и фон меняют простые субтитры: оформленные (ASS) и субтитры-картинки (Blu-ray) сохраняют свой вид. Чёрная полоса — та, что под фильмом шире окна."),
+                11, quiet: true)));
 
         var night = new ToggleSwitch { IsOn = settings.NightMode, OnContent = "", OffContent = "", MinWidth = 0 };
         night.Toggled += (_, _) => Set("nightMode", night.IsOn ? "1" : "0");

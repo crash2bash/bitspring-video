@@ -346,6 +346,7 @@ impl Running {
             subtitle_lift: self.subtitle_lift(),
             subtitle_scale: self.prefs.subtitle_scale,
             subtitle_nits: self.prefs.subtitle_nits,
+            subtitle_style: self.prefs.subtitle_style(),
             audio_language: self.prefs.audio_language.clone(),
             subtitle_language: self.prefs.subtitle_language.clone(),
             audio_track: recalled.audio_track,
@@ -545,6 +546,9 @@ impl Running {
                 scale: self.prefs.subtitle_scale,
                 nits: self.prefs.subtitle_nits,
             }),
+            "subtitleColor" | "subtitleBackground" | "subtitleHeight" | "subtitleInBars" => {
+                self.send(Command::SubtitleStyle(self.prefs.subtitle_style()))
+            }
             "audioDelay" => {
                 self.audio_delay = self.prefs.audio_delay_ms as f64 / 1000.0;
                 self.send(Command::SetAudioDelay(self.audio_delay));
@@ -1025,6 +1029,13 @@ impl App {
                 a if a.starts_with("set ") => {
                     let (key, value) = a[4..].trim().split_once(' ').unwrap_or((a[4..].trim(), ""));
                     r.set_preference(key, value);
+                }
+                // A window of another shape than the picture's, to see what the bars hold.
+                a if a.starts_with("size ") => {
+                    if let Some((w, h)) = a[5..].trim().split_once('x') {
+                        let size = LogicalSize::new(number(w), number(h));
+                        let _ = r.window.request_inner_size(size);
+                    }
                 }
                 a if a.starts_with("seek") => r.send(Command::SeekBy(number(&a[4..]))),
                 a if a.starts_with("audio ") => {

@@ -31,6 +31,11 @@ Early. What works today, on the Mac:
 - Subtitles: text (SRT, ASS/SSA with its own styles and the fonts inside the file, WebVTT, MP4
   text) drawn by libass at the display's resolution; picture subtitles (Blu-ray PGS, DVD). In
   HDR, subtitle white sits at SDR white, not at the display's peak
+- How subtitles look, in the settings: plain text (SRT, WebVTT, MP4 text) in white or yellow,
+  outlined or on a dark box; styled ASS and picture subtitles keep their own look. All of
+  them can stand higher above the bottom (up to a quarter of the picture), and text goes
+  into the black bar below a film wider than the window, while signs placed on the picture
+  stay on it (libass's margins). Tried on a 2.4:1 film in a 16:9 window
 - Subtitle files outside the video: those whose name begins with the video's (`film.srt`,
   `film.ru.ass`, `film [Group].ass`), beside it or up to three folders below it (`Subs/`,
   `RUS Subs/[Group]/`), with the fonts from a `Fonts` folder near them; and any subtitle

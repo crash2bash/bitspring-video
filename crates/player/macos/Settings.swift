@@ -146,6 +146,40 @@ private struct SettingsPanel: View {
                     value: settings.subtitleNits, in: 60...400, step: 1,
                     text: { "\(nits($0)) \(nitsUnit)" },
                     send: { model.set("subtitleNits", String(format: "%.0f", $0)) })
+                slider(
+                    L("Height above the bottom", "Высота над краем"),
+                    value: settings.subtitleHeight, in: 0...25, step: 1,
+                    text: { "\(Int($0.rounded()))%" },
+                    send: { model.set("subtitleHeight", String(format: "%.0f", $0)) })
+                row(L("Colour", "Цвет")) {
+                    Choice(
+                        options: [("white", L("White", "Белые")), ("yellow", L("Yellow", "Жёлтые"))],
+                        selected: settings.subtitleColor,
+                        onSelect: { model.set("subtitleColor", $0) })
+                        .frame(width: 180)
+                }
+                row(L("Background", "Фон")) {
+                    Choice(
+                        options: [("outline", L("Outline", "Обводка")), ("box", L("Box", "Подложка"))],
+                        selected: settings.subtitleBackground,
+                        onSelect: { model.set("subtitleBackground", $0) })
+                        .frame(width: 180)
+                }
+                row(L("In the black bar", "В чёрной полосе")) {
+                    Toggle("", isOn: Binding(
+                        get: { settings.subtitleInBars },
+                        set: { model.set("subtitleInBars", $0 ? "1" : "0") }))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .tint(Color.porcelain.opacity(0.85))
+                }
+                Text(L(
+                    "Colour and background are for plain subtitles: styled ones (ASS) and pictures (Blu-ray) keep their own look. The black bar is the one below a film wider than the window.",
+                    "Цвет и фон меняют простые субтитры: оформленные (ASS) и субтитры-картинки (Blu-ray) сохраняют свой вид. Чёрная полоса — та, что под фильмом шире окна."))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             group(L("Sound", "Звук")) {

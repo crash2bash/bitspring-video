@@ -1028,6 +1028,19 @@ pub enum SubtitleKind {
     Pictures,
 }
 
+/// How subtitles are shown, as the user chose.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SubtitleStyle {
+    /// Plain text (without styling of its own) in yellow rather than white...
+    pub yellow: bool,
+    /// ...and on a dark box rather than outlined.
+    pub boxed: bool,
+    /// How far above the bottom, as a share of the picture's height (0 to 0.5).
+    pub height: f32,
+    /// Text in the black bars below a picture narrower than the window's shape.
+    pub in_bars: bool,
+}
+
 /// One decoded subtitle: lines of text or a set of pictures, with when to show them.
 pub struct SubtitleEvent {
     ptr: NonNull<ffi::bsv_sub_event>,
@@ -1424,6 +1437,19 @@ impl Gpu {
     pub fn set_subtitle_look(&mut self, scale: f32, nits: f32) {
         // SAFETY: plain call on an owned gpu.
         unsafe { ffi::bsv_gpu_subs_set_look(self.ptr.as_ptr(), scale, nits) };
+    }
+
+    pub fn set_subtitle_style(&mut self, style: SubtitleStyle) {
+        // SAFETY: plain call on an owned gpu.
+        unsafe {
+            ffi::bsv_gpu_subs_set_style(
+                self.ptr.as_ptr(),
+                style.yellow as c_int,
+                style.boxed as c_int,
+                style.height,
+                style.in_bars as c_int,
+            )
+        };
     }
 
     /// Keep subtitles clear of this many pixels at the bottom of the window.

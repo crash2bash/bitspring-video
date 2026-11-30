@@ -362,6 +362,13 @@ internal sealed class SettingsInfo
     public bool DolbyVision = true;
     public double SubtitleScale = 1;
     public double SubtitleNits = 203;
+    /// <summary>Plain text subtitles: "white" or "yellow", on an "outline" or a "box".</summary>
+    public string SubtitleColor = "white";
+    public string SubtitleBackground = "outline";
+    /// <summary>Percent of the picture's height above the bottom.</summary>
+    public double SubtitleHeight;
+    /// <summary>Text in the black bar below a picture wider than the window.</summary>
+    public bool SubtitleInBars = true;
     public string SubtitleLanguage = "";
     public string AudioLanguage = "";
     public double AudioDelay;

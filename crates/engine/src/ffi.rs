@@ -360,6 +360,13 @@ unsafe extern "C" {
         frames: *mut c_int,
     ) -> c_int;
     pub fn bsv_gpu_subs_set_lift(g: *mut bsv_gpu, pixels: c_float);
+    pub fn bsv_gpu_subs_set_style(
+        g: *mut bsv_gpu,
+        yellow: c_int,
+        boxed: c_int,
+        height: c_float,
+        in_bars: c_int,
+    );
     pub fn bsv_gpu_subs_set_look(g: *mut bsv_gpu, scale: c_float, nits: c_float);
     pub fn bsv_gpu_subs_push(g: *mut bsv_gpu, e: *mut bsv_sub_event);
     pub fn bsv_gpu_render(

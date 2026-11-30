@@ -1990,6 +1990,13 @@ struct bsv_gpu {
     bool fill;
     float sub_scale; // text size, 1 = as styled
     float sub_nits;  // how bright subtitle white is, cd/m²; 0 = SDR white
+    // The user's look for plain text subtitles (those without styling of their own): yellow
+    // rather than white, on a box rather than outlined. For every kind: how far above the
+    // bottom (a fraction of the picture's height), and text in the black bars below a
+    // picture narrower than the window's shape rather than over the picture.
+    bool sub_plain;
+    bool sub_yellow, sub_boxed, sub_in_bars;
+    float sub_height;
 };
 
 // ---- Upscaling ------------------------------------------------------------------------------
@@ -2169,6 +2176,7 @@ void bsv_gpu_subs_begin(bsv_gpu *g, int kind, const char *header, int header_len
         g->ass_track = NULL;
     }
     g->subs_kind = kind;
+    g->sub_plain = !(header && header_len > 0);
     g->subs_video_w = video_w;
     g->subs_video_h = video_h;
     if (kind != 1 || !ensure_ass(g))
@@ -2198,6 +2206,43 @@ void bsv_gpu_subs_set_look(bsv_gpu *g, float scale, float nits)
 {
     g->sub_scale = scale;
     g->sub_nits = nits;
+}
+
+void bsv_gpu_subs_set_style(bsv_gpu *g, int yellow, int boxed, float height, int in_bars)
+{
+    g->sub_yellow = yellow;
+    g->sub_boxed = boxed;
+    g->sub_height = height < 0 ? 0 : height > 0.5f ? 0.5f : height;
+    g->sub_in_bars = in_bars;
+    g->sub_ready = false;
+}
+
+// The user's colour and background for plain text, put over the built-in style.
+static void subs_override(bsv_gpu *g)
+{
+    if (!g->sub_plain) {
+        ass_set_selective_style_override_enabled(g->ass_renderer, ASS_OVERRIDE_DEFAULT);
+        return;
+    }
+    // libass colours are 0xRRGGBBAA, AA counting transparency.
+    // libass copies the names, so they must be there, though only the flagged fields apply.
+    ASS_Style style = {
+        .Name = "Default",
+        .FontName = BSV_SUBTITLE_FONT,
+        .FontSize = 60,
+        .ScaleX = 1,
+        .ScaleY = 1,
+        .PrimaryColour = g->sub_yellow ? 0xF2D85A00 : 0xE6E6E600,
+        .SecondaryColour = g->sub_yellow ? 0xF2D85A00 : 0xE6E6E600,
+        // Boxed: a dark box drawn in the outline's colour, behind the text.
+        .OutlineColour = g->sub_boxed ? 0x0000004C : 0x10101000,
+        .BackColour = 0x00000078,
+        .BorderStyle = g->sub_boxed ? 3 : 1,
+        .Outline = g->sub_boxed ? 9 : 2.6,
+        .Shadow = g->sub_boxed ? 0 : 1.2,
+    };
+    ass_set_selective_style_override(g->ass_renderer, &style);
+    ass_set_selective_style_override_enabled(g->ass_renderer, ASS_OVERRIDE_BIT_COLORS | ASS_OVERRIDE_BIT_BORDER);
 }
 
 void bsv_gpu_subs_set_lift(bsv_gpu *g, float pixels)
@@ -2355,9 +2400,27 @@ static bool subs_prepare(bsv_gpu *g, double pts, const struct pl_frame *out, str
     if (g->subs_kind == 1 && g->ass_track && g->ass_renderer) {
         // Text is laid out at the size the picture has on screen, so it is as sharp as the display.
         int w = (int) lroundf(width), h = (int) lroundf(height);
-        ass_set_frame_size(g->ass_renderer, w, h);
+        if (g->sub_in_bars) {
+            // Laid out over the whole window, the picture's place in it given as margins:
+            // lines go down into the bars, signs placed on the picture stay on it.
+            int window_w = out->planes[0].texture->params.w, window_h = out->planes[0].texture->params.h;
+            int t = (int) lroundf(top), l = (int) lroundf(left);
+            ass_set_frame_size(g->ass_renderer, window_w, window_h);
+            ass_set_margins(g->ass_renderer, t, FFMAX(window_h - t - h, 0), l, FFMAX(window_w - l - w, 0));
+            ass_set_use_margins(g->ass_renderer, 1);
+            w = window_w;
+            h = window_h;
+            left = 0;
+            top = 0;
+        } else {
+            ass_set_frame_size(g->ass_renderer, w, h);
+            ass_set_margins(g->ass_renderer, 0, 0, 0, 0);
+            ass_set_use_margins(g->ass_renderer, 0);
+        }
         ass_set_storage_size(g->ass_renderer, g->subs_video_w, g->subs_video_h);
         ass_set_font_scale(g->ass_renderer, g->sub_scale > 0 ? g->sub_scale : 1.0);
+        ass_set_line_position(g->ass_renderer, g->sub_height * 100);
+        subs_override(g);
         int changed = 0;
         ASS_Image *images = ass_render_frame(g->ass_renderer, g->ass_track, llround(pts * 1000), &changed);
         if (!images) {
@@ -2391,6 +2454,8 @@ static bool subs_prepare(bsv_gpu *g, double pts, const struct pl_frame *out, str
             scale = width / e->canvas_w;
             top += (height - e->canvas_h * scale) / 2;
         }
+        // Raised as text is, by the same share of the picture's height.
+        top -= g->sub_height * height;
     } else {
         return false;
     }
