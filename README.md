@@ -232,9 +232,8 @@ the Shield's own account of itself read while it did: the decoder was `OMX.Nvidi
 the HDMI output was in a Dolby Vision mode (`3840 x 2160 @ 23.976 Hz, YUV422/12/Rec.2020/hdr/DV`),
 and the sound left as a direct, non-audio stream in `AUDIO_FORMAT_E_AC3`: handed on undecoded.
 Seeking, pause and subtitles worked there in that state, the position keeping time with the
-clock. What a person sees and hears there (the television's own Dolby Vision sign, lips against
-voices) has not been reported yet, and a stream with Dolby Atmos has not been tried: the file
-had none.
+clock. The person watching found it good: the picture, the sound and the two together. A stream with
+Dolby Atmos has not been tried: the file had none.
 
 What has been seen to work in the Android TV emulator: H.264 and 8-bit HEVC
 playing in time with the clock, pause, seeking with the remote's keys, text subtitles in two
