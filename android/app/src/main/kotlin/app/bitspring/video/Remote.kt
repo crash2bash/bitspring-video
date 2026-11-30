@@ -111,7 +111,15 @@ fun Remote(
                         folder = entry.folder,
                         source = if (entry.folder) Looks.Source.SharedFolder(computer, entry.path) else Looks.Source.Shared(computer, entry.path, entry.size),
                         progress = seen?.takeIf { it.duration > 0 }?.let { (it.position / it.duration).toFloat() },
-                        press = { if (entry.folder) enter(entry) else model.playShared(computer, entry.path) },
+                        press = {
+                            if (entry.folder) {
+                                enter(entry)
+                            } else {
+                                // Left for a film: come back to, on that film.
+                                model.leftPath = entry.path
+                                model.playShared(computer, entry.path)
+                            }
+                        },
                     )
                 }
             }

@@ -18,6 +18,10 @@ pub struct Glance {
     pub height: u32,
     /// "dolby-vision", "hdr10", "hlg" or "sdr": what the picture is made as.
     pub range: String,
+    /// The brightest the picture gets, in cd/m², where the file says: by that a screen can
+    /// be told beforehand whether the film will have to be brought down to fit it.
+    #[serde(default)]
+    pub peak: Option<f32>,
     /// The time the frame was taken at, in seconds.
     pub at: f64,
 }
@@ -69,6 +73,11 @@ pub fn look(path: &str, at: Option<f64>, width: u32, picture: &Path) -> Result<G
         width: info.width,
         height: info.height,
         range: range.to_string(),
+        peak: info
+            .max_cll
+            .filter(|nits| *nits > 0.0)
+            .or(info.mastering_nits.map(|(_, most)| most))
+            .filter(|nits| *nits > 0.0),
         at,
     })
 }

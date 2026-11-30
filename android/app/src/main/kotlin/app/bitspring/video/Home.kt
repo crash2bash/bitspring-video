@@ -56,16 +56,14 @@ fun Home(model: Model) {
             allowed = storage.allowed()
         }
     }
-    // The folder shown, and the place it is in; none: the first screen.
-    var place by remember { mutableStateOf<Storage.Place?>(null) }
-    var folder by remember { mutableStateOf<File?>(null) }
-    // The folder just come out of: the remote is put back on it.
-    var leftFolder by remember { mutableStateOf<File?>(null) }
-    // Or a computer of the person's is being looked into: which one, the folders gone down
-    // into on it, and the one just come out of.
-    var computer by remember { mutableStateOf<Computers.Found?>(null) }
-    var trail by remember { mutableStateOf(listOf<Computers.Entry>()) }
-    var leftPath by remember { mutableStateOf<String?>(null) }
+    // The folder shown and the place it is in (none: the first screen), or the computer
+    // being looked into: kept by the model, so that they are still there after a film.
+    var place by model::place
+    var folder by model::folder
+    var leftFolder by model::leftFolder
+    var computer by model::computer
+    var trail by model::trail
+    var leftPath by model::leftPath
 
     fun goUp() {
         if (computer != null) {
@@ -143,7 +141,15 @@ fun Home(model: Model) {
                                         folder = entry.folder,
                                         source = if (entry.folder) Looks.Source.LocalFolder(entry.file) else Looks.Source.Local(entry.file),
                                         progress = seen?.takeIf { it.duration > 0 }?.let { (it.position / it.duration).toFloat() },
-                                        press = { if (entry.folder) folder = entry.file else model.play(entry.file.path) },
+                                        press = {
+                                            if (entry.folder) {
+                                                folder = entry.file
+                                            } else {
+                                                // Left for a film: come back to, on that film.
+                                                leftFolder = entry.file
+                                                model.play(entry.file.path)
+                                            }
+                                        },
                                     )
                                 }
                             }

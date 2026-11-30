@@ -72,13 +72,15 @@ fun Player(model: Model) {
         model.touchedAt = SystemClock.uptimeMillis()
     }
 
-    BackHandler {
+    // Back: out of the panel that is open, else the bar away, else out of the film.
+    fun back() {
         when {
             model.sheet != Sheet.None -> model.sheet = Sheet.None
             model.controls -> model.controls = false
             else -> model.leave()
         }
     }
+    BackHandler { back() }
     // Subtitles keep clear of the bar while it is up: the core is told.
     LaunchedEffect(model.controls) { model.send("controls " + if (model.controls) "1" else "0") }
     LaunchedEffect(model.touchedAt, model.controls, state.paused, model.sheet) {
@@ -106,6 +108,13 @@ fun Player(model: Model) {
             .fillMaxSize()
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) model.touchedAt = SystemClock.uptimeMillis()
+                // The back key is taken here, before the lists inside a panel see it: left to
+                // them, the first press only takes the remote off its line (a list gives the
+                // key that meaning), the panel stays, and nothing answers until a second press.
+                if (event.key == Key.Back) {
+                    if (event.type == KeyEventType.KeyUp) back()
+                    return@onPreviewKeyEvent true
+                }
                 mediaKey(model, event)
             }
             .focusRequester(root)

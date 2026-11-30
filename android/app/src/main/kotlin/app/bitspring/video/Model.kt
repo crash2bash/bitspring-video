@@ -47,15 +47,32 @@ class Model(
      * shown as made where the television takes that kind, changed to fit where it does not.
      * Null for a picture of the ordinary range, which needs nothing.
      */
-    fun treatment(range: String): Treatment? {
+    fun treatment(range: String, peak: Double? = null): Treatment? {
         val taken = when (range) {
             "dolby-vision" -> displayKinds and 1 != 0
             "hdr10" -> displayKinds and 2 != 0
             "hlg" -> displayKinds and 4 != 0
             else -> return null
         }
-        return if (taken) Treatment.AsMade else Treatment.Changed
+        // The same reckoning as while the film plays (`pictureTreatment`), so that what a
+        // tile promises is what the line of time then shows: a picture brighter than the
+        // television gets is brought down to fit, whoever does the bringing down.
+        val display = state.display
+        if (!taken || display.hdr == "unsupported") return Treatment.Changed
+        return if (display.peakKnown && (peak ?: 1000.0) > display.peak * 1.05) Treatment.Changed else Treatment.AsMade
     }
+
+    // Where the person is among the places films are kept. Kept here and not by the screen
+    // that shows it: that screen goes while a film plays, and when the film is left the
+    // person should be back in the folder they chose it from, on the film itself.
+    var place by mutableStateOf<Storage.Place?>(null)
+    var folder by mutableStateOf<java.io.File?>(null)
+    /** The folder just come out of, or the film just played: the remote is put back on it. */
+    var leftFolder by mutableStateOf<java.io.File?>(null)
+    /** A computer being looked into, the folders gone down into on it, and what was just left there. */
+    var computer by mutableStateOf<Computers.Found?>(null)
+    var trail by mutableStateOf(listOf<Computers.Entry>())
+    var leftPath by mutableStateOf<String?>(null)
 
     /** The computers that answered when the network was last asked who serves films. */
     var found by mutableStateOf<List<Computers.Found>>(emptyList())
@@ -165,8 +182,11 @@ class Model(
     fun source(path: String): Looks.Source? {
         if (!path.startsWith("http://")) return Looks.Source.Local(java.io.File(path))
         val parts = path.removePrefix("http://").split('/', limit = 5)
-        val computer = found.firstOrNull { it.id == parts.getOrNull(1) } ?: return null
+        val id = parts.getOrNull(1)?.takeIf { it.length == 16 } ?: return null
         val film = parts.getOrNull(4)?.takeIf { parts.getOrNull(3) == "file" } ?: return null
+        // Away now: known by its name for itself, with nowhere to ask. What was seen of the
+        // film before is still shown.
+        val computer = found.firstOrNull { it.id == id } ?: Computers.Found(id, "", "", 0)
         return Looks.Source.Shared(computer, film)
     }
 

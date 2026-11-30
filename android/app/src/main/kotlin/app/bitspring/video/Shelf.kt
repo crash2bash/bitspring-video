@@ -146,7 +146,7 @@ fun Facts(model: Model, look: Looks.Look?, on: Boolean, modifier: Modifier = Mod
         val length = Words.length(look.duration)
         if (size.isNotEmpty()) Line(size, Type.small, color = dim)
         if (range.isNotEmpty()) {
-            Line(range, Type.small.copy(fontWeight = FontWeight.Medium), color = if (on) Ink.slate else Ink.of(model.treatment(look.range)))
+            Line(range, Type.small.copy(fontWeight = FontWeight.Medium), color = if (on) Ink.slate else Ink.of(model.treatment(look.range, look.peak)))
         }
         if (length.isNotEmpty()) Line(length, with(Type) { Type.small.counting() }, color = dim)
         if (size.isEmpty() && range.isEmpty() && length.isEmpty()) Line(" ", Type.small)
@@ -353,7 +353,7 @@ private fun Large(model: Model, item: Item) {
     }
     fact(L("Picture", "Картинка"), if (look.width > 0) "$size, ${look.width} × ${look.height}" else "")
     if (range.isNotEmpty()) {
-        val treatment = model.treatment(look.range)
+        val treatment = model.treatment(look.range, look.peak)
         fact(
             L("Light", "Свет"),
             range + when (treatment) {

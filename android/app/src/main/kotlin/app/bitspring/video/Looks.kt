@@ -38,7 +38,15 @@ class Looks(private val folder: File, private val computers: Computers, private 
     }
 
     /** A film as it is shown before it is played. [picture] is null when no frame could be made. */
-    class Look(val picture: ImageBitmap?, val duration: Double, val width: Int, val height: Int, val range: String)
+    class Look(
+        val picture: ImageBitmap?,
+        val duration: Double,
+        val width: Int,
+        val height: Int,
+        val range: String,
+        /** The brightest the picture gets, in cd/m², where the file says. */
+        val peak: Double?,
+    )
 
     private val memory = object : LruCache<String, Look>(72 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Look): Int =
@@ -85,7 +93,9 @@ class Looks(private val folder: File, private val computers: Computers, private 
             val began = System.nanoTime()
             val json = when (source) {
                 is Source.Local -> Core.glance(source.file.path, at ?: -1.0, WIDTH, picture.path)
-                is Source.Shared -> computers.glance(source.computer, source.path, at, picture)
+                // A computer that is away (known by its name for itself only) is not asked:
+                // what was seen of its film before is shown, or nothing.
+                is Source.Shared -> if (source.computer.host.isEmpty()) null else computers.glance(source.computer, source.path, at, picture)
                 is Source.LocalFolder -> first(source.folder, 2)?.let { Core.glance(it.path, -1.0, WIDTH, picture.path) }
                 is Source.SharedFolder -> first(source.computer, source.path, 2)
                     ?.let { computers.glance(source.computer, it, null, picture) }
@@ -108,6 +118,7 @@ class Looks(private val folder: File, private val computers: Computers, private 
             json.optInt("width"),
             json.optInt("height"),
             json.optString("range"),
+            json.optDouble("peak").takeIf { it.isFinite() && it > 0 },
         )
     }
 
