@@ -142,8 +142,33 @@ final class InterfaceController {
         view.removeFromSuperview()
     }
 
+    /// Keys by their place on the keyboard, named as the player names them: the same key
+    /// whatever the keyboard's language.
+    private static let keyNames: [UInt16: String] = [
+        0: "A", 11: "B", 8: "C", 2: "D", 14: "E", 3: "F", 5: "G", 4: "H", 34: "I", 38: "J",
+        40: "K", 37: "L", 46: "M", 45: "N", 31: "O", 35: "P", 12: "Q", 15: "R", 1: "S", 17: "T",
+        32: "U", 9: "V", 13: "W", 7: "X", 16: "Y", 6: "Z",
+        29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9",
+        49: "Space", 123: "Left", 124: "Right", 126: "Up", 125: "Down", 116: "PageUp",
+        121: "PageDown", 115: "Home", 119: "End", 36: "Return", 76: "Return", 48: "Tab",
+        51: "Delete", 117: "ForwardDelete", 43: "Comma", 47: "Period", 44: "Slash",
+        41: "Semicolon", 39: "Quote", 33: "BracketLeft", 30: "BracketRight", 27: "Minus",
+        24: "Equal", 50: "Backquote", 42: "Backslash",
+        122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8",
+        101: "F9", 109: "F10", 103: "F11", 111: "F12",
+    ]
+
     private func handleKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        // The settings are waiting for a new key for an action: this is it, or Escape to keep
+        // the old one.
+        if let action = model.capturingKey {
+            if event.keyCode != 53, let name = Self.keyNames[event.keyCode] {
+                model.set("key", "\(action) \(name)")
+            }
+            model.capturingKey = nil
+            return true
+        }
         if flags.contains(.command) {
             if event.charactersIgnoringModifiers == "o" {
                 chooseFiles(adding: false)
@@ -170,50 +195,60 @@ final class InterfaceController {
             model.send(event.keyCode == 124 ? "chapter-next" : "chapter-previous")
             return true
         }
-        let step = flags.contains(.shift) ? 60 : 5
-        // By the key's place, not its letter: the same keys whatever the keyboard's language.
-        let shift = flags.contains(.shift)
-        switch event.keyCode {
-        case 43: model.send("step -1"); return true              // ,
-        case 47: model.send("step 1"); return true               // .
-        case 33: model.send("speed-by -0.25"); return true       // [
-        case 30: model.send("speed-by 0.25"); return true        // ]
-        case 51: model.send("speed 1"); return true              // delete
-        case 6: model.send("subtitle-delay-by \(shift ? -1 : -0.1)"); return true   // Z
-        case 7: model.send("subtitle-delay-by \(shift ? 1 : 0.1)"); return true     // X
-        default: break
-        }
-        switch event.keyCode {
-        case 49: model.send("toggle-pause")                 // space
-        case 121: model.send("chapter-next")                // page down
-        case 116: model.send("chapter-previous")            // page up
-        case 123: model.send("seek-by -\(step)")            // left
-        case 124: model.send("seek-by \(step)")             // right
-        case 126: model.send("volume-by 0.05")              // up
-        case 125: model.send("volume-by -0.05")             // down
-        case 36, 76: model.send("toggle-fullscreen")        // return, enter
-        case 53:                                            // escape
+        if event.keyCode == 53 { // escape
             if model.panel != .none {
                 model.toggle(model.panel)
             } else {
                 model.send("exit-fullscreen")
             }
-        default:
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "f": model.send("toggle-fullscreen")
-            case "m": model.send("toggle-mute")
-            case "s": model.cycleSubtitles()
-            case "a": model.cycleSound()
-            case "n": model.send("next")
-            case "p": model.send("previous")
-            case "l":
-                guard model.status.queue != nil else { return false }
-                model.toggle(.queue)
-            case "i":
-                guard model.status.video != nil else { return false }
-                model.toggle(.signal)
-            default: return false
-            }
+            return true
+        }
+        guard let name = Self.keyNames[event.keyCode] else { return false }
+        if let binding = model.status.settings.keys.first(where: { $0.key == name }) {
+            return perform(binding.action, longer: flags.contains(.shift))
+        }
+        // Return goes full screen as well, while no action has it.
+        if name == "Return" {
+            model.send("toggle-fullscreen")
+            return true
+        }
+        return false
+    }
+
+    /// Do what a key's action says. `longer`: Shift was held, for a step a minute long
+    /// rather than five seconds, a second rather than a tenth.
+    private func perform(_ action: String, longer: Bool) -> Bool {
+        let step = longer ? 60 : 5
+        switch action {
+        case "pause": model.send("toggle-pause")
+        case "seek-back": model.send("seek-by -\(step)")
+        case "seek-forward": model.send("seek-by \(step)")
+        case "volume-up": model.send("volume-by 0.05")
+        case "volume-down": model.send("volume-by -0.05")
+        case "mute": model.send("toggle-mute")
+        case "fullscreen": model.send("toggle-fullscreen")
+        case "next": model.send("next")
+        case "previous": model.send("previous")
+        case "chapter-next": model.send("chapter-next")
+        case "chapter-previous": model.send("chapter-previous")
+        case "skip": model.send("skip-segment")
+        case "subtitles": model.cycleSubtitles()
+        case "sound": model.cycleSound()
+        case "subtitles-earlier": model.send("subtitle-delay-by \(longer ? -1 : -0.1)")
+        case "subtitles-later": model.send("subtitle-delay-by \(longer ? 1 : 0.1)")
+        case "slower": model.send("speed-by -0.25")
+        case "faster": model.send("speed-by 0.25")
+        case "normal-speed": model.send("speed 1")
+        case "frame-back": model.send("step -1")
+        case "frame-forward": model.send("step 1")
+        case "queue":
+            guard model.status.queue != nil else { return false }
+            model.toggle(.queue)
+        case "signal":
+            guard model.status.video != nil else { return false }
+            model.toggle(.signal)
+        case "sleep": model.send(model.status.sleep == nil ? "sleep end" : "sleep off")
+        default: return false
         }
         return true
     }

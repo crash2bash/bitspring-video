@@ -388,6 +388,8 @@ internal sealed class SettingsInfo
     public bool LevelLoudness = true;
     /// <summary>5.1 folded down to stereo with the voices louder.</summary>
     public bool ClearSpeech;
+    /// <summary>Every action and its key ("" for none), with the key it has unless changed.</summary>
+    public List<KeyBinding> Keys = new();
     /// <summary>At an episode's opening and credits: "button", "auto" (skipped as they begin), "off".</summary>
     public string SkipSegments = "button";
     /// <summary>The sound output chosen, by its id; empty for the system's own. Its name is kept for while it is not connected.</summary>
@@ -418,6 +420,14 @@ internal sealed class SkipInfo
     public string Action = "skip";
     /// <summary>Whole seconds left of it.</summary>
     public double Left;
+}
+
+/// <summary>An action and the key that does it, by the key's name ("Space", "F", "Comma").</summary>
+internal sealed class KeyBinding
+{
+    public string Action = "";
+    public string Key = "";
+    public string Usual = "";
 }
 
 /// <summary>A sound output the system offers.</summary>

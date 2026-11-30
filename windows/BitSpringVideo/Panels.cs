@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Windows.System;
 using Windows.UI;
 using static BitSpringVideo.Words;
 
@@ -522,15 +523,181 @@ public sealed partial class MainWindow
         // As tall as the window lets it be, so that the last group is not left under a scroll
         // nothing points at; in a short window it scrolls. The margin keeps the flyout, which
         // moves up when it has no room below the gear, clear of the window's own buttons.
-        return new ScrollViewer
+        panel.Children.Add(Group(L("Keys", "Клавиши"), KeyRows(settings).ToArray()));
+
+        var root = new ScrollViewer
         {
             Content = panel,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             MaxHeight = Math.Max(240, Root.ActualHeight - 128),
         };
+        // A key asked for in the keys group: the next one pressed, or Escape to keep the old.
+        root.PreviewKeyDown += (_, e) =>
+        {
+            if (capturingKey is not string action) return;
+            e.Handled = true;
+            if (e.Key != VirtualKey.Escape && KeyName(e.Key) is string name)
+                Set("key", $"{action} {name}");
+            capturingKey = null;
+            RefreshSettings();
+        };
+        return root;
     }
 
-    /// <summary>One or two sentences for the upscaling preset that is on: what it does and what it is for.</summary>
+    /// <summary>The action whose new key the next key pressed is.</summary>
+    private string? capturingKey;
+
+    /// <summary>Draw the settings again, from the player's latest state.</summary>
+    private void RefreshSettings()
+    {
+        state = player.State();
+        settingsFlyout.Content = SettingsPanel(state);
+    }
+
+    private List<UIElement> KeyRows(SettingsInfo settings)
+    {
+        var rows = new List<UIElement>();
+        foreach (var binding in settings.Keys)
+        {
+            var asking = capturingKey == binding.Action;
+            var button = new Button
+            {
+                Content = asking ? L("Press a key…", "Нажмите клавишу…") : KeyLabel(binding.Key),
+                FontSize = 12,
+                MinWidth = 44,
+                Padding = new Thickness(10, 3, 10, 4),
+                CornerRadius = new CornerRadius(12),
+            };
+            var action = binding.Action;
+            button.Click += (_, _) =>
+            {
+                capturingKey = capturingKey == action ? null : action;
+                settingsFlyout.Content = SettingsPanel(state);
+            };
+            rows.Add(Row(ActionName(binding.Action), button));
+        }
+        rows.Add(Text(L("Click a key, then press the new one; Escape keeps the old. Shift makes a step longer: a minute, a second.",
+                "Нажмите на клавишу, затем новую; Esc оставит прежнюю. С Shift шаг длиннее: минута, секунда."), 11, quiet: true));
+        if (settings.Keys.Any(k => k.Key != k.Usual))
+        {
+            var usual = new Button
+            {
+                Content = L("Usual keys", "Как было"),
+                FontSize = 11,
+                Padding = new Thickness(10, 4, 10, 4),
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            usual.Click += (_, _) =>
+            {
+                player.Send("set keys default");
+                RefreshSettings();
+            };
+            rows.Add(usual);
+        }
+        return rows;
+    }
+
+    private static string ActionName(string action) => action switch
+    {
+        "pause" => L("Play and pause", "Пауза"),
+        "seek-back" => L("Back 5 s", "Назад на 5 с"),
+        "seek-forward" => L("Ahead 5 s", "Вперёд на 5 с"),
+        "volume-up" => L("Louder", "Громче"),
+        "volume-down" => L("Quieter", "Тише"),
+        "mute" => L("Sound off", "Без звука"),
+        "fullscreen" => L("Full screen", "Во весь экран"),
+        "next" => L("Next video", "Следующее видео"),
+        "previous" => L("Previous video", "Предыдущее видео"),
+        "chapter-next" => L("Next chapter", "Следующая глава"),
+        "chapter-previous" => L("Previous chapter", "Предыдущая глава"),
+        "skip" => L("Skip opening or credits", "Пропустить заставку или титры"),
+        "subtitles" => L("Next subtitles", "Другие субтитры"),
+        "sound" => L("Next sound track", "Другая дорожка"),
+        "subtitles-earlier" => L("Subtitles earlier", "Субтитры раньше"),
+        "subtitles-later" => L("Subtitles later", "Субтитры позже"),
+        "slower" => L("Slower", "Медленнее"),
+        "faster" => L("Faster", "Быстрее"),
+        "normal-speed" => L("Usual speed", "Обычная скорость"),
+        "frame-back" => L("Frame back", "Кадр назад"),
+        "frame-forward" => L("Frame ahead", "Кадр вперёд"),
+        "queue" => L("What plays next", "Список"),
+        "signal" => L("Signal panel", "Панель сигнала"),
+        "sleep" => L("Pause after this one", "Пауза после этого видео"),
+        _ => action,
+    };
+
+    private static string KeyLabel(string name) => name switch
+    {
+        "" => "—",
+        "Space" => L("Space", "Пробел"),
+        "Left" => "←",
+        "Right" => "→",
+        "Up" => "↑",
+        "Down" => "↓",
+        "PageUp" => "Page Up",
+        "PageDown" => "Page Down",
+        "Return" => "Enter",
+        "Delete" => "Backspace",
+        "ForwardDelete" => "Delete",
+        "Comma" => ",",
+        "Period" => ".",
+        "Slash" => "/",
+        "Semicolon" => ";",
+        "Quote" => "'",
+        "BracketLeft" => "[",
+        "BracketRight" => "]",
+        "Minus" => "-",
+        "Equal" => "=",
+        "Backquote" => "`",
+        "Backslash" => "\\",
+        _ => name,
+    };
+
+    /// <summary>The keys by the names the player gives them: the same key whatever the keyboard's language.</summary>
+    private static readonly Dictionary<VirtualKey, string> KeyNames = BuildKeyNames();
+
+    private static Dictionary<VirtualKey, string> BuildKeyNames()
+    {
+        var names = new Dictionary<VirtualKey, string>();
+        for (var c = 'A'; c <= 'Z'; c++) names[(VirtualKey)c] = c.ToString();
+        for (var c = '0'; c <= '9'; c++) names[(VirtualKey)c] = c.ToString();
+        for (var n = 1; n <= 12; n++) names[(VirtualKey)(111 + n)] = $"F{n}";
+        names[VirtualKey.Space] = "Space";
+        names[VirtualKey.Left] = "Left";
+        names[VirtualKey.Right] = "Right";
+        names[VirtualKey.Up] = "Up";
+        names[VirtualKey.Down] = "Down";
+        names[VirtualKey.PageUp] = "PageUp";
+        names[VirtualKey.PageDown] = "PageDown";
+        names[VirtualKey.Home] = "Home";
+        names[VirtualKey.End] = "End";
+        names[VirtualKey.Enter] = "Return";
+        names[VirtualKey.Tab] = "Tab";
+        names[VirtualKey.Back] = "Delete";
+        names[VirtualKey.Delete] = "ForwardDelete";
+        names[(VirtualKey)188] = "Comma";
+        names[(VirtualKey)190] = "Period";
+        names[(VirtualKey)191] = "Slash";
+        names[(VirtualKey)186] = "Semicolon";
+        names[(VirtualKey)222] = "Quote";
+        names[(VirtualKey)219] = "BracketLeft";
+        names[(VirtualKey)221] = "BracketRight";
+        names[(VirtualKey)189] = "Minus";
+        names[(VirtualKey)187] = "Equal";
+        names[(VirtualKey)192] = "Backquote";
+        names[(VirtualKey)220] = "Backslash";
+        return names;
+    }
+
+    private static string? KeyName(VirtualKey key) => KeyNames.TryGetValue(key, out var name) ? name : null;
+
+    private static VirtualKey? KeyOf(string name)
+    {
+        foreach (var (key, known) in KeyNames)
+            if (known == name) return key;
+        return null;
+    }
+
     /// <summary>What clear speech does, and whether it does anything to the sound playing.</summary>
     private static string ClearSpeechNote(PlayerState s)
     {
@@ -572,6 +739,7 @@ public sealed partial class MainWindow
         };
     }
 
+    /// <summary>One or two sentences for the upscaling preset that is on: what it does and what it is for.</summary>
     private static string UpscalingNote(string preset) => preset switch
     {
         "faithful" => L(

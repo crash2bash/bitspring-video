@@ -153,6 +153,8 @@ struct SettingsInfo: Codable, Equatable {
     var levelLoudness: Bool
     /// 5.1 folded down to stereo with the voices louder.
     var clearSpeech: Bool
+    /// Every action and its key ("" for none), with the key it has unless changed.
+    var keys: [KeyBinding]
     /// At an episode's opening and credits: "button", "auto" (skipped as they begin), "off".
     var skipSegments: String
     /// The sound output chosen, by its id; empty for the system's own. Its name is kept for
@@ -173,7 +175,7 @@ struct SettingsInfo: Codable, Equatable {
         subtitleScale: 1,
         subtitleNits: 203, subtitleColor: "white", subtitleBackground: "outline", subtitleHeight: 0, subtitleInBars: true,
         pictureBrightness: 0, pictureContrast: 0, pictureSaturation: 0, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,
-        levelLoudness: true, clearSpeech: false, skipSegments: "button", soundDevice: "", soundDeviceName: "", soundDevices: [], systemDevice: nil)
+        levelLoudness: true, clearSpeech: false, keys: [], skipSegments: "button", soundDevice: "", soundDeviceName: "", soundDevices: [], systemDevice: nil)
 }
 
 /// The opening or the credits playing now, which a button skips.
@@ -184,6 +186,13 @@ struct SkipInfo: Codable, Equatable {
     var action: String
     /// Whole seconds left of it.
     var left: Double
+}
+
+/// An action and the key that does it, by the key's name ("Space", "F", "Comma").
+struct KeyBinding: Codable, Equatable {
+    var action: String
+    var key: String
+    var usual: String
 }
 
 /// The sleep timer: playback stops after the file playing ("end") or at a time ("time").
@@ -397,6 +406,8 @@ final class PlayerModel: ObservableObject {
         send("set \(key) \(value)")
     }
     @Published var dropTargeted = false
+    /// The action whose new key the next key pressed is: the settings asked for it.
+    @Published var capturingKey: String?
     /// A seek the user asked for that the engine has not caught up with yet.
     @Published var seekTarget: Double?
     @Published var showsRemaining = false

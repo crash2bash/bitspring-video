@@ -327,6 +327,7 @@ public sealed partial class MainWindow : Window
 
     private void Apply(PlayerState s)
     {
+        BindKeys(s.Settings.Keys);
         KeepAwake(s.IsPlaying);
         UpdateMediaKeys(s);
         // Changed while the same file plays: by a key, a menu, the system's controls.
@@ -600,55 +601,93 @@ public sealed partial class MainWindow : Window
         if (items.Count > 0) player.Send("open " + string.Join("\n", items.Select(i => i.Path)));
     }
 
+    private void Accelerate(VirtualKey key, Action action, VirtualKeyModifiers modifiers, List<KeyboardAccelerator>? kept = null)
+    {
+        var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
+        accelerator.Invoked += (_, args) =>
+        {
+            // The settings are waiting for a new key: it is theirs.
+            if (capturingKey != null) return;
+            lastPointer = DateTime.UtcNow;
+            action();
+            args.Handled = true;
+        };
+        Root.KeyboardAccelerators.Add(accelerator);
+        kept?.Add(accelerator);
+    }
+
+    /// <summary>The keys that are not the user's to change: with Ctrl, and Escape.</summary>
     private void AddKeys()
     {
-        void Key(VirtualKey key, Action action, VirtualKeyModifiers modifiers = VirtualKeyModifiers.None)
-        {
-            var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
-            accelerator.Invoked += (_, args) =>
-            {
-                lastPointer = DateTime.UtcNow;
-                action();
-                args.Handled = true;
-            };
-            Root.KeyboardAccelerators.Add(accelerator);
-        }
+        void Key(VirtualKey key, Action action, VirtualKeyModifiers modifiers) => Accelerate(key, action, modifiers);
 
-        Key(VirtualKey.Space, PlayOrPause);
-        Key(VirtualKey.Left, () => player.Send("seek-by -5"));
-        Key(VirtualKey.Right, () => player.Send("seek-by 5"));
-        Key(VirtualKey.Left, () => player.Send("seek-by -60"), VirtualKeyModifiers.Shift);
-        Key(VirtualKey.Right, () => player.Send("seek-by 60"), VirtualKeyModifiers.Shift);
-        Key(VirtualKey.Up, () => player.Send("volume-by 0.05"));
-        Key(VirtualKey.Down, () => player.Send("volume-by -0.05"));
-        Key(VirtualKey.M, () => player.Send("toggle-mute"));
-        Key(VirtualKey.S, NextSubtitles);
-        Key(VirtualKey.A, NextSound);
-        Key(VirtualKey.PageDown, () => player.Send("chapter-next"));
-        Key(VirtualKey.PageUp, () => player.Send("chapter-previous"));
         // Ctrl with an arrow, as it jumps a word in text, jumps a chapter here.
         Key(VirtualKey.Right, () => player.Send("chapter-next"), VirtualKeyModifiers.Control);
         Key(VirtualKey.Left, () => player.Send("chapter-previous"), VirtualKeyModifiers.Control);
-        Key((VirtualKey)219 /* [ */, () => player.Send("speed-by -0.25"));
-        Key((VirtualKey)221 /* ] */, () => player.Send("speed-by 0.25"));
-        Key(VirtualKey.Back, () => player.Send("speed 1"));
-        Key(VirtualKey.Z, () => player.Send("subtitle-delay-by -0.1"));
-        Key(VirtualKey.X, () => player.Send("subtitle-delay-by 0.1"));
-        Key(VirtualKey.Z, () => player.Send("subtitle-delay-by -1"), VirtualKeyModifiers.Shift);
-        Key(VirtualKey.X, () => player.Send("subtitle-delay-by 1"), VirtualKeyModifiers.Shift);
-        Key((VirtualKey)188 /* , */, () => player.Send("step -1"));
-        Key((VirtualKey)190 /* . */, () => player.Send("step 1"));
         Key(VirtualKey.S, () => player.Send("save-frame"), VirtualKeyModifiers.Control);
         Key(VirtualKey.P, ToggleMini, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
-        Key(VirtualKey.N, () => player.Send("next"));
-        Key(VirtualKey.P, () => player.Send("previous"));
-        Key(VirtualKey.L, () => { if (state.Queue != null) queueFlyout.ShowAt(QueueButton); });
-        Key(VirtualKey.F, ToggleFullscreen);
-        Key(VirtualKey.Enter, ToggleFullscreen);
-        Key(VirtualKey.Escape, () => { if (IsFullscreen) ToggleFullscreen(); });
-        Key(VirtualKey.I, () => { if (SignalPill.Visibility == Visibility.Visible) signalFlyout.ShowAt(SignalButton); });
+        Key(VirtualKey.Escape, () => { if (IsFullscreen) ToggleFullscreen(); }, VirtualKeyModifiers.None);
         Key(VirtualKey.O, () => _ = ChooseFiles(adding: false), VirtualKeyModifiers.Control);
         Key((VirtualKey)188 /* comma */, () => settingsFlyout.ShowAt(SettingsButton), VirtualKeyModifiers.Control);
+    }
+
+    /// <summary>The keys of the actions, as the settings say, and what they are now made of.</summary>
+    private readonly List<KeyboardAccelerator> boundKeys = new();
+    private string boundAs = "";
+
+    /// <summary>Give each action its key, again whenever the settings change them.</summary>
+    private void BindKeys(List<KeyBinding> keys)
+    {
+        var shape = string.Join(",", keys.Select(k => $"{k.Action}={k.Key}"));
+        if (shape == boundAs) return;
+        boundAs = shape;
+        foreach (var accelerator in boundKeys) Root.KeyboardAccelerators.Remove(accelerator);
+        boundKeys.Clear();
+        foreach (var binding in keys)
+        {
+            if (KeyOf(binding.Key) is not VirtualKey key) continue;
+            var action = binding.Action;
+            Accelerate(key, () => Perform(action, longer: false), VirtualKeyModifiers.None, boundKeys);
+            // Shift makes a step longer: a minute, a second.
+            if (action is "seek-back" or "seek-forward" or "subtitles-earlier" or "subtitles-later")
+                Accelerate(key, () => Perform(action, longer: true), VirtualKeyModifiers.Shift, boundKeys);
+        }
+        // Enter goes full screen as well, while no action has it.
+        if (!keys.Any(k => k.Key == "Return"))
+            Accelerate(VirtualKey.Enter, ToggleFullscreen, VirtualKeyModifiers.None, boundKeys);
+    }
+
+    /// <summary>Do what a key's action says.</summary>
+    private void Perform(string action, bool longer)
+    {
+        var step = longer ? 60 : 5;
+        switch (action)
+        {
+            case "pause": PlayOrPause(); break;
+            case "seek-back": player.Send($"seek-by -{step}"); break;
+            case "seek-forward": player.Send($"seek-by {step}"); break;
+            case "volume-up": player.Send("volume-by 0.05"); break;
+            case "volume-down": player.Send("volume-by -0.05"); break;
+            case "mute": player.Send("toggle-mute"); break;
+            case "fullscreen": ToggleFullscreen(); break;
+            case "next": player.Send("next"); break;
+            case "previous": player.Send("previous"); break;
+            case "chapter-next": player.Send("chapter-next"); break;
+            case "chapter-previous": player.Send("chapter-previous"); break;
+            case "skip": player.Send("skip-segment"); break;
+            case "subtitles": NextSubtitles(); break;
+            case "sound": NextSound(); break;
+            case "subtitles-earlier": player.Send(longer ? "subtitle-delay-by -1" : "subtitle-delay-by -0.1"); break;
+            case "subtitles-later": player.Send(longer ? "subtitle-delay-by 1" : "subtitle-delay-by 0.1"); break;
+            case "slower": player.Send("speed-by -0.25"); break;
+            case "faster": player.Send("speed-by 0.25"); break;
+            case "normal-speed": player.Send("speed 1"); break;
+            case "frame-back": player.Send("step -1"); break;
+            case "frame-forward": player.Send("step 1"); break;
+            case "queue": if (state.Queue != null) queueFlyout.ShowAt(QueueButton); break;
+            case "signal": if (SignalPill.Visibility == Visibility.Visible) signalFlyout.ShowAt(SignalButton); break;
+            case "sleep": player.Send(state.Sleep == null ? "sleep end" : "sleep off"); break;
+        }
     }
 
     /// <summary>Step to the next subtitle track, ending with none.</summary>

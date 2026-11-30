@@ -364,6 +364,8 @@ struct SettingsState {
     audio_delay: f32,
     auto_next: bool,
     night_mode: bool,
+    /// Every action and its key.
+    keys: Vec<crate::keys::Binding>,
     clear_speech: bool,
     level_loudness: bool,
     /// "button", "auto", "off".
@@ -612,6 +614,7 @@ impl State {
             audio_delay: prefs.audio_delay_ms,
             auto_next: prefs.auto_next,
             night_mode: prefs.night_mode,
+            keys: crate::keys::bindings(&prefs.keys),
             clear_speech: prefs.clear_speech,
             level_loudness: prefs.level_loudness,
             skip_segments: prefs.skip_segments.clone(),

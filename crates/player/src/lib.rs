@@ -9,6 +9,7 @@
 pub mod app;
 pub mod chapters;
 pub mod history;
+pub mod keys;
 pub mod language;
 pub mod launch;
 #[cfg(any(target_os = "macos", windows))]

@@ -291,7 +291,12 @@ chapter, [ and ] change the speed by a quarter (Delete or Backspace for the usua
 move the subtitles a tenth of a second earlier or later (with Shift, a second), Up / Down
 change the volume, M mutes, S steps through the subtitle tracks, A through the sound tracks, N and P go to
 the next and the previous file of the folder or the playlist, L opens the list, F or a
-double-click for full screen, I opens the signal panel, Cmd+comma the settings, Cmd+O a file. The controls hide after a few seconds of playback and return when the pointer moves.
+double-click for full screen, I opens the signal panel, Cmd+comma the settings, Cmd+O a file. G skips an opening or the credits, T pauses after the file playing. The controls hide after a few seconds of playback and return when the pointer moves.
+
+Each of these keys can be changed in the settings (the keys group: click the key, press the new
+one). A key is known by its place on the keyboard, so the same keys work whatever the keyboard's
+language; one key does one thing, so a key given to an action is taken from the one that had it.
+Escape, the keys with Command or Ctrl, and Shift's longer step stay as they are.
 
 Colour in the interface means one thing. Brass: the picture reaches the screen as it was
 mastered. Violet: it is being changed to fit the display. The signal panel says which, and why.

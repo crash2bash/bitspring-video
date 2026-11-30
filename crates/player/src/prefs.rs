@@ -1,5 +1,6 @@
 //! What the user has chosen, kept between runs in a small JSON file.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use bsv_display::policy::HdrMode;
@@ -63,6 +64,10 @@ pub struct Preferences {
     pub level_loudness: bool,
     /// When 5.1 is folded down to stereo, the voices (the centre) louder and the rest quieter.
     pub clear_speech: bool,
+    /// Keys given to actions other than their usual ones (see `keys`), by action; an empty
+    /// key for an action left without one.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub keys: BTreeMap<String, String>,
     /// At an episode's opening and its credits: "button" (offer to skip them), "auto" (skip
     /// them as they begin), "off".
     pub skip_segments: String,
@@ -97,6 +102,7 @@ impl Default for Preferences {
             sound_device_name: String::new(),
             level_loudness: true,
             clear_speech: false,
+            keys: BTreeMap::new(),
             skip_segments: "button".into(),
         }
     }
@@ -155,6 +161,7 @@ impl Preferences {
         if !["off", "faithful", "restoring"].contains(&self.upscaling.as_str()) {
             self.upscaling = "off".into();
         }
+        crate::keys::tidy(&mut self.keys);
         if !["button", "auto", "off"].contains(&self.skip_segments.as_str()) {
             self.skip_segments = "button".into();
         }
@@ -225,6 +232,12 @@ impl Preferences {
             "autoNext" => self.auto_next = matches!(value.trim(), "1" | "true"),
             "nightMode" => self.night_mode = matches!(value.trim(), "1" | "true"),
             "soundDevice" => self.sound_device = value.trim().to_string(),
+            // "pause Space": that action's key; "pause" alone, none.
+            "key" => {
+                let (action, key) = value.trim().split_once(' ').unwrap_or((value.trim(), ""));
+                crate::keys::assign(&mut self.keys, action, key.trim());
+            }
+            "keys" => self.keys.clear(),
             "clearSpeech" => self.clear_speech = matches!(value.trim(), "1" | "true"),
             "levelLoudness" => self.level_loudness = matches!(value.trim(), "1" | "true"),
             "skipSegments" => self.skip_segments = value.trim().to_string(),

@@ -284,6 +284,43 @@ private struct SettingsPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            group(L("Keys", "Клавиши")) {
+                ForEach(settings.keys, id: \.action) { binding in
+                    row(actionName(binding.action)) {
+                        Button {
+                            model.capturingKey = model.capturingKey == binding.action ? nil : binding.action
+                        } label: {
+                            Text(model.capturingKey == binding.action
+                                ? L("Press a key…", "Нажмите клавишу…")
+                                : keyLabel(binding.key))
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundStyle(binding.key.isEmpty ? Color.quiet : Color.porcelain)
+                                .padding(.horizontal, 10)
+                                .frame(minWidth: 44)
+                                .frame(height: 24)
+                                .background(Capsule().fill(Color.black.opacity(
+                                    model.capturingKey == binding.action ? 0.42 : 0.22)))
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Text(L(
+                    "Click a key, then press the new one; Escape keeps the old. Shift makes a step longer: a minute, a second.",
+                    "Нажмите на клавишу, затем новую; Esc оставит прежнюю. С Shift шаг длиннее: минута, секунда."))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+                if settings.keys.contains(where: { $0.key != $0.usual }) {
+                    Button(L("Usual keys", "Как было")) { model.set("keys", "default") }
+                        .font(.system(size: 11, weight: .medium))
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 10)
+                        .frame(height: 22)
+                        .background(Capsule().fill(Color.black.opacity(0.22)))
+                }
+            }
+
             // Rules for files yet to be opened, kept apart from what acts on the one playing:
             // beside the size and the delay they read as a choice for the film on screen.
             group(L("When a file opens", "При открытии файла")) {
@@ -308,6 +345,66 @@ private struct SettingsPanel: View {
             }
         }
         .padding(16)
+    }
+
+    // MARK: Keys
+
+    private func actionName(_ action: String) -> String {
+        switch action {
+        case "pause": return L("Play and pause", "Пауза")
+        case "seek-back": return L("Back 5 s", "Назад на 5 с")
+        case "seek-forward": return L("Ahead 5 s", "Вперёд на 5 с")
+        case "volume-up": return L("Louder", "Громче")
+        case "volume-down": return L("Quieter", "Тише")
+        case "mute": return L("Sound off", "Без звука")
+        case "fullscreen": return L("Full screen", "Во весь экран")
+        case "next": return L("Next video", "Следующее видео")
+        case "previous": return L("Previous video", "Предыдущее видео")
+        case "chapter-next": return L("Next chapter", "Следующая глава")
+        case "chapter-previous": return L("Previous chapter", "Предыдущая глава")
+        case "skip": return L("Skip opening or credits", "Пропустить заставку или титры")
+        case "subtitles": return L("Next subtitles", "Другие субтитры")
+        case "sound": return L("Next sound track", "Другая дорожка")
+        case "subtitles-earlier": return L("Subtitles earlier", "Субтитры раньше")
+        case "subtitles-later": return L("Subtitles later", "Субтитры позже")
+        case "slower": return L("Slower", "Медленнее")
+        case "faster": return L("Faster", "Быстрее")
+        case "normal-speed": return L("Usual speed", "Обычная скорость")
+        case "frame-back": return L("Frame back", "Кадр назад")
+        case "frame-forward": return L("Frame ahead", "Кадр вперёд")
+        case "queue": return L("What plays next", "Список")
+        case "signal": return L("Signal panel", "Панель сигнала")
+        case "sleep": return L("Pause after this one", "Пауза после этого видео")
+        default: return action
+        }
+    }
+
+    private func keyLabel(_ name: String) -> String {
+        switch name {
+        case "": return "—"
+        case "Space": return L("Space", "Пробел")
+        case "Left": return "←"
+        case "Right": return "→"
+        case "Up": return "↑"
+        case "Down": return "↓"
+        case "PageUp": return "Page Up"
+        case "PageDown": return "Page Down"
+        case "Return": return "Return"
+        case "Delete": return "Delete"
+        case "ForwardDelete": return "⌦"
+        case "Comma": return ","
+        case "Period": return "."
+        case "Slash": return "/"
+        case "Semicolon": return ";"
+        case "Quote": return "'"
+        case "BracketLeft": return "["
+        case "BracketRight": return "]"
+        case "Minus": return "-"
+        case "Equal": return "="
+        case "Backquote": return "`"
+        case "Backslash": return "\\"
+        default: return name
+        }
     }
 
     // MARK: What the chosen preset does
