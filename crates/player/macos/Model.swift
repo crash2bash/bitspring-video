@@ -135,6 +135,10 @@ struct SettingsInfo: Codable, Equatable {
     var subtitleHeight: Double
     /// Text in the black bar below a picture wider than the window.
     var subtitleInBars: Bool
+    /// The picture's brightness, contrast and saturation, -100 to 100, 0 as made.
+    var pictureBrightness: Double
+    var pictureContrast: Double
+    var pictureSaturation: Double
     /// ISO 639 code, or empty for forced subtitles only.
     var subtitleLanguage: String
     /// ISO 639 code, or empty for the file's own choice.
@@ -167,7 +171,8 @@ struct SettingsInfo: Codable, Equatable {
     static let standard = SettingsInfo(
         displayPeak: nil, reportedPeak: 0, quality: "high", upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, dolbyVision: true,
         subtitleScale: 1,
-        subtitleNits: 203, subtitleColor: "white", subtitleBackground: "outline", subtitleHeight: 0, subtitleInBars: true, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,
+        subtitleNits: 203, subtitleColor: "white", subtitleBackground: "outline", subtitleHeight: 0, subtitleInBars: true,
+        pictureBrightness: 0, pictureContrast: 0, pictureSaturation: 0, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,
         levelLoudness: true, clearSpeech: false, skipSegments: "button", soundDevice: "", soundDeviceName: "", soundDevices: [], systemDevice: nil)
 }
 

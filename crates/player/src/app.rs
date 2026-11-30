@@ -417,6 +417,7 @@ impl Running {
             subtitle_scale: self.prefs.subtitle_scale,
             subtitle_nits: self.prefs.subtitle_nits,
             subtitle_style: self.prefs.subtitle_style(),
+            adjustment: self.prefs.adjustment(),
             audio_language: self.prefs.audio_language.clone(),
             subtitle_language: self.prefs.subtitle_language.clone(),
             audio_track: recalled.audio_track,
@@ -638,6 +639,9 @@ impl Running {
                 scale: self.prefs.subtitle_scale,
                 nits: self.prefs.subtitle_nits,
             }),
+            "pictureBrightness" | "pictureContrast" | "pictureSaturation" | "pictureAdjustment" => {
+                self.send(Command::SetAdjustment(self.prefs.adjustment()))
+            }
             "subtitleColor" | "subtitleBackground" | "subtitleHeight" | "subtitleInBars" => {
                 self.send(Command::SubtitleStyle(self.prefs.subtitle_style()))
             }

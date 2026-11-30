@@ -95,6 +95,9 @@ Early. What works today, on the Mac:
 - Settings, each taking effect on the picture as it is changed: the display's peak brightness
   (its own figure, or yours), rendering quality, hardware decoding; subtitle size, subtitle
   brightness in HDR, preferred subtitle and sound languages; picture delay for lip sync
+- The picture's brightness, contrast and saturation, in the settings, from −100 to +100 each,
+  with a way back to the picture as made; applied by libplacebo as it draws, to SDR and HDR
+  alike, at once and while paused
 - Upscaling by a small neural network ([ArtCNN](https://github.com/Artoriuz/ArtCNN)), off until
   switched on in settings: a picture smaller than the window is doubled before it is fitted
   there, either as it is or with what compression left taken away. The signal panel says when

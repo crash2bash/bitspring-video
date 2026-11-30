@@ -373,6 +373,10 @@ internal sealed class SettingsInfo
     public double SubtitleHeight;
     /// <summary>Text in the black bar below a picture wider than the window.</summary>
     public bool SubtitleInBars = true;
+    /// <summary>The picture's brightness, contrast and saturation, -100 to 100, 0 as made.</summary>
+    public double PictureBrightness;
+    public double PictureContrast;
+    public double PictureSaturation;
     public string SubtitleLanguage = "";
     public string AudioLanguage = "";
     public double AudioDelay;

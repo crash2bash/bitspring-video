@@ -2148,6 +2148,8 @@ struct bsv_gpu {
     bool sub_plain;
     bool sub_yellow, sub_boxed, sub_in_bars;
     float sub_height;
+    // The user's brightness, contrast and saturation for the picture.
+    struct pl_color_adjustment adjust;
 };
 
 // ---- Upscaling ------------------------------------------------------------------------------
@@ -2177,12 +2179,21 @@ static struct pl_hook_res upscaler_run(void *priv, const struct pl_hook_params *
     return res;
 }
 
-// The renderer's options after they were reset or the shader changed: ours is the only hook.
+// The renderer's options after they were reset or the shader changed: ours is the only hook,
+// and the picture is adjusted as the user asked.
 static void put_upscaler(bsv_gpu *g)
 {
     g->hooks[0] = &g->upscaler_hook;
     g->opts->params.hooks = g->hooks;
     g->opts->params.num_hooks = g->upscaler ? 1 : 0;
+    g->opts->params.color_adjustment = &g->adjust;
+}
+
+void bsv_gpu_set_adjustment(bsv_gpu *g, float brightness, float contrast, float saturation)
+{
+    g->adjust.brightness = brightness;
+    g->adjust.contrast = contrast;
+    g->adjust.saturation = saturation;
 }
 
 static void count_pass(void *priv, const struct pl_render_info *info)
@@ -2781,6 +2792,7 @@ static bsv_gpu *new_gpu(void)
 {
     bsv_gpu *g = calloc(1, sizeof(*g));
     if (g) {
+        g->adjust = pl_color_adjustment_neutral;
         g->log = pl_log_create(PL_API_VER, pl_log_params(
             .log_cb = log_from_placebo,
             .log_level = placebo_level(),

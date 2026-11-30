@@ -121,6 +121,17 @@ private struct SettingsPanel: View {
                         .foregroundStyle(Color.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                adjustment(L("Brightness", "Яркость"), "pictureBrightness", settings.pictureBrightness)
+                adjustment(L("Contrast", "Контраст"), "pictureContrast", settings.pictureContrast)
+                adjustment(L("Saturation", "Насыщенность"), "pictureSaturation", settings.pictureSaturation)
+                if settings.pictureBrightness != 0 || settings.pictureContrast != 0 || settings.pictureSaturation != 0 {
+                    Button(L("As made", "Как в фильме")) { model.set("pictureAdjustment", "reset") }
+                        .font(.system(size: 11, weight: .medium))
+                        .buttonStyle(.plain)
+                        .padding(.horizontal, 10)
+                        .frame(height: 22)
+                        .background(Capsule().fill(Color.black.opacity(0.22)))
+                }
                 row(
                     L("The Mac's video decoder", "Аппаратный декодер"),
                     note: L("From the next file", "Со следующего файла")
@@ -300,6 +311,15 @@ private struct SettingsPanel: View {
     }
 
     // MARK: What the chosen preset does
+
+    /// One of the picture's adjustments, from -100 to 100 with 0 in the middle: "+12", "0".
+    private func adjustment(_ label: String, _ key: String, _ value: Double) -> some View {
+        slider(
+            label,
+            value: value, in: -100...100, step: 1,
+            text: { $0 == 0 ? "0" : String(format: "%+.0f", $0) },
+            send: { model.set(key, String(format: "%.0f", $0)) })
+    }
 
     /// What clear speech does, and whether it does anything to the sound playing: only a
     /// track of more channels than the output has is folded down.

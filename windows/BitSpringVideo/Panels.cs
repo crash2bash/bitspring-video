@@ -418,6 +418,28 @@ public sealed partial class MainWindow
             }));
             picture.Add(motionNote);
         }
+        UIElement Adjustment(string label, string key, double value) =>
+            SliderRow(label, value, -100, 100, 1,
+                v => Math.Round(v) == 0 ? "0" : Math.Round(v).ToString("+0;-0"), v => Set(key, Number(Math.Round(v))));
+        picture.Add(Adjustment(L("Brightness", "Яркость"), "pictureBrightness", settings.PictureBrightness));
+        picture.Add(Adjustment(L("Contrast", "Контраст"), "pictureContrast", settings.PictureContrast));
+        picture.Add(Adjustment(L("Saturation", "Насыщенность"), "pictureSaturation", settings.PictureSaturation));
+        if (settings.PictureBrightness != 0 || settings.PictureContrast != 0 || settings.PictureSaturation != 0)
+        {
+            var asMade = new Button
+            {
+                Content = L("As made", "Как в фильме"),
+                FontSize = 11,
+                Padding = new Thickness(10, 4, 10, 4),
+                HorizontalAlignment = HorizontalAlignment.Left,
+            };
+            asMade.Click += (_, _) =>
+            {
+                Set("pictureAdjustment", "reset");
+                settingsFlyout.Hide();
+            };
+            picture.Add(asMade);
+        }
         picture.Add(Row(L("The graphics card's video decoder", "Аппаратный декодер"), decoder,
             L("From the next file", "Со следующего файла")));
         panel.Children.Add(Group(L("Picture", "Картинка"), picture.ToArray()));

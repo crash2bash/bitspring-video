@@ -344,6 +344,8 @@ void bsv_gpu_subs_set_delay(bsv_gpu *g, double seconds);
 void bsv_gpu_subs_set_look(bsv_gpu *g, float scale, float nits);
 // Keep subtitles above this many pixels at the bottom of the window (where the controls are).
 void bsv_gpu_subs_set_lift(bsv_gpu *g, float pixels);
+// Brightness (0 neutral, -1 black, 1 white), contrast and saturation (1 neutral).
+void bsv_gpu_set_adjustment(bsv_gpu *g, float brightness, float contrast, float saturation);
 void bsv_gpu_subs_set_style(bsv_gpu *g, int yellow, int boxed, float height, int in_bars);
 // Takes ownership of the event.
 void bsv_gpu_subs_push(bsv_gpu *g, bsv_sub_event *e);

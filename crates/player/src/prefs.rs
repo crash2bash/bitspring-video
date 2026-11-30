@@ -37,6 +37,10 @@ pub struct Preferences {
     pub subtitle_height: f32,
     /// Below a picture narrower than the window's shape, text goes into the black bar.
     pub subtitle_in_bars: bool,
+    /// The picture's brightness, contrast and saturation, each from -100 to 100, 0 as made.
+    pub picture_brightness: f32,
+    pub picture_contrast: f32,
+    pub picture_saturation: f32,
     /// ISO 639 code of the language to show subtitles in; empty for forced subtitles only.
     pub subtitle_language: String,
     /// ISO 639 code of the language to play sound in; empty for the file's own choice.
@@ -80,6 +84,9 @@ impl Default for Preferences {
             subtitle_background: "outline".into(),
             subtitle_height: 0.0,
             subtitle_in_bars: true,
+            picture_brightness: 0.0,
+            picture_contrast: 0.0,
+            picture_saturation: 0.0,
             subtitle_language: String::new(),
             audio_language: String::new(),
             audio_delay_ms: 0.0,
@@ -101,6 +108,7 @@ pub const DISPLAY_PEAK: (f32, f32) = (200.0, 4000.0);
 pub const SUBTITLE_SCALE: (f32, f32) = (0.5, 2.0);
 pub const SUBTITLE_NITS: (f32, f32) = (60.0, 400.0);
 pub const SUBTITLE_HEIGHT: (f32, f32) = (0.0, 25.0);
+pub const ADJUSTMENT: (f32, f32) = (-100.0, 100.0);
 pub const AUDIO_DELAY_MS: (f32, f32) = (-200.0, 500.0);
 
 impl Preferences {
@@ -167,6 +175,9 @@ impl Preferences {
         self.subtitle_scale = within(self.subtitle_scale, SUBTITLE_SCALE, 1.0);
         self.subtitle_nits = within(self.subtitle_nits, SUBTITLE_NITS, 203.0);
         self.subtitle_height = within(self.subtitle_height, SUBTITLE_HEIGHT, 0.0);
+        self.picture_brightness = within(self.picture_brightness, ADJUSTMENT, 0.0);
+        self.picture_contrast = within(self.picture_contrast, ADJUSTMENT, 0.0);
+        self.picture_saturation = within(self.picture_saturation, ADJUSTMENT, 0.0);
         if !["white", "yellow"].contains(&self.subtitle_color.as_str()) {
             self.subtitle_color = "white".into();
         }
@@ -197,6 +208,15 @@ impl Preferences {
             "subtitleColor" => self.subtitle_color = value.trim().to_string(),
             "subtitleBackground" => self.subtitle_background = value.trim().to_string(),
             "subtitleHeight" => self.subtitle_height = number.unwrap_or(0.0),
+            "pictureBrightness" => self.picture_brightness = number.unwrap_or(0.0),
+            "pictureContrast" => self.picture_contrast = number.unwrap_or(0.0),
+            "pictureSaturation" => self.picture_saturation = number.unwrap_or(0.0),
+            // All three back to the picture as made.
+            "pictureAdjustment" => {
+                self.picture_brightness = 0.0;
+                self.picture_contrast = 0.0;
+                self.picture_saturation = 0.0;
+            }
             "subtitleInBars" => self.subtitle_in_bars = matches!(value.trim(), "1" | "true"),
             "subtitleLanguage" => self.subtitle_language = value.trim().to_string(),
             "audioLanguage" => self.audio_language = value.trim().to_string(),
@@ -218,6 +238,15 @@ impl Preferences {
     pub fn name_device(&mut self, devices: &[bsv_audio::Device]) {
         if let Some(device) = devices.iter().find(|d| d.id == self.sound_device) {
             self.sound_device_name = device.name.clone();
+        }
+    }
+
+    /// The picture's adjustment, for the renderer.
+    pub fn adjustment(&self) -> bsv_engine::Adjustment {
+        bsv_engine::Adjustment {
+            brightness: self.picture_brightness / 100.0,
+            contrast: self.picture_contrast / 100.0,
+            saturation: self.picture_saturation / 100.0,
         }
     }
 

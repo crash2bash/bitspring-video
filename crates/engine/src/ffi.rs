@@ -385,6 +385,12 @@ unsafe extern "C" {
         frames: *mut c_int,
     ) -> c_int;
     pub fn bsv_gpu_subs_set_lift(g: *mut bsv_gpu, pixels: c_float);
+    pub fn bsv_gpu_set_adjustment(
+        g: *mut bsv_gpu,
+        brightness: c_float,
+        contrast: c_float,
+        saturation: c_float,
+    );
     pub fn bsv_gpu_subs_set_style(
         g: *mut bsv_gpu,
         yellow: c_int,

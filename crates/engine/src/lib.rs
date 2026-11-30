@@ -1097,6 +1097,15 @@ pub enum SubtitleKind {
     Pictures,
 }
 
+/// The picture made brighter, more contrasted or more colourful, as the user chose: each
+/// from -1 to 1, 0 as made.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Adjustment {
+    pub brightness: f32,
+    pub contrast: f32,
+    pub saturation: f32,
+}
+
 /// How subtitles are shown, as the user chose.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SubtitleStyle {
@@ -1533,6 +1542,22 @@ impl Gpu {
                 style.boxed as c_int,
                 style.height,
                 style.in_bars as c_int,
+            )
+        };
+    }
+
+    /// Brighten, add contrast or colour to the picture, or take them away.
+    pub fn set_adjustment(&mut self, adjustment: Adjustment) {
+        // At the ends of the controls: a quarter of the way to white or black, half again
+        // as much contrast or half as much, colour doubled or gone.
+        let a = adjustment;
+        // SAFETY: plain call on an owned gpu.
+        unsafe {
+            ffi::bsv_gpu_set_adjustment(
+                self.ptr.as_ptr(),
+                a.brightness.clamp(-1.0, 1.0) * 0.25,
+                1.0 + a.contrast.clamp(-1.0, 1.0) * 0.5,
+                1.0 + a.saturation.clamp(-1.0, 1.0),
             )
         };
     }
