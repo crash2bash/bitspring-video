@@ -50,6 +50,8 @@ import kotlinx.coroutines.delay
 
 /** How long the transport bar stays up after the remote was last used, while a film plays. */
 private const val BAR_STAYS_MS = 4500L
+/** How long the last picture of a film stands before the player goes back to where films are chosen. */
+private const val ENDED_STAYS_MS = 2500L
 
 /**
  * Over the film. Nothing, most of the time: the picture is the point. A key on the remote
@@ -81,6 +83,16 @@ fun Player(model: Model) {
         }
     }
     BackHandler { back() }
+    // The film is over and nothing follows it (the next of a series starts by itself before
+    // this is reached): a last picture standing on the screen with nothing to say what to
+    // do is a dead end, so the person is taken back to where they chose the film. A moment
+    // is left first, for the last picture to be seen as the last.
+    LaunchedEffect(state.ended) {
+        if (state.ended) {
+            delay(ENDED_STAYS_MS)
+            if (model.state.ended && model.sheet == Sheet.None) model.leave()
+        }
+    }
     // Subtitles keep clear of the bar while it is up: the core is told.
     LaunchedEffect(model.controls) { model.send("controls " + if (model.controls) "1" else "0") }
     LaunchedEffect(model.touchedAt, model.controls, state.paused, model.sheet) {

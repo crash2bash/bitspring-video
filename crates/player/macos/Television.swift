@@ -85,7 +85,9 @@ private struct TelevisionPanel: View {
 
             if let asking = sharing.asking {
                 question(asking)
-                    .transition(.opacity)
+                    // It comes in softly and goes at once: fading out while the lines below
+                    // move up into its place, the two were drawn over each other for a moment.
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
 
             VStack(alignment: .leading, spacing: 8) {

@@ -110,7 +110,7 @@ fun Remote(
                         whole = Words.film(entry.name),
                         folder = entry.folder,
                         source = if (entry.folder) Looks.Source.SharedFolder(computer, entry.path) else Looks.Source.Shared(computer, entry.path, entry.size),
-                        progress = seen?.takeIf { it.duration > 0 }?.let { (it.position / it.duration).toFloat() },
+                        progress = seen?.part,
                         press = {
                             if (entry.folder) {
                                 enter(entry)

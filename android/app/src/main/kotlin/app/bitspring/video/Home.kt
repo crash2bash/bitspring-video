@@ -98,7 +98,8 @@ fun Home(model: Model) {
         Column(Modifier.fillMaxSize().padding(start = 42.dp, end = 42.dp, top = 30.dp)) {
             when {
                 looking != null -> {
-                    Heading(model, Words.film(trail.lastOrNull()?.name ?: looking.name), switch = model.computers.key(looking) != null)
+                    // A folder's name is tidied as a film's is; a computer's is its person's to choose.
+                    Heading(model, trail.lastOrNull()?.let { Words.film(it.name) } ?: looking.name, switch = model.computers.key(looking) != null)
                     Remote(
                         model = model,
                         computer = looking,
@@ -140,7 +141,7 @@ fun Home(model: Model) {
                                         whole = name,
                                         folder = entry.folder,
                                         source = if (entry.folder) Looks.Source.LocalFolder(entry.file) else Looks.Source.Local(entry.file),
-                                        progress = seen?.takeIf { it.duration > 0 }?.let { (it.position / it.duration).toFloat() },
+                                        progress = seen?.part,
                                         press = {
                                             if (entry.folder) {
                                                 folder = entry.file
@@ -242,11 +243,11 @@ private fun First(
                     // The frame it was stopped at: the film is known by where one was in it.
                     // One hardly begun was stopped in its logos or its opening, which say
                     // nothing: for it, the frame any film is shown by.
-                    at = film.position.takeIf { it > 90 },
-                    progress = if (film.duration > 0) (film.position / film.duration).toFloat() else null,
+                    at = film.position.takeIf { it > 90 && !film.finished },
+                    progress = film.part,
                     note = when {
                         film.duration <= 0 -> null
-                        film.duration - film.position < 30 -> L("Watched", "Досмотрено")
+                        film.finished -> L("Watched", "Досмотрено")
                         else -> Words.left(film.duration - film.position)
                     },
                     press = { model.play(film.path) },

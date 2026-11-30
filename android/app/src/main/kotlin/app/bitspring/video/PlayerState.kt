@@ -105,7 +105,13 @@ data class PlayerState(
 
     data class QueueItem(val label: String, val progress: Double?)
 
-    data class Recent(val name: String, val path: String, val position: Double, val duration: Double)
+    data class Recent(val name: String, val path: String, val position: Double, val duration: Double) {
+        /** Watched to its end: only that leaves a film's place at exactly its beginning. */
+        val finished: Boolean get() = duration > 0 && (position == 0.0 || duration - position < 30)
+
+        /** How much of it was watched, all of it once finished; null when its length is not known. */
+        val part: Float? get() = if (duration <= 0) null else if (finished) 1f else (position / duration).toFloat()
+    }
 
     companion object {
         private fun JSONObject.text(key: String): String? =
