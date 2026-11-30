@@ -367,6 +367,7 @@ public sealed partial class MainWindow : Window
         SleepText.Text = s.Sleep is { Kind: "time" } sleep ? $"{Math.Ceiling(sleep.Left / 60)}" : "";
         SleepText.Visibility = SleepText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(SleepButton, SleepNote(s.Sleep));
+        AutomationProperties.SetName(SleepButton, SleepNote(s.Sleep));
         if (s.Skip is SkipInfo skip)
         {
             var next = skip.Action == "next";

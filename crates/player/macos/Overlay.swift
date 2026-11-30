@@ -1150,6 +1150,7 @@ private struct Transport: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help(sleepNote)
+            .accessibilityLabel(sleepNote)
 
             // How the picture sits in the window, and a frame of it to keep.
             Menu {
