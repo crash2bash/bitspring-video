@@ -1023,10 +1023,13 @@ struct SoundPath {
     /// receiver to decode (see [`passable`]): the decoder then has nothing to do, and none
     /// of what is done to decoded sound (speed, night sound, volume, mixing down) applies.
     passed_on: bool,
+    /// The track such a stream was opened for: another track wants an output of its own.
+    handed_on: Option<AudioInfo>,
     /// Packets of such a stream the output had no room for yet, oldest first.
     units: VecDeque<Unit>,
-    /// Seconds of sound in `units`.
+    /// Seconds of sound in `units`, and bytes.
     units_held: f64,
+    units_bytes: usize,
     /// Where a packet without a time of its own belongs: after the one before it.
     next_pts: f64,
 }
@@ -1036,6 +1039,56 @@ struct Unit {
     data: Vec<u8>,
     frames: u32,
     duration: f64,
+}
+
+/// The most that is held of a stream the output has no room for yet, besides
+/// [`SOUND_WAITING`] seconds: packets and bytes. What a file says of its packets is not
+/// taken on trust, so the wait does not rest on their length in time alone. (At the highest
+/// rate Dolby Digital Plus runs at, twenty seconds are fifteen megabytes.)
+const UNITS_WAITING: usize = 4096;
+const UNITS_BYTES_WAITING: usize = 16 << 20;
+
+/// How many frames of sound a packet of Dolby Digital ("ac3") or Dolby Digital Plus ("eac3")
+/// holds, read from the stream itself: the count the output's clock runs on, which the file's
+/// own word for the packet's length is not to be trusted with. `None` when the packet is not
+/// what the track says it is.
+fn dolby_frames(codec: &str, packet: &[u8]) -> Option<u32> {
+    /// The frames of one block, and the blocks of a Dolby Digital frame.
+    const BLOCK: u32 = 256;
+    const SYNC: [u8; 2] = [0x0B, 0x77];
+    if codec == "ac3" {
+        // One frame of six blocks in a packet, whatever its size.
+        return (packet.len() >= 6 && packet[..2] == SYNC).then_some(6 * BLOCK);
+    }
+    if codec != "eac3" {
+        return None;
+    }
+    // A packet is a run of frames: the programme's own, each perhaps followed by frames
+    // that add channels to it and no time. Only the first programme's own count.
+    let mut frames = 0u32;
+    let mut rest = packet;
+    while rest.len() >= 6 {
+        if rest[..2] != SYNC {
+            return None;
+        }
+        let kind = rest[2] >> 6;
+        let stream = (rest[2] >> 3) & 7;
+        let size = ((((rest[2] & 7) as usize) << 8 | rest[3] as usize) + 1) * 2;
+        if size < 6 || size > rest.len() {
+            return None;
+        }
+        if kind != 1 && stream == 0 {
+            // Two bits say the sampling rate; with all of them set the frame has six
+            // blocks, and otherwise the next two say how many.
+            let blocks = match (rest[4] >> 6, (rest[4] >> 4) & 3) {
+                (3, _) | (_, 3) => 6,
+                (_, n) => n as u32 + 1,
+            };
+            frames += blocks * BLOCK;
+        }
+        rest = &rest[size..];
+    }
+    (frames > 0).then_some(frames)
 }
 
 /// The ways `track` can be handed to an output undecoded, the one that keeps most first.
@@ -1109,8 +1162,10 @@ impl SoundPath {
             speed: 1.0,
             tempo: None,
             passed_on,
+            handed_on: passed_on.then(|| track.clone()),
             units: VecDeque::new(),
             units_held: 0.0,
+            units_bytes: 0,
             next_pts: 0.0,
         })
     }
@@ -1150,6 +1205,7 @@ impl SoundPath {
                     break;
                 }
                 self.units_held = (self.units_held - unit.duration).max(0.0);
+                self.units_bytes = self.units_bytes.saturating_sub(unit.data.len());
                 self.units.pop_front();
             }
             if self.ending && self.units.is_empty() {
@@ -1178,7 +1234,11 @@ impl SoundPath {
     /// Whether the path is of the kind `track` would be opened with now: handed on undecoded,
     /// or decoded here. When it is not, the sound has to be opened again.
     fn suits(&self, track: &AudioInfo, shared: &Shared) -> bool {
-        self.passed_on == would_pass_on(track, shared)
+        match &self.handed_on {
+            // An output opened for one kind of stream takes no other.
+            Some(opened_for) => would_pass_on(track, shared) && opened_for == track,
+            None => !would_pass_on(track, shared),
+        }
     }
 
     /// The next packet of the track, or `None` at its end: decoded and moved on towards the
@@ -1198,10 +1258,17 @@ impl SoundPath {
             return Ok(());
         };
         let rate = self.output.format().sample_rate as f64;
+        // How long the packet lasts is read from the stream inside it. A packet that is not
+        // what the track says is not handed on: an output would make noise of it, or nothing.
+        let codec = self.handed_on.as_ref().map_or("", |t| t.codec.as_str());
+        let Some(frames) = dolby_frames(codec, packet.data()) else {
+            return Ok(());
+        };
+        let duration = frames as f64 / rate.max(1.0);
         let pts = packet.pts.unwrap_or(self.next_pts);
-        self.next_pts = pts + packet.duration;
+        self.next_pts = pts + duration;
         if !self.based {
-            if pts + packet.duration <= start {
+            if pts + duration <= start {
                 return Ok(()); // entirely before the starting point
             }
             // A packet cannot be cut into, nor silence put before it: it is heard from its
@@ -1211,15 +1278,20 @@ impl SoundPath {
             self.output.set_base(pts, 1.0);
             self.based = true;
         }
+        let data = packet.data().to_vec();
+        self.units_held += duration;
+        self.units_bytes += data.len();
         self.units.push_back(Unit {
-            data: packet.data().to_vec(),
-            frames: (packet.duration * rate).round().max(1.0) as u32,
-            duration: packet.duration,
+            data,
+            frames,
+            duration,
         });
-        self.units_held += packet.duration;
         loop {
             self.settle();
-            if self.units_held <= SOUND_WAITING || shared.stale(generation) {
+            let room = self.units_held <= SOUND_WAITING
+                && self.units.len() <= UNITS_WAITING
+                && self.units_bytes <= UNITS_BYTES_WAITING;
+            if room || shared.stale(generation) {
                 return Ok(());
             }
             thread::sleep(Duration::from_millis(2));
@@ -1235,6 +1307,7 @@ impl SoundPath {
         self.waiting.clear();
         self.units.clear();
         self.units_held = 0.0;
+        self.units_bytes = 0;
         self.ending = false;
         self.based = false;
         // A fresh one each time: what the last one held belongs to the old position.
@@ -3312,6 +3385,56 @@ fn render_loop(
 
 #[cfg(test)]
 mod tests {
+
+    /// A Dolby Digital Plus frame of `blocks` blocks (1, 2, 3 or 6), `size` bytes long, of
+    /// the programme itself (`kind` 0) or of channels added to it (`kind` 1).
+    fn eac3_frame(kind: u8, blocks: u8, size: usize) -> Vec<u8> {
+        let words = size / 2 - 1;
+        let code = match blocks {
+            6 => 3,
+            n => n - 1,
+        };
+        let mut frame = vec![0u8; size];
+        frame[0] = 0x0B;
+        frame[1] = 0x77;
+        frame[2] = kind << 6 | (words >> 8) as u8 & 7;
+        frame[3] = words as u8;
+        frame[4] = code << 4; // 48 kHz
+        frame
+    }
+
+    #[test]
+    fn the_length_of_a_dolby_packet_is_read_from_the_stream() {
+        // The usual packet: one frame of six blocks.
+        assert_eq!(dolby_frames("eac3", &eac3_frame(0, 6, 768)), Some(1536));
+        // With Atmos: the programme's frame, then one that adds channels and no time.
+        let mut packet = eac3_frame(0, 6, 768);
+        packet.extend(eac3_frame(1, 6, 512));
+        assert_eq!(dolby_frames("eac3", &packet), Some(1536));
+        // Short frames, six to a packet.
+        let short: Vec<u8> = (0..6).flat_map(|_| eac3_frame(0, 1, 128)).collect();
+        assert_eq!(dolby_frames("eac3", &short), Some(1536));
+        assert_eq!(dolby_frames("eac3", &eac3_frame(0, 2, 128)), Some(512));
+        // Dolby Digital is always six blocks.
+        assert_eq!(
+            dolby_frames("ac3", &[0x0B, 0x77, 0, 0, 0, 0, 0, 0]),
+            Some(1536)
+        );
+    }
+
+    #[test]
+    fn a_packet_that_is_not_dolby_is_not_handed_on() {
+        assert_eq!(dolby_frames("eac3", &[]), None);
+        assert_eq!(dolby_frames("eac3", &[0xFF; 64]), None);
+        assert_eq!(dolby_frames("ac3", &[0xFF; 64]), None);
+        assert_eq!(dolby_frames("aac", &eac3_frame(0, 6, 768)), None);
+        // A frame that claims to be longer than the packet.
+        let mut cut = eac3_frame(0, 6, 768);
+        cut.truncate(100);
+        assert_eq!(dolby_frames("eac3", &cut), None);
+        // Nothing but frames of added channels: no time in it.
+        assert_eq!(dolby_frames("eac3", &eac3_frame(1, 6, 512)), None);
+    }
     use super::*;
 
     fn options(language: &str) -> Options {
