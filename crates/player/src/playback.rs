@@ -123,6 +123,9 @@ pub struct Options {
     pub night: bool,
     /// Voices louder when channels are folded down.
     pub clear_speech: bool,
+    /// Hand a Dolby stream to the output as it lies in the file, where the output takes one
+    /// (Android: a television or a receiver that decodes it, which keeps Dolby Atmos).
+    pub pass_on: bool,
     /// The sound output to play through, by its id; `None` for the one the system uses.
     pub sound_device: Option<String>,
     /// 0.0 to 1.0.
@@ -206,6 +209,8 @@ pub enum Command {
     SetNight(bool),
     /// Fold 5.1 down with the voices louder, or as usual.
     SetClearSpeech(bool),
+    /// Hand a Dolby stream to the output undecoded where it takes one, or decode it here.
+    SetPassOn(bool),
     /// Play the whole file this many dB louder (negative: quieter), to even it out with
     /// others. Reached gradually.
     SetLevel(f64),
@@ -741,6 +746,11 @@ struct Shared {
     night: AtomicBool,
     /// Clear speech, likewise.
     clear_speech: AtomicBool,
+    /// The user lets a stream be handed to the output undecoded.
+    pass_on: AtomicBool,
+    /// The output was offered one and would not have it: not offered again for this file,
+    /// or every seek would stop the sound to ask.
+    pass_on_refused: AtomicBool,
     /// The seek the reading thread has got to: behind `generation` while a newer one is on
     /// its way to it.
     reading_for: AtomicU64,
@@ -765,6 +775,8 @@ impl Shared {
             read_ahead: AtomicU64::new(0.0f64.to_bits()),
             night: AtomicBool::new(false),
             clear_speech: AtomicBool::new(false),
+            pass_on: AtomicBool::new(false),
+            pass_on_refused: AtomicBool::new(false),
             reading_for: AtomicU64::new(0),
             reading_since: AtomicU64::new(0),
             read_out: AtomicBool::new(false),
@@ -774,6 +786,17 @@ impl Shared {
 
     fn speed(&self) -> f64 {
         f64::from_bits(self.speed.load(Ordering::Relaxed))
+    }
+
+    /// Whether sound may be handed to the output undecoded now: the user lets it, the output
+    /// has not refused, and nothing is asked of the sound that only decoding it here can do
+    /// (another speed, night sound).
+    #[cfg(target_os = "android")]
+    fn passes_on(&self) -> bool {
+        self.pass_on.load(Ordering::Relaxed)
+            && !self.pass_on_refused.load(Ordering::Relaxed)
+            && !self.night.load(Ordering::Relaxed)
+            && (self.speed() - 1.0).abs() < 1e-3
     }
 
     /// What the reading thread is doing is no longer wanted: the player is closing, or a
@@ -996,11 +1019,82 @@ struct SoundPath {
     /// How fast the sound plays since the last flush; through `tempo` when not 1.
     speed: f64,
     tempo: Option<Tempo>,
+    /// The stream is handed to the output as it lies in the file, for the television or a
+    /// receiver to decode (see [`passable`]): the decoder then has nothing to do, and none
+    /// of what is done to decoded sound (speed, night sound, volume, mixing down) applies.
+    passed_on: bool,
+    /// Packets of such a stream the output had no room for yet, oldest first.
+    units: VecDeque<Unit>,
+    /// Seconds of sound in `units`.
+    units_held: f64,
+    /// Where a packet without a time of its own belongs: after the one before it.
+    next_pts: f64,
+}
+
+/// One packet of a stream handed on undecoded.
+struct Unit {
+    data: Vec<u8>,
+    frames: u32,
+    duration: f64,
+}
+
+/// The ways `track` can be handed to an output undecoded, the one that keeps most first.
+/// Empty when it is to be decoded here: it is not a kind an output takes, or decoding it
+/// loses nothing that handing it on would keep.
+#[cfg(target_os = "android")]
+fn passable(track: &AudioInfo) -> Vec<bsv_audio::Encoding> {
+    use bsv_audio::Encoding;
+    let atmos = track.profile.contains("Atmos");
+    // Two channels of Dolby Digital are two channels either way, and decoded here they can
+    // be evened out, slowed down and turned down. More than two, or objects, are worth handing
+    // on: a television's own decoder places them, and a receiver has speakers for them.
+    if !atmos && track.channels <= 2 {
+        return Vec::new();
+    }
+    match track.codec.as_str() {
+        "eac3" if atmos => vec![Encoding::Eac3Atmos, Encoding::Eac3],
+        "eac3" => vec![Encoding::Eac3],
+        "ac3" => vec![Encoding::Ac3],
+        _ => Vec::new(),
+    }
+}
+
+/// Whether `track` would be handed on undecoded if the sound were opened now.
+fn would_pass_on(track: &AudioInfo, shared: &Shared) -> bool {
+    #[cfg(target_os = "android")]
+    return shared.passes_on() && !passable(track).is_empty();
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (track, shared);
+        false
+    }
+}
+
+/// Offer the output one unit of an undecoded stream. Returns whether it was taken.
+fn hand_on(output: &mut AudioOutput, unit: &[u8], frames: u32) -> bool {
+    #[cfg(target_os = "android")]
+    return output.write_encoded(unit, frames);
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (output, unit, frames);
+        true
+    }
 }
 
 impl SoundPath {
-    fn open(source: &Source, track: &AudioInfo, device: Option<&str>) -> Result<SoundPath, String> {
-        let output = AudioOutput::open(track.sample_rate, device).map_err(|e| e.to_string())?;
+    fn open(
+        source: &Source,
+        track: &AudioInfo,
+        device: Option<&str>,
+        shared: &Shared,
+    ) -> Result<SoundPath, String> {
+        let handed_on = SoundPath::open_handing_on(track, shared);
+        let passed_on = handed_on.is_some();
+        let output = match handed_on {
+            Some(output) => output,
+            None => AudioOutput::open(track.sample_rate, track.channels as u16, device)
+                .map_err(|e| e.to_string())?,
+        };
         let format = output.format();
         let decoder = AudioDecoder::open(source, format.sample_rate, format.channels)
             .map_err(|e| e.to_string())?;
@@ -1014,15 +1108,121 @@ impl SoundPath {
             most_silence: MAX_LEADING_SILENCE,
             speed: 1.0,
             tempo: None,
+            passed_on,
+            units: VecDeque::new(),
+            units_held: 0.0,
+            next_pts: 0.0,
         })
+    }
+
+    /// An output that takes `track` undecoded, when it is to be handed on (see
+    /// [`would_pass_on`]) and what is connected takes it in one of the forms it can go in.
+    #[cfg(target_os = "android")]
+    fn open_handing_on(track: &AudioInfo, shared: &Shared) -> Option<AudioOutput> {
+        if !would_pass_on(track, shared) {
+            return None;
+        }
+        let force = bsv_audio::android::forced();
+        for encoding in passable(track) {
+            let rate = track.sample_rate;
+            match AudioOutput::open_encoded(encoding, rate, track.channels as u16, force) {
+                Ok(output) => return Some(output),
+                Err(e) => eprintln!("[info] sound: {e}: decoded here instead"),
+            }
+        }
+        shared.pass_on_refused.store(true, Ordering::Relaxed);
+        None
+    }
+
+    /// Only Android's output takes a stream undecoded.
+    #[cfg(not(target_os = "android"))]
+    fn open_handing_on(_track: &AudioInfo, _shared: &Shared) -> Option<AudioOutput> {
+        None
     }
 
     /// Hand the device whatever it has room for, and tell it when the last of the sound is in.
     fn settle(&mut self) {
+        if self.passed_on {
+            // What is left of the unit before, which the output may have taken only in part.
+            hand_on(&mut self.output, &[], 0);
+            while let Some(unit) = self.units.front() {
+                if !hand_on(&mut self.output, &unit.data, unit.frames) {
+                    break;
+                }
+                self.units_held = (self.units_held - unit.duration).max(0.0);
+                self.units.pop_front();
+            }
+            if self.ending && self.units.is_empty() {
+                self.output.set_ended();
+                self.ending = false;
+            }
+            return;
+        }
         settle(&mut self.output, &mut self.silence, &mut self.waiting);
         if self.ending && self.silence == 0 && self.waiting.is_empty() {
             self.output.set_ended();
             self.ending = false;
+        }
+    }
+
+    /// Seconds of sound held here that the device has had no room for yet.
+    fn held(&self) -> f64 {
+        if self.passed_on {
+            return self.units_held;
+        }
+        let format = self.output.format();
+        (self.silence + self.waiting.len()) as f64
+            / (format.sample_rate as f64 * format.channels.max(1) as f64)
+    }
+
+    /// Whether the path is of the kind `track` would be opened with now: handed on undecoded,
+    /// or decoded here. When it is not, the sound has to be opened again.
+    fn suits(&self, track: &AudioInfo, shared: &Shared) -> bool {
+        self.passed_on == would_pass_on(track, shared)
+    }
+
+    /// The next packet of the track, or `None` at its end: decoded and moved on towards the
+    /// device, or handed on as it is.
+    fn feed(
+        &mut self,
+        packet: Option<Packet>,
+        start: f64,
+        generation: u64,
+        shared: &Shared,
+    ) -> Result<(), String> {
+        if !self.passed_on {
+            self.decoder.send(packet).map_err(|e| e.to_string())?;
+            return self.pump(start, generation, shared);
+        }
+        let Some(packet) = packet else {
+            return Ok(());
+        };
+        let rate = self.output.format().sample_rate as f64;
+        let pts = packet.pts.unwrap_or(self.next_pts);
+        self.next_pts = pts + packet.duration;
+        if !self.based {
+            if pts + packet.duration <= start {
+                return Ok(()); // entirely before the starting point
+            }
+            // A packet cannot be cut into, nor silence put before it: it is heard from its
+            // own beginning, and time is counted from there. That is within a packet's
+            // length (a thirtieth of a second) of the place asked for, unless the track
+            // itself begins later than the picture.
+            self.output.set_base(pts, 1.0);
+            self.based = true;
+        }
+        self.units.push_back(Unit {
+            data: packet.data().to_vec(),
+            frames: (packet.duration * rate).round().max(1.0) as u32,
+            duration: packet.duration,
+        });
+        self.units_held += packet.duration;
+        loop {
+            self.settle();
+            if self.units_held <= SOUND_WAITING || shared.stale(generation) {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(2));
         }
     }
 
@@ -1033,11 +1233,16 @@ impl SoundPath {
         self.output.flush();
         self.silence = 0;
         self.waiting.clear();
+        self.units.clear();
+        self.units_held = 0.0;
         self.ending = false;
         self.based = false;
         // A fresh one each time: what the last one held belongs to the old position.
         self.tempo = None;
         self.speed = 1.0;
+        if self.passed_on {
+            return;
+        }
         let faster = (speed - 1.0).abs() > 1e-3;
         if faster || night {
             let format = self.output.format();
@@ -1331,8 +1536,16 @@ fn take_sound(
     from: &Source,
     device: Option<&str>,
     news: &Sender<FromReader>,
+    shared: &Shared,
 ) -> Result<(), String> {
     let track = from.audio_info().ok_or("the file has no sound")?;
+    // A track handed on undecoded has an output of its own kind, and so has the one after it.
+    if sound
+        .as_ref()
+        .is_some_and(|path| !path.suits(&track, shared))
+    {
+        *sound = None;
+    }
     match sound {
         Some(path) => {
             let format = path.output.format().clone();
@@ -1340,7 +1553,7 @@ fn take_sound(
                 .map_err(|e| e.to_string())?;
         }
         None => {
-            let path = SoundPath::open(from, &track, device)?;
+            let path = SoundPath::open(from, &track, device, shared)?;
             let _ = news.send(FromReader::Device(SoundSetup {
                 clock: path.output.clock(),
                 controls: path.output.controls(),
@@ -1374,10 +1587,8 @@ fn tend(
     let Some(file) = outside.as_mut().filter(|file| !file.ended) else {
         return;
     };
-    let format = path.output.format();
-    let ahead = (SOUND_AHEAD * format.sample_rate as f64) as usize * format.channels as usize;
     let began = Instant::now();
-    while path.silence + path.waiting.len() < ahead && !shared.stale(generation) {
+    while path.held() < SOUND_AHEAD && !shared.stale(generation) {
         // A little at a time, so the video's packets are not kept waiting; more while the
         // sound has yet to reach the place playback starts at, since nothing moves until then.
         let enough = Duration::from_millis(if path.based { 4 } else { 30 });
@@ -1385,15 +1596,9 @@ fn tend(
             return;
         }
         let over = match file.source.read() {
-            Ok(Read::Audio(packet)) => path
-                .decoder
-                .send(Some(packet))
-                .map_err(|e| e.to_string())
-                .and_then(|()| path.pump(start, generation, shared))
-                .err(),
+            Ok(Read::Audio(packet)) => path.feed(Some(packet), start, generation, shared).err(),
             Ok(Read::End) => {
-                let _ = path.decoder.send(None);
-                let _ = path.pump(start, generation, shared);
+                let _ = path.feed(None, start, generation, shared);
                 Some(String::new())
             }
             Ok(_) => None,
@@ -1557,7 +1762,7 @@ fn read_loop(mut source: Source, reading: Reading) {
     // The output device is opened here because its stream must stay on the thread that made it.
     let mut sound = None;
     if let Some(track) = source.audio_info().filter(|_| sound_wanted) {
-        match SoundPath::open(&source, &track, device.as_deref()) {
+        match SoundPath::open(&source, &track, device.as_deref(), &shared) {
             Ok(path) => {
                 let _ = setup.send(Some(SoundSetup {
                     clock: path.output.clock(),
@@ -1628,7 +1833,7 @@ fn read_loop(mut source: Source, reading: Reading) {
                 let opened = from
                     .audio_info()
                     .ok_or_else(|| "the track has gone".to_string())
-                    .and_then(|track| SoundPath::open(from, &track, device.as_deref()));
+                    .and_then(|track| SoundPath::open(from, &track, device.as_deref(), &shared));
                 match opened {
                     Ok(mut path) => {
                         if let Some(old) = &sound {
@@ -1671,7 +1876,13 @@ fn read_loop(mut source: Source, reading: Reading) {
                         .ok_or_else(|| "there is no such sound file".to_string())
                         .and_then(|file| Outside::open(file, index))
                         .and_then(|file| {
-                            take_sound(&mut sound, &file.source, device.as_deref(), &news)?;
+                            take_sound(
+                                &mut sound,
+                                &file.source,
+                                device.as_deref(),
+                                &news,
+                                &shared,
+                            )?;
                             // The video's own sound is no longer read.
                             source.no_audio();
                             outside = Some(file);
@@ -1682,7 +1893,9 @@ fn read_loop(mut source: Source, reading: Reading) {
                     source
                         .select_audio(index)
                         .map_err(|e| e.to_string())
-                        .and_then(|()| take_sound(&mut sound, &source, device.as_deref(), &news))
+                        .and_then(|()| {
+                            take_sound(&mut sound, &source, device.as_deref(), &news, &shared)
+                        })
                         .map(|()| outside = None)
                         .inspect_err(|_| {
                             if outside.is_some() {
@@ -1767,6 +1980,34 @@ fn read_loop(mut source: Source, reading: Reading) {
             }
             // Sound is silenced first: once the video thread sees the flush, the device's clock
             // no longer reports the old position.
+            // What is asked of the sound has changed since it was opened (another speed,
+            // night sound, the setting itself): a stream handed on undecoded is decoded
+            // here from now on, or the other way about, through an output opened anew.
+            let from = outside.as_ref().map_or(&source, |file| &file.source);
+            if let Some(track) = from.audio_info()
+                && sound
+                    .as_ref()
+                    .is_some_and(|path| !path.suits(&track, &shared))
+            {
+                let most_silence = sound.as_ref().map(|path| path.most_silence);
+                // The old output goes first: there is one track, and the new one needs it.
+                sound = None;
+                match SoundPath::open(from, &track, device.as_deref(), &shared) {
+                    Ok(mut path) => {
+                        path.most_silence = most_silence.unwrap_or(MAX_LEADING_SILENCE);
+                        let _ = news.send(FromReader::Device(SoundSetup {
+                            clock: path.output.clock(),
+                            controls: path.output.controls(),
+                            sound: Sound {
+                                track,
+                                device: path.output.format().clone(),
+                            },
+                        }));
+                        sound = Some(path);
+                    }
+                    Err(e) => eprintln!("[warn] playing on without sound: {e}"),
+                }
+            }
             if let Some(path) = &mut sound {
                 path.decoder
                     .set_clear_speech(shared.clear_speech.load(Ordering::Relaxed));
@@ -1794,12 +2035,7 @@ fn read_loop(mut source: Source, reading: Reading) {
             }
             // The video's own sound, unless a file next to it is playing instead.
             Ok(Read::Audio(packet)) => match sound.as_mut().filter(|_| outside.is_none()) {
-                Some(path) => path
-                    .decoder
-                    .send(Some(packet))
-                    .map_err(|e| e.to_string())
-                    .and_then(|()| path.pump(start, generation, &shared))
-                    .err(),
+                Some(path) => path.feed(Some(packet), start, generation, &shared).err(),
                 None => None,
             },
             Ok(Read::Subtitle(packet)) => {
@@ -1817,8 +2053,7 @@ fn read_loop(mut source: Source, reading: Reading) {
             Ok(Read::End) => {
                 video.push_control(Item::End);
                 if let Some(path) = sound.as_mut().filter(|_| outside.is_none()) {
-                    let _ = path.decoder.send(None);
-                    let _ = path.pump(start, generation, &shared);
+                    let _ = path.feed(None, start, generation, &shared);
                     path.finish(start);
                 }
                 idle = true;
@@ -2217,6 +2452,13 @@ fn render_loop(
     gpu.resize(size.0, size.1);
 
     let shared = Arc::new(Shared::new(options.interpolation));
+    // Known before the sound is opened, which decides by them whether the stream can be
+    // handed on undecoded. (The commands further down still set each of them in turn.)
+    shared.pass_on.store(options.pass_on, Ordering::Relaxed);
+    shared.night.store(options.night, Ordering::Relaxed);
+    shared
+        .speed
+        .store(options.speed.to_bits(), Ordering::Relaxed);
     let stream = options.opened.file().is_none();
     let mut source = match &options.opened {
         Opened::File(path) => Source::open(path)?,
@@ -2488,6 +2730,14 @@ fn render_loop(
                         clear_speech = wanted;
                         shared.clear_speech.store(wanted, Ordering::Relaxed);
                         // The sound is made again from here with the new mix.
+                        jump = Some((timeline.position(), None, None, None));
+                    }
+                }
+                Ok(Command::SetPassOn(wanted)) => {
+                    if wanted != shared.pass_on.swap(wanted, Ordering::Relaxed) {
+                        // Asked for again, the output is offered the stream again.
+                        shared.pass_on_refused.store(false, Ordering::Relaxed);
+                        // The sound is opened again from here, the other way.
                         jump = Some((timeline.position(), None, None, None));
                     }
                 }
@@ -3083,6 +3333,7 @@ mod tests {
             picture: Picture::default(),
             night: false,
             clear_speech: false,
+            pass_on: false,
             sound_device: None,
             volume: 1.0,
             muted: false,

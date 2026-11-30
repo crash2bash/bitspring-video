@@ -7,14 +7,27 @@
 //!
 //! One thread feeds samples in ([`AudioOutput::write`]); the device's callback takes them out.
 //! Between them is a lock-free ring, so the callback never waits for anything.
+//!
+//! On Android the output is the system's own `AudioTrack` instead (`android.rs`): it is the
+//! one door through which a stream can also be handed on undecoded, for the television or a
+//! receiver to decode, which is how Dolby Atmos reaches them. The clock is read the same way.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+#[cfg(not(target_os = "android"))]
+use std::time::Duration;
+use std::time::Instant;
 
+#[cfg(not(target_os = "android"))]
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
+#[cfg(target_os = "android")]
+pub mod android;
+#[cfg(target_os = "android")]
+pub use android::{AudioOutput, Encoding, devices};
+
 /// Samples kept ready for the device, in seconds.
+#[cfg(not(target_os = "android"))]
 const BUFFER_SECONDS: f64 = 1.0;
 /// With no callback for this long the device is taken to have stopped.
 const STALE_NS: u64 = 500_000_000;
@@ -51,6 +64,8 @@ struct Shared {
     rate: u32,
 
     playing: AtomicBool,
+    // Android's track is emptied by a call, not by its callback.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     flush: AtomicBool,
     ended: AtomicBool,
     /// Linear gain as `f32` bits.
@@ -76,6 +91,30 @@ struct Shared {
 }
 
 impl Shared {
+    /// Nothing playing yet, at `rate` frames a second.
+    #[cfg(target_os = "android")]
+    fn new(rate: u32) -> Shared {
+        Shared {
+            epoch: Instant::now(),
+            rate,
+            playing: AtomicBool::new(false),
+            flush: AtomicBool::new(false),
+            ended: AtomicBool::new(false),
+            gain: AtomicU32::new(1.0f32.to_bits()),
+            base: AtomicU64::new(0),
+            has_base: AtomicBool::new(false),
+            speed: AtomicU64::new(1.0f64.to_bits()),
+            underruns: AtomicU64::new(0),
+            lost: AtomicBool::new(false),
+            sequence: AtomicU64::new(0),
+            before: AtomicU64::new(0),
+            total: AtomicU64::new(0),
+            heard_at: AtomicU64::new(0),
+            latency: AtomicU64::new(0),
+            running: AtomicBool::new(false),
+        }
+    }
+
     fn publish(&self, a: Anchor) {
         self.sequence.fetch_add(1, Ordering::AcqRel);
         self.before.store(a.before, Ordering::Relaxed);
@@ -151,6 +190,10 @@ pub struct Format {
     pub device: String,
     pub sample_rate: u32,
     pub channels: u16,
+    /// The stream is handed to the device as it lies in the file, for the device (or what is
+    /// connected to it) to decode: what it is handed as, such as "Dolby Digital Plus with
+    /// Atmos". `None` for sound decoded here, which is all there is outside Android.
+    pub passed_on: Option<String>,
 }
 
 /// A sound output the system offers.
@@ -161,6 +204,7 @@ pub struct Device {
     pub name: String,
 }
 
+#[cfg(not(target_os = "android"))]
 fn name_of(device: &cpal::Device) -> String {
     device
         .description()
@@ -170,6 +214,7 @@ fn name_of(device: &cpal::Device) -> String {
 
 /// The outputs there are now, in the system's order, and the name of the one the system
 /// itself sends sound to.
+#[cfg(not(target_os = "android"))]
 pub fn devices() -> (Vec<Device>, Option<String>) {
     let host = cpal::default_host();
     let all = host
@@ -188,6 +233,7 @@ pub fn devices() -> (Vec<Device>, Option<String>) {
     (all, system)
 }
 
+#[cfg(not(target_os = "android"))]
 pub struct AudioOutput {
     // Dropped first, which stops the callback.
     _stream: cpal::Stream,
@@ -196,14 +242,22 @@ pub struct AudioOutput {
     format: Format,
 }
 
+#[cfg(not(target_os = "android"))]
 impl AudioOutput {
     /// Open the output `chosen` names by its [`Device::id`], or the one the system sends sound
     /// to when it is `None` or not connected now; at `preferred_rate` when it offers that rate.
     ///
     /// Asking for the track's own rate lets the device run at it, so nothing is resampled. The
     /// system's own output is followed when the system moves to another one; a chosen one is
-    /// not, and reports [`lost`](Self::lost) when it goes away.
-    pub fn open(preferred_rate: u32, chosen: Option<&str>) -> Result<AudioOutput, Error> {
+    /// not, and reports [`lost`](Self::lost) when it goes away. `track_channels` is how many
+    /// channels the track has: the device's own count is used here whatever that is, and what
+    /// does not fit is mixed down by the caller.
+    pub fn open(
+        preferred_rate: u32,
+        track_channels: u16,
+        chosen: Option<&str>,
+    ) -> Result<AudioOutput, Error> {
+        let _ = track_channels;
         let err = |e: cpal::Error| Error(e.to_string());
         let host = cpal::default_host();
         let picked = chosen.and_then(|id| {
@@ -330,6 +384,7 @@ impl AudioOutput {
             device: name,
             sample_rate: rate,
             channels: channels as u16,
+            passed_on: None,
         };
         Ok(AudioOutput {
             _stream: stream,
@@ -409,6 +464,7 @@ impl AudioOutput {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 impl Drop for AudioOutput {
     /// A clock left over from this output tells no time once it is gone.
     fn drop(&mut self) {

@@ -64,6 +64,10 @@ pub struct Preferences {
     pub level_loudness: bool,
     /// When 5.1 is folded down to stereo, the voices (the centre) louder and the rest quieter.
     pub clear_speech: bool,
+    /// A Dolby stream handed to the output as it lies in the file, where the output takes
+    /// one, for the television or a receiver to decode: what keeps Dolby Atmos. Only
+    /// Android's output takes one.
+    pub sound_pass_on: bool,
     /// Keys given to actions other than their usual ones (see `keys`), by action; an empty
     /// key for an action left without one.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -102,6 +106,7 @@ impl Default for Preferences {
             sound_device_name: String::new(),
             level_loudness: true,
             clear_speech: false,
+            sound_pass_on: true,
             keys: BTreeMap::new(),
             skip_segments: "button".into(),
         }
@@ -239,6 +244,7 @@ impl Preferences {
             }
             "keys" => self.keys.clear(),
             "clearSpeech" => self.clear_speech = matches!(value.trim(), "1" | "true"),
+            "soundPassOn" => self.sound_pass_on = matches!(value.trim(), "1" | "true"),
             "levelLoudness" => self.level_loudness = matches!(value.trim(), "1" | "true"),
             "skipSegments" => self.skip_segments = value.trim().to_string(),
             _ => return false,

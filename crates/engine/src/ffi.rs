@@ -83,6 +83,7 @@ pub struct bsv_packet {
     pub avpacket: *mut c_void,
     pub kind: c_int,
     pub duration: c_double,
+    pub pts: c_double,
 }
 
 #[repr(C)]
@@ -208,6 +209,7 @@ unsafe extern "C" {
     pub fn bsv_source_read(s: *mut bsv_source, out: *mut bsv_packet) -> c_int;
     pub fn bsv_source_seek(s: *mut bsv_source, seconds: c_double) -> c_int;
     pub fn bsv_packet_free(avpacket: *mut c_void);
+    pub fn bsv_packet_data(avpacket: *mut c_void, size: *mut c_int) -> *const u8;
 
     pub fn bsv_source_track_count(s: *const bsv_source) -> c_int;
     pub fn bsv_source_track(s: *const bsv_source, n: c_int, out: *mut bsv_track) -> c_int;

@@ -1,6 +1,5 @@
 package app.bitspring.video
 
-import android.content.Context
 import android.view.Surface
 
 /**
@@ -17,7 +16,7 @@ object Core {
 
     /** Returns the player, to be given to every other function and at last to [destroy]. */
     @JvmStatic
-    external fun create(context: Context, settings: String, cache: String, sound: Boolean): Long
+    external fun create(settings: String, cache: String, sound: Boolean): Long
 
     @JvmStatic
     external fun destroy(host: Long)

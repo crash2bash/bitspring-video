@@ -85,6 +85,7 @@ struct bsv_packet {
     void *avpacket;     // owned by the receiver: pass to a decoder or to bsv_packet_free
     int kind;           // enum bsv_packet_kind
     double duration;    // seconds of content in the packet
+    double pts;         // seconds from the start of the file; not a number when the file does not say
 };
 
 struct bsv_frame {
@@ -114,6 +115,9 @@ int bsv_source_read(bsv_source *s, struct bsv_packet *out);
 // Jump to the keyframe at or before `seconds`.
 int bsv_source_seek(bsv_source *s, double seconds);
 void bsv_packet_free(void *avpacket);
+// The packet's contents as they lie in the file, for sound that is handed on undecoded.
+// Valid until the packet is freed or given to a decoder.
+const uint8_t *bsv_packet_data(void *avpacket, int *size);
 
 int bsv_source_track_count(const bsv_source *s);
 // Fills `out` with the n-th track (0-based); returns 0 when there is none.

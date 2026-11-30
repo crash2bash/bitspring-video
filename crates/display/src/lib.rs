@@ -126,6 +126,8 @@ pub fn display(id: u64) -> Result<Option<Display>, Error> {
 }
 
 /// Inputs to [`resolve_luminance`], each optional.
+// Used where the system is asked about the display here; on Android the application asks.
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct LuminanceHints {
     pub os_peak: Option<f32>,
@@ -135,6 +137,7 @@ pub(crate) struct LuminanceHints {
     pub headroom: Option<f32>,
 }
 
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 /// Pick the luminance range to map content to, from the best source available.
 pub(crate) fn resolve_luminance(edid: Option<&Edid>, hints: LuminanceHints) -> Luminance {
     let hdr = edid.and_then(|e| e.hdr);

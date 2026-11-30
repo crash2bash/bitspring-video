@@ -120,6 +120,7 @@ struct Session {
     path: String,
     logged_media: String,
     logged_signal: String,
+    logged_sound: String,
     /// Shown for a while when the file was picked up where it was left.
     resume_note: Option<ResumeNote>,
     /// Its opening and credits, and what is done about them.
@@ -428,6 +429,7 @@ impl Host {
             picture: self.picture,
             night: self.prefs.night_mode,
             clear_speech: self.prefs.clear_speech,
+            pass_on: self.prefs.sound_pass_on,
             sound_device: self.prefs.sound_output(),
             volume: self.volume,
             muted: self.muted,
@@ -461,6 +463,7 @@ impl Host {
             path: path.to_string(),
             logged_media: String::new(),
             logged_signal: String::new(),
+            logged_sound: String::new(),
             resume_note: recalled.start.map(ResumeNote::new),
             skips: Skips::new(path, Preferences::print_cache(&self.preferences_path)),
             leveller: bitspring_video::levels::Leveller::new(
@@ -495,6 +498,7 @@ impl Host {
             "dolbyVision" => self.send(Command::SetDolbyVision(self.prefs.dolby_vision)),
             "nightMode" => self.send(Command::SetNight(self.prefs.night_mode)),
             "clearSpeech" => self.send(Command::SetClearSpeech(self.prefs.clear_speech)),
+            "soundPassOn" => self.send(Command::SetPassOn(self.prefs.sound_pass_on)),
             "levelLoudness" => {
                 let on = self.prefs.level_loudness;
                 let cache = Preferences::print_cache(&self.preferences_path);
@@ -721,6 +725,15 @@ impl Host {
                     }
                 }
             }
+            // Which way the sound goes is the thing to know on a television: decoded here, or
+            // handed on for it to decode.
+            if let Some(sound) = &status.sound {
+                let path = report::sound_path(&sound.track, &sound.device);
+                if path != session.logged_sound {
+                    say(&format!("Sound:   {path}"));
+                    session.logged_sound = path;
+                }
+            }
             // Going on to the next file by itself is for when files go on by themselves.
             skip_action = session.skips.tick(
                 &status,
@@ -876,8 +889,7 @@ unsafe fn host<'a>(host: jlong) -> &'a mut Host {
     unsafe { &mut *(host as *mut Host) }
 }
 
-/// Create the player. `context`: the application, for the sound output to find the system's
-/// sound service by. `settings`: the file preferences are kept in. `cache`: a folder for
+/// Create the player. `settings`: the file preferences are kept in. `cache`: a folder for
 /// what can be made again. `sound`: false to play silently.
 ///
 /// # Safety
@@ -886,7 +898,6 @@ unsafe fn host<'a>(host: jlong) -> &'a mut Host {
 pub unsafe extern "system" fn Java_app_bitspring_video_Core_create(
     env: *mut JNIEnv,
     _class: jclass,
-    context: jobject,
     settings: jstring,
     cache: jstring,
     sound: jboolean,
@@ -897,17 +908,22 @@ pub unsafe extern "system" fn Java_app_bitspring_video_Core_create(
     ONCE.call_once(|| {
         terminal_to_log();
         bsv_engine::log_to_stderr_up_to(LogLevel::Info);
-        // The sound library asks the system which outputs there are, through Java: it needs
-        // the virtual machine and the application to do it with.
-        // SAFETY: `env` is live; the application object is kept for the process's lifetime.
+        // Sound goes out through the application's `SoundOut`, which holds the system's
+        // AudioTrack: found here, on a thread of the application's, where its classes are
+        // known by name.
+        // SAFETY: `env` is live; the class reference is turned into a lasting one inside.
         unsafe {
             let functions = &**env;
-            let mut machine = std::ptr::null_mut();
-            if let (Some(get_machine), Some(keep)) = (functions.GetJavaVM, functions.NewGlobalRef)
-                && get_machine(env, &mut machine) == 0
-            {
-                let application = keep(env, context);
-                ndk_context::initialize_android_context(machine.cast(), application.cast());
+            if let Some(find) = functions.FindClass {
+                let class = find(env, c"app/bitspring/video/SoundOut".as_ptr());
+                if class.is_null() {
+                    if let Some(clear) = functions.ExceptionClear {
+                        clear(env);
+                    }
+                    say("[error] the application has no sound output: playing without sound");
+                } else if let Err(e) = bsv_audio::android::connect(env.cast(), class.cast()) {
+                    say(&format!("[error] {e}: playing without sound"));
+                }
             }
             // Where the small pictures over the seek bar and the like are put.
             if let Some(cache) = &cache {

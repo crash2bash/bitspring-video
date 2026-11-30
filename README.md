@@ -192,14 +192,29 @@ Subtitles are drawn by the same libass code into a see-through window above the 
 A decoder of the device's that takes packets and gives no picture, or fails before its
 first, is replaced by the system's software one, from the same packets.
 
+Sound there goes out through the system's own AudioTrack, two ways. Decoded by FFmpeg, as on
+the other systems, with everything the player does to sound (evening out, night sound, clear
+speech, speed): in two channels through a television's speakers, in as many as a receiver on
+HDMI says it takes. Or handed on undecoded, exactly as it lies in the file, for the
+television or the receiver to decode: Dolby Digital and Dolby Digital Plus, when what is
+connected says it takes them and the track has more than two channels or carries Dolby Atmos.
+That is the only way Atmos is kept, since its objects travel inside Dolby Digital Plus and
+nobody but a licensed decoder unpacks them. A stream handed on is not the player's to change:
+it is not evened out, not made quieter (the television's own volume does that), and at
+another speed or with night sound it is decoded here instead. The setting is on unless
+switched off (`set soundPassOn 0`), and the log says which way the sound went (`Sound:`).
+Dolby TrueHD and DTS are decoded here: their channels are kept, TrueHD's Atmos is not.
+
 What has been seen to work there, in the Android TV emulator only: H.264 and 8-bit HEVC
 playing in time with the clock, pause, seeking with the remote's keys, text subtitles in two
-scripts, a film picked up where it was left, the next file starting when one ends, and the
-loudness measured. Sound is decoded by FFmpeg and played as plain channels. Not yet built:
-sound passed on as it is (which Dolby Atmos needs), the interface (there is one line of text),
-choosing files on the device, pictures decoded in software, frame-rate matching. Not yet seen
-on a real device at all: HDR10, Dolby Vision, and any chip's own decoder. The emulator's
-decoders take neither 10-bit video nor HDR.
+scripts, a film picked up where it was left, the next file starting when one ends, the
+loudness measured, and decoded sound through AudioTrack with the clock read from it. The
+emulator takes no stream undecoded, so of that road only the refusal has been seen: offered
+5.1 Dolby Digital Plus it said no, and the sound was decoded and folded down to two channels.
+Not yet built: the interface (there is one line of text), choosing files on the device,
+pictures decoded in software, frame-rate matching, TrueHD and DTS handed on. Not yet seen on
+a real device at all: HDR10, Dolby Vision, any chip's own decoder, and a stream handed on
+undecoded, Atmos with it. The emulator's decoders take neither 10-bit video nor HDR.
 
 Not there yet: playing from the network, bitstream passthrough to a receiver.
 
@@ -219,7 +234,8 @@ the signal panel offers the choice, and it is remembered.
   A small C bridge in `c/`, a safe Rust API on top. `shaders/artcnn` holds the upscaler's
   shaders as they are in ArtCNN at commit 0837e53, with its licence (MIT) beside them; `rife`
   holds the model that makes frames in between and the one layer of it ncnn lacks (MIT).
-- `crates/audio`: sound output and the playback clock.
+- `crates/audio`: sound output and the playback clock. On Android that is the system's
+  AudioTrack (`src/android.rs`), held for it by the application's `SoundOut`.
 - `crates/player`: the window and the playback threads. A library as well as a program, so
   that the Windows application can carry the same player. `queue.rs` is what plays after what
   (folders, playlists), `sidecars.rs` finds the subtitle and sound files that belong to a video.
@@ -315,7 +331,8 @@ set. The application is built for Android 9 and later.
 `scripts/android/try.sh <file on the device>` builds, installs on whatever `adb` sees, plays
 the file and prints what the player logged (`adb logcat -s BitSpringVideo`).
 `adb shell setprop debug.bsv.decoder <name>` has one decoder used for every video, to find
-out what a device's decoders do.
+out what a device's decoders do; `adb shell setprop debug.bsv.passthrough force` has a Dolby
+stream offered to an output that does not say it takes one.
 
 ## Running
 

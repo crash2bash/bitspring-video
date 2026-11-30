@@ -4,6 +4,11 @@ description = "Sound output and the playback clock that video is synchronised to
 edition.workspace = true
 version.workspace = true
 
-[dependencies]
+# Everywhere but Android: the device's callback, fed through a ring.
+[target.'cfg(not(target_os = "android"))'.dependencies]
 cpal = "0.18"
 rtrb = "0.4"
+
+# Android: the system's AudioTrack, reached through the application (see src/android.rs).
+[target.'cfg(target_os = "android")'.dependencies]
+jni-sys = "0.3"

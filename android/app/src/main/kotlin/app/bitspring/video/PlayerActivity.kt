@@ -81,8 +81,8 @@ class PlayerActivity : Activity() {
         frame.addView(note, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
         setContentView(frame)
 
+        SoundOut.prepare(applicationContext)
         host = Core.create(
-            applicationContext,
             File(filesDir, "settings.json").path,
             cacheDir.path,
             intent.getBooleanExtra("sound", true),

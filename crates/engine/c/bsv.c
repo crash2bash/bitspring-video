@@ -443,6 +443,13 @@ int bsv_source_audio_info(const bsv_source *s, struct bsv_audio_info *out)
     return 1;
 }
 
+const uint8_t *bsv_packet_data(void *avpacket, int *size)
+{
+    const AVPacket *pkt = avpacket;
+    *size = pkt->size > 0 ? pkt->size : 0;
+    return pkt->data;
+}
+
 void bsv_packet_free(void *avpacket)
 {
     AVPacket *pkt = avpacket;
@@ -480,6 +487,7 @@ int bsv_source_read(bsv_source *s, struct bsv_packet *out)
                                         : BSV_PACKET_SUBTITLE2;
         out->duration = pkt->duration > 0 ? pkt->duration * av_q2d(st->time_base)
                                           : st == s->video ? s->video_frame_time : 0.02;
+        out->pts = pkt->pts != AV_NOPTS_VALUE ? pkt->pts * av_q2d(st->time_base) - s->origin : NAN;
         return 1;
     }
 }

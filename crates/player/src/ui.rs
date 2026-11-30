@@ -367,6 +367,7 @@ struct SettingsState {
     /// Every action and its key.
     keys: Vec<crate::keys::Binding>,
     clear_speech: bool,
+    sound_pass_on: bool,
     level_loudness: bool,
     /// "button", "auto", "off".
     skip_segments: String,
@@ -504,6 +505,8 @@ struct SoundState {
     device: String,
     device_rate: u32,
     device_channels: u16,
+    /// The stream goes to the device undecoded: what it is handed on as.
+    passed_on: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -616,6 +619,7 @@ impl State {
             night_mode: prefs.night_mode,
             keys: crate::keys::bindings(&prefs.keys),
             clear_speech: prefs.clear_speech,
+            sound_pass_on: prefs.sound_pass_on,
             level_loudness: prefs.level_loudness,
             skip_segments: prefs.skip_segments.clone(),
             sound_device: prefs.sound_device.clone(),
@@ -779,6 +783,7 @@ impl State {
             device: s.device.device.clone(),
             device_rate: s.device.sample_rate,
             device_channels: s.device.channels,
+            passed_on: s.device.passed_on.clone(),
         });
 
         State {
@@ -832,7 +837,15 @@ impl State {
             skip,
             skipped,
             // Tenths: the note says it to one place.
-            level_gain: level_gain.map(|g| (g * 10.0).round() / 10.0),
+            // A stream handed on undecoded is as loud as it was made: nothing is evened out.
+            level_gain: level_gain
+                .filter(|_| {
+                    status
+                        .sound
+                        .as_ref()
+                        .is_none_or(|s| s.device.passed_on.is_none())
+                })
+                .map(|g| (g * 10.0).round() / 10.0),
             level_measuring,
             sleep,
             display: display_state,

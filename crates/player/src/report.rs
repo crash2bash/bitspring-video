@@ -290,6 +290,13 @@ pub fn sound_track(track: &AudioInfo) -> String {
 
 /// The sound's path: the track, the device, and what had to be changed in between.
 pub fn sound_path(track: &AudioInfo, device: &bsv_audio::Format) -> String {
+    if let Some(passed_on) = &device.passed_on {
+        return format!(
+            "{}  ->  {} (handed on undecoded, as {passed_on})",
+            sound_track(track),
+            device.device
+        );
+    }
     let mut changes = Vec::new();
     if track.channels > device.channels as u32 {
         changes.push(format!(

@@ -360,12 +360,29 @@ pub struct Packet {
     ptr: NonNull<c_void>,
     /// Seconds of content inside.
     pub duration: f64,
+    /// Where it belongs, in seconds from the start of the file, when the file says.
+    pub pts: Option<f64>,
 }
 
 // SAFETY: an AVPacket is plain reference-counted data with no thread affinity.
 unsafe impl Send for Packet {}
 
 impl Packet {
+    /// The contents as they lie in the file: what a device that decodes the sound itself is
+    /// handed.
+    pub fn data(&self) -> &[u8] {
+        let mut size: c_int = 0;
+        // SAFETY: we own the packet; the bytes live as long as it does, which the borrow holds.
+        unsafe {
+            let data = ffi::bsv_packet_data(self.ptr.as_ptr(), &mut size);
+            if data.is_null() || size <= 0 {
+                &[]
+            } else {
+                std::slice::from_raw_parts(data, size as usize)
+            }
+        }
+    }
+
     fn into_raw(self) -> *mut c_void {
         let ptr = self.ptr.as_ptr();
         std::mem::forget(self);
@@ -703,6 +720,7 @@ impl Source {
             avpacket: std::ptr::null_mut(),
             kind: 0,
             duration: 0.0,
+            pts: f64::NAN,
         };
         // SAFETY: `out` is a valid out-pointer.
         match unsafe { ffi::bsv_source_read(self.ptr.as_ptr(), &mut out) } {
@@ -712,6 +730,7 @@ impl Source {
                 let packet = Packet {
                     ptr,
                     duration: out.duration,
+                    pts: (!out.pts.is_nan()).then_some(out.pts),
                 };
                 Ok(match out.kind {
                     1 => Read::Video(packet),
