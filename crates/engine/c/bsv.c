@@ -297,6 +297,26 @@ fail:
     return NULL;
 }
 
+// A video's sound alone, for listening to it beside playback: its picture and subtitles are
+// never read, though the picture's stream still guides seeking. Times are on the player's
+// timeline. `duration` receives the file's length in seconds, 0 when unknown.
+bsv_source *bsv_source_open_listening(const char *url, double *duration, char *error, int error_len)
+{
+    bsv_source *s = bsv_source_open(url, error, error_len);
+    if (!s)
+        return NULL;
+    if (!s->audio) {
+        set_error(error, error_len, "the file has no sound", 0);
+        bsv_source_close(s);
+        return NULL;
+    }
+    s->subtitle = NULL;
+    for (unsigned i = 0; i < s->fmt->nb_streams; i++)
+        s->fmt->streams[i]->discard = s->fmt->streams[i] == s->audio ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
+    *duration = s->fmt->duration > 0 ? s->fmt->duration / (double) AV_TIME_BASE : 0;
+    return s;
+}
+
 int bsv_source_has_video(const bsv_source *s)
 {
     return s->video != NULL;

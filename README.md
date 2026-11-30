@@ -92,6 +92,18 @@ Early. What works today, on the Mac:
   A file that marks only its credits gets the film before them as a first, nameless chapter.
   Tried on Blu-ray rips (Avant Title, Opening, A Part ...) and streaming-service files (Recap,
   Intro, End Credits)
+- Openings and credits of a series: a button over the picture skips them ("Next episode"
+  when nothing follows the credits), or, if chosen in the settings, they are skipped as they
+  begin, with a way back. They are found by the chapters' names (Opening, OP, Intro, Ending,
+  ED, Credits, and the Russian and Japanese words for them), and otherwise by the sound: the
+  start and the end of an episode (about ten minutes and eight) are listened to without the
+  picture and compared with the episodes beside it in the folder, as a fingerprint of 32 bits
+  every 46 ms (Haitsma and Kalker's). What two episodes share for 15 s to 3.5 min at the
+  start is the opening, and up to 15 min at the end the credits. Each file is listened to
+  once, in a few seconds, and kept as about 100 KB among the caches. Tried on The Day of the
+  Jackal (openings found by sound, 1:15 to 2:16), Cyberpunk Edgerunners 2 (4K, chapters and
+  sound agree on the opening) and The Promised Neverland (both by sound). A film alone, or a
+  series whose opening sounds different in every episode, gets no button
 - The system's media keys: the play key, the next and previous track keys, headphone taps and
   the system's own media controls (Control Center on the Mac, the media overlay on Windows),
   which also show what is playing and its chapter. In a film a track is a chapter: "next"
@@ -222,6 +234,7 @@ bitspring-video <a> <b> <list.m3u8> play these in this order
 bitspring-video --displays          what each connected display can do
 bitspring-video --sound-outputs     the sound outputs there are, and the ids the settings keep
 bitspring-video --info <file>       what the file is and how it would be shown
+bitspring-video --skips <file>      where its opening and credits are, and how that was found
 bitspring-video --hdr passthrough <file>
 bitspring-video --audio-delay 80 <file>     the TV or receiver delays sound by 80 ms
 ```

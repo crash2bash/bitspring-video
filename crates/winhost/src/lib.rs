@@ -20,6 +20,7 @@ use bitspring_video::prefs::{self, Preferences};
 use bitspring_video::queue::{Arrived, Queue};
 use bitspring_video::report;
 use bitspring_video::sidecars;
+use bitspring_video::skips::{self, Skips};
 use bitspring_video::steps;
 use bitspring_video::ui::{self, PictureChange, Playing, Request, State, View};
 use bsv_display::policy::HdrMode;
@@ -91,6 +92,8 @@ struct Session {
     logged_signal: String,
     /// Shown for a while when the file was picked up where it was left.
     resume_note: Option<ResumeNote>,
+    /// Its opening and credits, and what is done about them.
+    skips: Skips,
 }
 
 pub struct Host {
@@ -328,6 +331,15 @@ impl Host {
         }
     }
 
+    /// Do what skipping the opening or the credits came to.
+    fn skip(&mut self, action: Option<skips::Action>) {
+        match action {
+            Some(skips::Action::Seek(at)) => self.send(Command::SeekTo(at)),
+            Some(skips::Action::Next) => self.go(self.queue.next()),
+            None => {}
+        }
+    }
+
     fn play(&mut self, path: &str) {
         self.close();
         self.recent = None;
@@ -396,6 +408,7 @@ impl Host {
             logged_media: String::new(),
             logged_signal: String::new(),
             resume_note: recalled.start.map(ResumeNote::new),
+            skips: Skips::new(path, Preferences::print_cache(&self.preferences_path)),
         });
     }
 
@@ -458,6 +471,20 @@ impl Host {
                 }
             }
             Some(Request::SoundDevices) => self.devices = None,
+            Some(Request::SkipSegment) => {
+                let next = self.queue.next().is_some();
+                let action = self.session.as_mut().and_then(|session| {
+                    let status = session.player.status();
+                    session.skips.press(&status, next)
+                });
+                self.skip(action);
+            }
+            Some(Request::SkipBack) => {
+                let back = self.session.as_mut().and_then(|s| s.skips.back());
+                if let Some(at) = back {
+                    self.send(Command::SeekTo(at));
+                }
+            }
             Some(Request::SaveFrame) => {
                 if let Some(session) = &self.session {
                     let at = session.player.status().position;
@@ -550,6 +577,11 @@ impl Host {
         let shown = self.shown_display();
         let mut failed = None;
         let mut json = None;
+        // The episodes beside this one, to find its opening and credits by.
+        let neighbours = self.queue.neighbours();
+        let has_next = self.queue.next().is_some();
+        let skip_mode = skips::Mode::parse(&self.prefs.skip_segments);
+        let mut skip_action = None;
         if let Some(session) = &mut self.session {
             let status = session.player.status();
             if let Some(e) = &status.error {
@@ -580,6 +612,16 @@ impl Host {
                     }
                 }
             }
+            // Going on to the next file by itself is for when files go on by themselves.
+            skip_action = session.skips.tick(
+                &status,
+                &neighbours,
+                has_next && self.prefs.auto_next,
+                skip_mode,
+            );
+            for line in session.skips.news() {
+                bsv_engine::log_line(&line);
+            }
             let state = State::new(View {
                 playing: Some(Playing {
                     file_name: &session.file_name,
@@ -589,6 +631,8 @@ impl Host {
                         .resume_note
                         .as_mut()
                         .and_then(|note| note.showing(status.stats.output_transfer.is_some())),
+                    skip: session.skips.state(&status, has_next, skip_mode),
+                    skipped: session.skips.undone(),
                 }),
                 display: &shown,
                 reported_peak: self.display.luminance.peak_nits,
@@ -606,6 +650,7 @@ impl Host {
             });
             json = serde_json::to_string(&state).ok();
         }
+        self.skip(skip_action);
         if let Some(error) = failed {
             bsv_engine::log_line(&format!("[error] {error}"));
             self.close();

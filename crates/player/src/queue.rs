@@ -139,6 +139,21 @@ pub fn labels(stems: &[String]) -> Vec<String> {
 // ---- Folders and playlist files ---------------------------------------------------------------
 
 /// The videos in a folder, in the order of their names. `keep` is listed whatever its ending.
+/// The videos beside `file` in its folder that read as the same series: the next by name,
+/// then the previous.
+pub fn series_around(file: &Path) -> Vec<PathBuf> {
+    let folder = match file.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    };
+    let mut queue = Queue {
+        items: videos_in(folder, Some(file)),
+        ..Queue::default()
+    };
+    queue.current = queue.items.iter().position(|i| i == file);
+    queue.neighbours()
+}
+
 fn videos_in(folder: &Path, keep: Option<&Path>) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return Vec::new();
@@ -712,6 +727,27 @@ impl Queue {
             Some(Kind::Folder | Kind::List) => self.source.as_deref(),
             _ => None,
         }
+    }
+
+    /// The files on either side of this one that read as the same series by their names:
+    /// the next, then the previous.
+    pub fn neighbours(&self) -> Vec<PathBuf> {
+        let Some(at) = self.current else {
+            return Vec::new();
+        };
+        let this = stem_of(&self.items[at]);
+        let mut out = Vec::new();
+        if let Some(next) = self.items.get(at + 1)
+            && continues(&this, &stem_of(next))
+        {
+            out.push(next.clone());
+        }
+        if let Some(before) = at.checked_sub(1).and_then(|b| self.items.get(b))
+            && continues(&stem_of(before), &this)
+        {
+            out.push(before.clone());
+        }
+        out
     }
 
     pub fn next(&self) -> Option<usize> {

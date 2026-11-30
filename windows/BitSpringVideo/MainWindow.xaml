@@ -113,6 +113,44 @@
             </StackPanel>
         </Border>
 
+        <!-- An opening or credits were just skipped by themselves: said, with a way back to them. -->
+        <Border
+            x:Name="SkippedNote"
+            Visibility="Collapsed"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            Margin="0,0,0,90"
+            Height="38"
+            Padding="16,0,6,0"
+            CornerRadius="19"
+            Background="{StaticResource GlassBrush}">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <TextBlock x:Name="SkippedText" FontSize="13" VerticalAlignment="Center" Foreground="{StaticResource QuietBrush}" />
+                <Button x:Name="SkipBackButton" Click="OnSkipBackClick" FontSize="13" Padding="12,3,12,4" CornerRadius="13" IsTabStop="False" />
+            </StackPanel>
+        </Border>
+
+        <!-- An opening or credits are playing: the one solid thing over the picture, in the corner
+             the eye goes to when a scene is over. It stays whether or not the controls do. -->
+        <Button
+            x:Name="SkipButton"
+            Visibility="Collapsed"
+            Click="OnSkipClick"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Margin="0,0,24,90"
+            Height="40"
+            Padding="18,0,18,0"
+            CornerRadius="20"
+            Background="{StaticResource PorcelainBrush}"
+            Foreground="{StaticResource SlateBrush}">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <FontIcon x:Name="SkipGlyph" Glyph="&#xEB9D;" FontSize="12" Foreground="{StaticResource SlateBrush}" />
+                <TextBlock x:Name="SkipText" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource SlateBrush}" />
+                <TextBlock x:Name="SkipLeft" FontSize="13" FontWeight="Medium" Opacity="0.5" Foreground="{StaticResource SlateBrush}" />
+            </StackPanel>
+        </Button>
+
         <!-- A small picture of the moment under the pointer, over the seek bar. -->
         <StackPanel
             x:Name="PreviewPane"

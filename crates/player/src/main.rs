@@ -4,6 +4,7 @@
 //!     bitspring-video --displays         what each connected display can do
 //!     bitspring-video --sound-outputs    the sound outputs there are, and their ids
 //!     bitspring-video --info <file>      what the file is and how it would be shown
+//!     bitspring-video --skips <file>     where its opening and credits are
 
 use std::process::ExitCode;
 
@@ -22,6 +23,8 @@ Usage:
   bitspring-video --displays
   bitspring-video --sound-outputs
   bitspring-video --info <file>
+  bitspring-video --skips <file>   where its opening and credits are, by its chapters
+                                   or by the sound of the episodes beside it
 
 Options:
   --hdr <mode>       auto (default), tonemap, passthrough, sdr
@@ -63,6 +66,7 @@ struct Args {
     displays: bool,
     outputs: bool,
     info: bool,
+    skips: bool,
     hardware: Option<bool>,
     mode: Option<HdrMode>,
     quality: Option<Quality>,
@@ -81,6 +85,7 @@ fn parse_args() -> Result<Args, String> {
         displays: false,
         outputs: false,
         info: false,
+        skips: false,
         hardware: None,
         mode: None,
         quality: None,
@@ -99,6 +104,7 @@ fn parse_args() -> Result<Args, String> {
             "--displays" => args.displays = true,
             "--sound-outputs" => args.outputs = true,
             "--info" => args.info = true,
+            "--skips" => args.skips = true,
             "--software" => args.hardware = Some(false),
             "--settings" => args.settings = Some(value("--settings")?),
             "--no-sound" => args.sound = false,
@@ -238,6 +244,23 @@ fn run() -> Result<(), String> {
             return Err("--info needs a file".into());
         };
         return print_info(&path, &args);
+    }
+
+    #[cfg(any(target_os = "macos", windows))]
+    if args.skips {
+        let Some(path) = args.paths.first().cloned() else {
+            return Err("--skips needs a file".into());
+        };
+        let preferences = args
+            .settings
+            .as_deref()
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(prefs::Preferences::default_path);
+        let cache = prefs::Preferences::print_cache(&preferences);
+        for line in bitspring_video::skips::examine(std::path::Path::new(&path), &cache)? {
+            println!("{line}");
+        }
+        return Ok(());
     }
 
     let script = if args.script.is_empty() {

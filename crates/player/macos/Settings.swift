@@ -195,6 +195,24 @@ private struct SettingsPanel: View {
                     .foregroundStyle(Color.quiet)
             }
 
+            group(L("Series", "Сериалы")) {
+                row(L("Openings and credits", "Заставки и титры")) {
+                    Choice(
+                        options: [
+                            ("button", L("Button", "Кнопка")),
+                            ("auto", L("Skip", "Пропускать")),
+                            ("off", L("Off", "Не трогать")),
+                        ],
+                        selected: settings.skipSegments,
+                        onSelect: { model.set("skipSegments", $0) })
+                        .frame(width: 236)
+                }
+                Text(skipNote)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             // Rules for files yet to be opened, kept apart from what acts on the one playing:
             // beside the size and the delay they read as a choice for the film on screen.
             group(L("When a file opens", "При открытии файла")) {
@@ -222,6 +240,20 @@ private struct SettingsPanel: View {
     }
 
     // MARK: What the chosen preset does
+
+    private var skipNote: String {
+        let how = L(
+            "Found by the chapters' names, or by comparing the sound with the episodes beside it in the folder.",
+            "Находятся по названиям глав или по звуку соседних серий в папке.")
+        switch settings.skipSegments {
+        case "auto":
+            return L("Skipped as they begin. ", "Пропускаются сразу, как начнутся. ") + how
+        case "off":
+            return L("Played as they are, with no button.", "Играют как есть, без кнопки.")
+        default:
+            return L("A button over the picture skips them. ", "Кнопка поверх картинки пропускает их. ") + how
+        }
+    }
 
     /// One or two sentences for the preset that is on: what it does and what it is for.
     private var upscalingNote: String {

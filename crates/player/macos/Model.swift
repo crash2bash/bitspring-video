@@ -138,6 +138,8 @@ struct SettingsInfo: Codable, Equatable {
     var autoNext: Bool
     /// Loud passages brought down towards the speech, for listening late or quietly.
     var nightMode: Bool
+    /// At an episode's opening and credits: "button", "auto" (skipped as they begin), "off".
+    var skipSegments: String
     /// The sound output chosen, by its id; empty for the system's own. Its name is kept for
     /// while it is not connected.
     var soundDevice: String
@@ -155,7 +157,17 @@ struct SettingsInfo: Codable, Equatable {
         displayPeak: nil, reportedPeak: 0, quality: "high", upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, dolbyVision: true,
         subtitleScale: 1,
         subtitleNits: 203, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,
-        soundDevice: "", soundDeviceName: "", soundDevices: [], systemDevice: nil)
+        skipSegments: "button", soundDevice: "", soundDeviceName: "", soundDevices: [], systemDevice: nil)
+}
+
+/// The opening or the credits playing now, which a button skips.
+struct SkipInfo: Codable, Equatable {
+    /// "opening" or "credits".
+    var kind: String
+    /// "skip" past it, or on to the "next" episode: nothing of this one is left after it.
+    var action: String
+    /// Whole seconds left of it.
+    var left: Double
 }
 
 /// A sound output the system offers.
@@ -237,6 +249,10 @@ struct Status: Codable, Equatable {
     var chapters: [ChapterInfo]
     /// The chapter playing, by its place in `chapters`.
     var chapter: Int?
+    /// The opening or the credits playing, while the button to skip them is offered.
+    var skip: SkipInfo?
+    /// What was just skipped by itself ("opening", "credits"), while the way back is offered.
+    var skipped: String?
     var display: DisplayInfo
     var settings: SettingsInfo
     var queue: QueueInfo?
@@ -247,7 +263,7 @@ struct Status: Codable, Equatable {
         muted: false, speed: 1, subtitleDelay: 0, picture: PictureInfo(shape: 0, cut: 0, fill: false),
         thumbnail: nil, savedFrames: 0, savedFrame: nil, savedFrameError: nil, fullscreen: false, mode: "auto", video: nil, signal: nil, sound: nil,
         audioTracks: [], subtitleTracks: [], audioTrack: nil, subtitleTrack: nil,
-        chapters: [], chapter: nil,
+        chapters: [], chapter: nil, skip: nil, skipped: nil,
         display: DisplayInfo(name: "", hdr: "unsupported", peak: 0, min: nil, headroom: 1, peakKnown: false),
         settings: .standard)
 }

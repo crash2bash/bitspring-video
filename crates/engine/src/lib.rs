@@ -473,6 +473,28 @@ impl Source {
             .ok_or_else(|| Error(text(&error)))
     }
 
+    /// A video's sound alone, to listen to beside playback: neither its picture nor its
+    /// subtitles are read. Times are on the player's timeline. Also says how long the file is,
+    /// in seconds (0 when it does not say).
+    pub fn open_listening(path: &str) -> Result<(Source, f64), Error> {
+        let c_path =
+            CString::new(path).map_err(|_| Error("the path contains a NUL byte".into()))?;
+        let mut error = [0 as c_char; 256];
+        let mut duration = 0.0;
+        // SAFETY: the buffers and the out-pointer outlive the call.
+        let ptr = unsafe {
+            ffi::bsv_source_open_listening(
+                c_path.as_ptr(),
+                &mut duration,
+                error.as_mut_ptr(),
+                error.len() as c_int,
+            )
+        };
+        NonNull::new(ptr)
+            .map(|ptr| (Source { ptr }, duration))
+            .ok_or_else(|| Error(text(&error)))
+    }
+
     pub fn has_video(&self) -> bool {
         // SAFETY: plain call on an owned source.
         unsafe { ffi::bsv_source_has_video(self.ptr.as_ptr()) != 0 }

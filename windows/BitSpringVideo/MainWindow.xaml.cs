@@ -89,6 +89,7 @@ public sealed partial class MainWindow : Window
             "Или папку с ними, или плейлист. Субтитры можно бросить на видео, которое уже играет.");
         OpenButton.Content = L("Open…", "Открыть…");
         RestartButton.Content = L("From the start", "С начала");
+        SkipBackButton.Content = L("Watch it", "Смотреть");
         Tip(TitleButton, L("Open another video, several, or a playlist", "Открыть другое видео, несколько или плейлист"));
         Tip(QueueButton, L("What plays next", "Что играет дальше"));
         Tip(PreviousButton, L("The one before (P)", "Предыдущее (P)"));
@@ -348,8 +349,25 @@ public sealed partial class MainWindow : Window
         EmptyError.Text = s.Error ?? "";
         EmptyError.Visibility = s.Error == null ? Visibility.Collapsed : Visibility.Visible;
         ShowRecent(s);
-        ResumeNote.Visibility = open && s.ResumedFrom != null && KeyNote.Visibility != Visibility.Visible
+        SkippedNote.Visibility = open && s.Skipped != null && KeyNote.Visibility != Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
+        if (s.Skipped != null)
+            SkippedText.Text = s.Skipped == "opening"
+                ? L("Opening skipped", "Заставка пропущена")
+                : L("Credits skipped", "Титры пропущены");
+        ResumeNote.Visibility = open && s.ResumedFrom != null && s.Skipped == null && KeyNote.Visibility != Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
+        SkipButton.Visibility = open && s.Skip != null && !IsMini ? Visibility.Visible : Visibility.Collapsed;
+        if (s.Skip is SkipInfo skip)
+        {
+            var next = skip.Action == "next";
+            SkipText.Text = next
+                ? L("Next episode", "Следующая серия")
+                : skip.Kind == "opening" ? L("Skip opening", "Пропустить заставку") : L("Skip credits", "Пропустить титры");
+            SkipGlyph.Glyph = next ? "\uE893" : "\uEB9D";
+            SkipLeft.Text = !next && skip.Left >= 1 ? Clock(skip.Left) : "";
+            SkipLeft.Visibility = SkipLeft.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
         if (s.ResumedFrom is double from)
             ResumeText.Text = L($"Picked up from {Clock(from)}", $"Продолжено с {Clock(from)}");
         if (!open) return;
@@ -481,6 +499,8 @@ public sealed partial class MainWindow : Window
     private void OnFullscreenClick(object sender, RoutedEventArgs e) => ToggleFullscreen();
 
     private void OnRestartClick(object sender, RoutedEventArgs e) => player.Send("seek-to 0");
+    private void OnSkipClick(object sender, RoutedEventArgs e) => player.Send("skip-segment");
+    private void OnSkipBackClick(object sender, RoutedEventArgs e) => player.Send("skip-back");
 
     private void OnDurationClick(object sender, RoutedEventArgs e)
     {
@@ -821,6 +841,7 @@ public sealed partial class MainWindow : Window
         KeyNoteText.Text = text;
         KeyNote.Visibility = Visibility.Visible;
         ResumeNote.Visibility = Visibility.Collapsed;
+        SkippedNote.Visibility = Visibility.Collapsed;
         noteUntil = DateTime.UtcNow.AddSeconds(1.6);
     }
 

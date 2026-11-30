@@ -47,6 +47,9 @@ pub struct Preferences {
     pub sound_device: String,
     /// Its name when it was chosen, to show while it is not connected.
     pub sound_device_name: String,
+    /// At an episode's opening and its credits: "button" (offer to skip them), "auto" (skip
+    /// them as they begin), "off".
+    pub skip_segments: String,
 }
 
 impl Default for Preferences {
@@ -69,6 +72,7 @@ impl Default for Preferences {
             night_mode: false,
             sound_device: String::new(),
             sound_device_name: String::new(),
+            skip_segments: "button".into(),
         }
     }
 }
@@ -124,6 +128,9 @@ impl Preferences {
         if !["off", "faithful", "restoring"].contains(&self.upscaling.as_str()) {
             self.upscaling = "off".into();
         }
+        if !["button", "auto", "off"].contains(&self.skip_segments.as_str()) {
+            self.skip_segments = "button".into();
+        }
         if !["off", "fast", "neural"].contains(&self.interpolation.as_str()) {
             self.interpolation = "off".into();
         }
@@ -168,6 +175,7 @@ impl Preferences {
             "autoNext" => self.auto_next = matches!(value.trim(), "1" | "true"),
             "nightMode" => self.night_mode = matches!(value.trim(), "1" | "true"),
             "soundDevice" => self.sound_device = value.trim().to_string(),
+            "skipSegments" => self.skip_segments = value.trim().to_string(),
             _ => return false,
         }
         self.tidy();
@@ -225,6 +233,17 @@ impl Preferences {
             "neural" => Some(Interpolation::Neural),
             _ => None,
         }
+    }
+
+    /// Where what was heard of each episode is kept, for comparing episodes (see `skips`):
+    /// beside the preferences for any but the usual ones, as the shaders are.
+    pub fn print_cache(settings: &Path) -> PathBuf {
+        let shaders = Preferences::shader_cache(settings);
+        let name = shaders
+            .file_name()
+            .map(|n| n.to_string_lossy().replace("shaders.cache", "heard"))
+            .unwrap_or_else(|| "heard".into());
+        shaders.with_file_name(name)
     }
 
     /// Where the renderer's compiled shaders are kept between runs, for preferences kept at

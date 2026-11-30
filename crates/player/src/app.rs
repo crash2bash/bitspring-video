@@ -59,6 +59,8 @@ struct Session {
     underruns: u64,
     /// Shown for a while when the file was picked up where it was left.
     resume_note: Option<ResumeNote>,
+    /// Its opening and credits, and what is done about them.
+    skips: crate::skips::Skips,
 }
 
 struct Running {
@@ -284,6 +286,15 @@ impl Running {
         }
     }
 
+    /// Do what skipping the opening or the credits came to.
+    fn skip(&mut self, action: Option<crate::skips::Action>, settings: &Settings) {
+        match action {
+            Some(crate::skips::Action::Seek(at)) => self.send(Command::SeekTo(at)),
+            Some(crate::skips::Action::Next) => self.go(self.queue.next(), settings),
+            None => {}
+        }
+    }
+
     /// Play `path`, replacing whatever is playing. `start` is where to begin, in seconds,
     /// when the command line says; otherwise where the file was stopped the last time.
     fn play(&mut self, path: &str, settings: &Settings, start: Option<f64>) {
@@ -372,6 +383,7 @@ impl Running {
             clock_origin: None,
             underruns: 0,
             resume_note: resumed_from.map(ResumeNote::new),
+            skips: crate::skips::Skips::new(path, Preferences::print_cache(&self.preferences_path)),
         });
     }
 
@@ -551,6 +563,20 @@ impl Running {
                 }
             }
             Request::SoundDevices => self.devices = None,
+            Request::SkipSegment => {
+                let next = self.queue.next().is_some();
+                let action = self.session.as_mut().and_then(|session| {
+                    let status = session.player.status();
+                    session.skips.press(&status, next)
+                });
+                self.skip(action, settings);
+            }
+            Request::SkipBack => {
+                let back = self.session.as_mut().and_then(|s| s.skips.back());
+                if let Some(at) = back {
+                    self.send(Command::SeekTo(at));
+                }
+            }
             Request::SaveFrame => {
                 if let Some(session) = &self.session {
                     let at = session.player.status().position;
@@ -625,6 +651,11 @@ impl Running {
         let mut failed = None;
         let shown = self.shown_display();
         let queue = self.session.is_some().then(|| self.queue.state().clone());
+        // The episodes beside this one, to find its opening and credits by.
+        let neighbours = self.queue.neighbours();
+        let has_next = self.queue.next().is_some();
+        let skip_mode = crate::skips::Mode::parse(&self.prefs.skip_segments);
+        let mut skip_action = None;
         if let Some(session) = &mut self.session {
             let status = session.player.status();
             if let Some(e) = &status.error {
@@ -743,6 +774,16 @@ impl Running {
                 session.underruns = status.underruns;
             }
 
+            // Going on to the next file by itself is for when files go on by themselves.
+            skip_action = session.skips.tick(
+                &status,
+                &neighbours,
+                has_next && self.prefs.auto_next,
+                skip_mode,
+            );
+            for line in session.skips.news() {
+                println!("{line}");
+            }
             let state = State::new(View {
                 playing: Some(Playing {
                     file_name: &session.file_name,
@@ -752,6 +793,8 @@ impl Running {
                         .resume_note
                         .as_mut()
                         .and_then(|note| note.showing(status.stats.output_transfer.is_some())),
+                    skip: session.skips.state(&status, has_next, skip_mode),
+                    skipped: session.skips.undone(),
                 }),
                 display: &shown,
                 reported_peak: self.display.luminance.peak_nits,
@@ -786,6 +829,8 @@ impl Running {
                 ));
             }
         }
+
+        self.skip(skip_action, settings);
 
         if let Some(error) = failed {
             eprintln!("bitspring-video: {error}");

@@ -448,6 +448,19 @@ public sealed partial class MainWindow
             11, quiet: true));
         panel.Children.Add(Group(L("Sound", "Звук"), sound.ToArray()));
 
+        var skipNote = Text(SkipNote(settings.SkipSegments), 11, quiet: true);
+        panel.Children.Add(Group(
+            L("Series", "Сериалы"),
+            Text(L("Openings and credits", "Заставки и титры"), quiet: true),
+            Choices(
+                new[] { ("button", L("Button", "Кнопка")), ("auto", L("Skip", "Пропускать")), ("off", L("Off", "Не трогать")) },
+                settings.SkipSegments, value =>
+                {
+                    Set("skipSegments", value);
+                    skipNote.Text = SkipNote(value);
+                }),
+            skipNote));
+
         // Rules for files yet to be opened, kept apart from what acts on the one playing:
         // beside the size and the delay they read as a choice for the film on screen.
         panel.Children.Add(Group(
@@ -474,6 +487,18 @@ public sealed partial class MainWindow
     }
 
     /// <summary>One or two sentences for the upscaling preset that is on: what it does and what it is for.</summary>
+    private static string SkipNote(string mode)
+    {
+        var how = L("Found by the chapters' names, or by comparing the sound with the episodes beside it in the folder.",
+            "Находятся по названиям глав или по звуку соседних серий в папке.");
+        return mode switch
+        {
+            "auto" => L("Skipped as they begin. ", "Пропускаются сразу, как начнутся. ") + how,
+            "off" => L("Played as they are, with no button.", "Играют как есть, без кнопки."),
+            _ => L("A button over the picture skips them. ", "Кнопка поверх картинки пропускает их. ") + how,
+        };
+    }
+
     private static string UpscalingNote(string preset) => preset switch
     {
         "faithful" => L(

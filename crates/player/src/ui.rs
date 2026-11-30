@@ -89,6 +89,10 @@ pub enum Request {
     Picture(PictureChange),
     /// Look again at which sound outputs there are: the settings were opened.
     SoundDevices,
+    /// Past the opening or the credits playing now (the button over the picture).
+    SkipSegment,
+    /// Back to what was just skipped by itself.
+    SkipBack,
     /// Play the file at this place in the list.
     Play(usize),
     /// Take the file at this place out of the list.
@@ -161,6 +165,8 @@ pub fn parse(text: &str) -> Option<Request> {
         "thumbnail" => Request::Thumbnail(number()?),
         "save-frame" => Request::SaveFrame,
         "sound-devices" => Request::SoundDevices,
+        "skip-segment" => Request::SkipSegment,
+        "skip-back" => Request::SkipBack,
         "step" => Request::Player(Command::Step(number()? as i32)),
         "picture-shape" => Request::Picture(PictureChange::Shape(number().filter(|a| *a > 0.0))),
         "picture-cut" => Request::Picture(PictureChange::Cut(number().filter(|a| *a > 0.0))),
@@ -299,6 +305,10 @@ pub struct State {
     chapters: Vec<ChapterState>,
     /// The chapter playing, by its place in `chapters`.
     chapter: Option<usize>,
+    /// The opening or the credits playing now, with a button to skip them.
+    skip: Option<crate::skips::SkipState>,
+    /// What was just skipped by itself ("opening", "credits"), with a way back to it.
+    skipped: Option<&'static str>,
     display: DisplayState,
     settings: SettingsState,
     /// What plays after what: the folder's videos, or a playlist. `None` when nothing is open.
@@ -328,6 +338,8 @@ struct SettingsState {
     audio_delay: f32,
     auto_next: bool,
     night_mode: bool,
+    /// "button", "auto", "off".
+    skip_segments: String,
     /// The output chosen, by its id; empty for the system's own.
     sound_device: String,
     /// Its name; shown with "not connected" when it is not among `sound_devices`.
@@ -498,6 +510,8 @@ pub struct Playing<'a> {
     pub status: &'a playback::Status,
     /// Where the file was picked up from, when it was seen before and not finished.
     pub resumed_from: Option<f64>,
+    pub skip: Option<crate::skips::SkipState>,
+    pub skipped: Option<&'static str>,
 }
 
 /// Everything [`State::new`] draws on.
@@ -559,6 +573,7 @@ impl State {
             audio_delay: prefs.audio_delay_ms,
             auto_next: prefs.auto_next,
             night_mode: prefs.night_mode,
+            skip_segments: prefs.skip_segments.clone(),
             sound_device: prefs.sound_device.clone(),
             sound_device_name: prefs.sound_device_name.clone(),
             sound_devices: devices
@@ -600,6 +615,8 @@ impl State {
             path,
             status,
             resumed_from,
+            skip,
+            skipped,
         }) = playing
         else {
             return State {
@@ -632,6 +649,8 @@ impl State {
                 subtitle_track: None,
                 chapters: Vec::new(),
                 chapter: None,
+                skip: None,
+                skipped: None,
                 display: display_state,
                 settings,
                 queue: None,
@@ -756,6 +775,8 @@ impl State {
                 })
                 .collect(),
             chapter: crate::chapters::current(&status.chapters, status.position),
+            skip,
+            skipped,
             display: display_state,
             settings,
             queue: queue.cloned(),

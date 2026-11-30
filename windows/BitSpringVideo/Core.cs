@@ -167,6 +167,10 @@ internal sealed class PlayerState
     public List<ChapterInfo> Chapters = new();
     /// <summary>The chapter playing, by its place in Chapters.</summary>
     public int? Chapter;
+    /// <summary>The opening or the credits playing, while the button to skip them is offered.</summary>
+    public SkipInfo? Skip;
+    /// <summary>What was just skipped by itself ("opening", "credits"), while the way back is offered.</summary>
+    public string? Skipped;
     public DisplayInfo Display = new();
     public SettingsInfo Settings = new();
     /// <summary>What plays after what: the folder's videos, or a playlist.</summary>
@@ -362,6 +366,8 @@ internal sealed class SettingsInfo
     public bool AutoNext = true;
     /// <summary>Loud passages brought down towards the speech, for listening late or quietly.</summary>
     public bool NightMode;
+    /// <summary>At an episode's opening and credits: "button", "auto" (skipped as they begin), "off".</summary>
+    public string SkipSegments = "button";
     /// <summary>The sound output chosen, by its id; empty for the system's own. Its name is kept for while it is not connected.</summary>
     public string SoundDevice = "";
     public string SoundDeviceName = "";
@@ -371,6 +377,17 @@ internal sealed class SettingsInfo
 
     /// <summary>The chosen output is not among those connected.</summary>
     public bool SoundDeviceMissing => SoundDevice.Length > 0 && !SoundDevices.Any(d => d.Id == SoundDevice);
+}
+
+/// <summary>The opening or the credits playing now, which a button skips.</summary>
+internal sealed class SkipInfo
+{
+    /// <summary>"opening" or "credits".</summary>
+    public string Kind = "";
+    /// <summary>"skip" past it, or on to the "next" episode: nothing of this one is left after it.</summary>
+    public string Action = "skip";
+    /// <summary>Whole seconds left of it.</summary>
+    public double Left;
 }
 
 /// <summary>A sound output the system offers.</summary>

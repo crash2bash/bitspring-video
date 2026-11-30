@@ -98,6 +98,7 @@ bsv_source *bsv_source_open(const char *url, char *error, int error_len);
 bsv_source *bsv_source_open_sidecar(const char *url, char *error, int error_len);
 // A sound file kept next to the video: only its sound is read, and no picture is looked for.
 bsv_source *bsv_source_open_sound(const char *url, char *error, int error_len);
+bsv_source *bsv_source_open_listening(const char *url, double *duration, char *error, int error_len);
 void bsv_source_close(bsv_source *s);
 int bsv_source_has_video(const bsv_source *s);
 // 1 and fills `out` when the file has a sound track this build can decode, else 0.

@@ -235,10 +235,25 @@ struct PlayerOverlay: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .allowsHitTesting(false)
                     .transition(.opacity)
+            } else if let kind = model.status.skipped {
+                SkippedNote(kind: kind) { model.send("skip-back") }
+                    .padding(.bottom, 22 + 56 + 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .transition(.opacity)
             } else if let from = model.status.resumedFrom {
                 ResumeNote(from: from) { model.send("seek-to 0") }
                     .padding(.bottom, 22 + 56 + 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .transition(.opacity)
+            }
+
+            // An opening or credits are playing: the one solid thing over the picture, in the
+            // corner the eye goes to when a scene is over. It stays whether or not the controls do.
+            if let skip = model.status.skip, !model.mini {
+                SkipButton(skip: skip) { model.send("skip-segment") }
+                    .padding(.trailing, 24)
+                    .padding(.bottom, 22 + 56 + 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .transition(.opacity)
             }
 
@@ -251,6 +266,8 @@ struct PlayerOverlay: View {
         }
         .ignoresSafeArea()
         .animation(.smooth(duration: 0.35), value: model.status.resumedFrom != nil)
+        .animation(.smooth(duration: 0.35), value: model.status.skip?.kind)
+        .animation(.smooth(duration: 0.35), value: model.status.skipped)
         .environment(\.colorScheme, .dark)
         .foregroundStyle(Color.porcelain)
         .onDrop(of: [.fileURL], isTargeted: $model.dropTargeted) { providers in
@@ -386,6 +403,73 @@ private struct ResumeNote: View {
                 .foregroundStyle(Color.quiet)
             Button(action: restart) {
                 Text(L("From the start", "С начала"))
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, 12)
+                    .frame(height: 26)
+                    .background(Capsule().fill(Color.black.opacity(0.22)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+        .frame(height: 38)
+        .glassEffect(playerGlass(interactive: true), in: .capsule)
+    }
+}
+
+// MARK: - Openings and credits
+
+/// "Skip opening 1:12": what is left of it, and the way past it.
+private struct SkipButton: View {
+    let skip: SkipInfo
+    let press: () -> Void
+
+    private var title: String {
+        if skip.action == "next" { return L("Next episode", "Следующая серия") }
+        return skip.kind == "opening"
+            ? L("Skip opening", "Пропустить заставку")
+            : L("Skip credits", "Пропустить титры")
+    }
+
+    var body: some View {
+        Button(action: press) {
+            HStack(spacing: 10) {
+                Image(systemName: skip.action == "next" ? "forward.end.fill" : "forward.fill")
+                    .font(.system(size: 12, weight: .bold))
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                if skip.action == "skip" && skip.left >= 1 {
+                    Text(clock(skip.left))
+                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                        .opacity(0.5)
+                }
+            }
+            .foregroundStyle(Color.slate)
+            .padding(.horizontal, 18)
+            .frame(height: 40)
+            .background(Capsule().fill(Color.porcelain))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+    }
+}
+
+/// "Opening skipped", with a way back to it.
+private struct SkippedNote: View {
+    let kind: String
+    let back: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(kind == "opening"
+                ? L("Opening skipped", "Заставка пропущена")
+                : L("Credits skipped", "Титры пропущены"))
+                .font(.system(size: 13))
+                .foregroundStyle(Color.quiet)
+            Button(action: back) {
+                Text(L("Watch it", "Смотреть"))
                     .font(.system(size: 13, weight: .medium))
                     .padding(.horizontal, 12)
                     .frame(height: 26)
