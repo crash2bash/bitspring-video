@@ -2668,10 +2668,34 @@ fn render_loop(
                 None => found
                     .iter()
                     .position(|f| language::same(&f.language, &options.subtitle_language))
-                    .or((!chosen_by_language && !found.is_empty()).then_some(0)),
+                    .or((!chosen_by_language && !found.is_empty()).then(|| {
+                        // Not the language that goes at the top, while there is another.
+                        found
+                            .iter()
+                            .position(|f| {
+                                options.second_subtitle_language.is_empty()
+                                    || !language::same(
+                                        &f.language,
+                                        &options.second_subtitle_language,
+                                    )
+                            })
+                            .unwrap_or(0)
+                    })),
             };
             if let Some(n) = wanted {
                 pending.push_back(Command::SelectSubtitle(Some(SIDECAR_BASE + n as i32)));
+            }
+            // At the top, a file in the language shown there in the last file, when nothing
+            // inside this one was.
+            if second_track.is_none() && !options.second_subtitle_language.is_empty() {
+                let bottom = wanted.map(|n| SIDECAR_BASE + n as i32).or(subtitle_track);
+                let top = (0..found.len()).find(|&n| {
+                    Some(SIDECAR_BASE + n as i32) != bottom
+                        && language::same(&found[n].language, &options.second_subtitle_language)
+                });
+                if let Some(n) = top {
+                    pending.push_back(Command::SelectSecondSubtitle(Some(SIDECAR_BASE + n as i32)));
+                }
             }
             // What was opened by hand meanwhile comes after, and so is what ends up showing.
             pending.extend(opened_early.drain(..).map(Command::AddSubtitles));
