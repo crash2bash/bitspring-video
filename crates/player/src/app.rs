@@ -104,6 +104,9 @@ struct Running {
     second_language: String,
     /// How the picture is placed: kept the same way.
     picture: Picture,
+    /// The sleep timer, and the share of the volume it last asked for.
+    sleep: crate::sleep::Sleep,
+    sent_fade: f32,
     /// Files played lately, read from the history when nothing is open; forgotten when a
     /// file opens, as that changes them.
     recent: Option<Vec<crate::history::Recent>>,
@@ -340,6 +343,7 @@ impl Running {
 
     /// Play a file or a stream, replacing whatever is playing.
     fn start(&mut self, what: Play, settings: &Settings, start: Option<f64>) {
+        self.sleep.opened();
         // The old session must be gone before a new renderer takes the layer.
         self.session = None;
         self.recent = None;
@@ -671,6 +675,10 @@ impl Running {
                 }
             }
             Request::SoundDevices => self.devices = None,
+            Request::Sleep(asked) => {
+                println!("Sleep:   {asked:?}");
+                self.sleep.ask(asked);
+            }
             Request::SkipSegment => {
                 let next = self.queue.next().is_some();
                 let action = self.session.as_mut().and_then(|session| {
@@ -746,6 +754,7 @@ impl Running {
         }
         // An episode has ended and the next one is there: go on to it.
         if self.prefs.auto_next
+            && !self.sleep.holds_next()
             && self
                 .session
                 .as_ref()
@@ -920,6 +929,20 @@ impl Running {
             {
                 session.player.send(Command::SetLevel(db));
             }
+            // The sleep timer: the sound fading out, then a pause.
+            let length = status.info.as_ref().map_or(0.0, |i| i.duration);
+            let sleep = self
+                .sleep
+                .tick(true, status.position, length, status.ended, status.paused);
+            if (sleep.fade - self.sent_fade).abs() > 0.01 {
+                session.player.send(Command::SetFade(sleep.fade));
+                self.sent_fade = sleep.fade;
+            }
+            if sleep.pause {
+                session.player.send(Command::TogglePause);
+                let line = "Sleep:   the time is up: paused".to_string();
+                println!("{line}");
+            }
             for line in session.leveller.news() {
                 println!("{line}");
             }
@@ -939,6 +962,7 @@ impl Running {
                         .gain_db()
                         .filter(|_| self.prefs.level_loudness),
                     level_measuring: self.prefs.level_loudness && session.leveller.measuring(),
+                    sleep: self.sleep.state(status.position, length),
                 }),
                 display: &shown,
                 reported_peak: self.display.luminance.peak_nits,
@@ -1079,6 +1103,8 @@ impl App {
             speed: 1.0,
             second_language: String::new(),
             picture: Picture::default(),
+            sleep: Default::default(),
+            sent_fade: 1.0,
             recent: None,
             devices: None,
             saved,

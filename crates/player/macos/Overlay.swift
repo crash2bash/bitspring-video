@@ -1122,6 +1122,35 @@ private struct Transport: View {
                 .help(L("Sound track", "Звуковая дорожка"))
             }
 
+            // The sleep timer: a pause after this file or after a while, the sound fading out.
+            Menu {
+                Button(L("After this one", "После этого видео")) { model.send("sleep end") }
+                ForEach([15, 30, 60, 90], id: \.self) { minutes in
+                    Button(L("In \(minutes) min", "Через \(minutes) мин")) { model.send("sleep \(minutes)") }
+                }
+                if status.sleep != nil {
+                    Divider()
+                    Button(L("Turn off", "Выключить")) { model.send("sleep off") }
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: status.sleep == nil ? "moon" : "moon.fill")
+                        .font(.system(size: 13, weight: .medium))
+                    if let sleep = status.sleep, sleep.kind == "time" {
+                        Text("\(Int((sleep.left / 60).rounded(.up)))")
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(Color.quiet)
+                    }
+                }
+                .frame(minWidth: 30, minHeight: 40)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(sleepNote)
+
             // How the picture sits in the window, and a frame of it to keep.
             Menu {
                 Picker(L("Shape", "Форма"), selection: pictureChoice(\.shape, "picture-shape")) {
@@ -1245,6 +1274,14 @@ private struct Transport: View {
         Binding(
             get: { status.secondSubtitleTrack ?? -1 },
             set: { model.send($0 < 0 ? "second-subtitle-track off" : "second-subtitle-track \($0)") })
+    }
+
+    /// What the sleep timer is doing, for its button's tip.
+    private var sleepNote: String {
+        guard let sleep = status.sleep else { return L("Sleep timer", "Таймер сна") }
+        if sleep.kind == "end" { return L("Pauses when this one ends", "Пауза, когда это видео закончится") }
+        let minutes = Int((sleep.left / 60).rounded(.up))
+        return L("Pauses in \(minutes) min", "Пауза через \(minutes) мин")
     }
 
     private var soundChoice: Binding<Int> {

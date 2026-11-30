@@ -157,13 +157,16 @@ public sealed partial class MainWindow : Window
         var pictureMenu = new MenuFlyout();
         pictureMenu.Opening += (_, _) => FillPictureMenu(pictureMenu);
         PictureButton.Flyout = pictureMenu;
+        var sleepMenu = new MenuFlyout();
+        sleepMenu.Opening += (_, _) => FillSleepMenu(sleepMenu);
+        SleepButton.Flyout = sleepMenu;
         // The small picture over the seek bar follows the pointer.
         Seek.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => PointAt(e.GetCurrentPoint(Seek).Position.X)), true);
         Seek.PointerExited += (_, _) => { pointing = null; PreviewPane.Visibility = Visibility.Collapsed; };
         var chaptersMenu = new MenuFlyout();
         chaptersMenu.Opening += (_, _) => FillChaptersMenu(chaptersMenu);
         ChaptersButton.Flyout = chaptersMenu;
-        foreach (var flyout in new FlyoutBase[] { signalFlyout, settingsFlyout, queueFlyout, subtitlesMenu, soundMenu, chaptersMenu, speedMenu, pictureMenu })
+        foreach (var flyout in new FlyoutBase[] { signalFlyout, settingsFlyout, queueFlyout, subtitlesMenu, soundMenu, chaptersMenu, speedMenu, pictureMenu, sleepMenu })
         {
             flyout.Opened += (_, _) => flyoutsOpen++;
             flyout.Closed += (_, _) => flyoutsOpen = Math.Max(0, flyoutsOpen - 1);
@@ -358,6 +361,11 @@ public sealed partial class MainWindow : Window
         ResumeNote.Visibility = open && s.ResumedFrom != null && s.Skipped == null && KeyNote.Visibility != Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
         SkipButton.Visibility = open && s.Skip != null && !IsMini ? Visibility.Visible : Visibility.Collapsed;
+        // The sleep timer: the moon brighter while it runs, and the minutes left.
+        SleepGlyph.Opacity = s.Sleep == null ? 0.66 : 1;
+        SleepText.Text = s.Sleep is { Kind: "time" } sleep ? $"{Math.Ceiling(sleep.Left / 60)}" : "";
+        SleepText.Visibility = SleepText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(SleepButton, SleepNote(s.Sleep));
         if (s.Skip is SkipInfo skip)
         {
             var next = skip.Action == "next";
@@ -826,6 +834,25 @@ public sealed partial class MainWindow : Window
             PreviewImage.Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(s.Thumbnail.Path));
         }
         PreviewPane.Visibility = Visibility.Visible;
+    }
+
+    private static string SleepNote(SleepInfo? sleep)
+    {
+        if (sleep == null) return L("Sleep timer", "Таймер сна");
+        if (sleep.Kind == "end") return L("Pauses when this one ends", "Пауза, когда это видео закончится");
+        var minutes = Math.Ceiling(sleep.Left / 60);
+        return L($"Pauses in {minutes} min", $"Пауза через {minutes} мин");
+    }
+
+    private void FillSleepMenu(MenuFlyout menu)
+    {
+        menu.Items.Clear();
+        menu.Items.Add(Action(L("After this one", "После этого видео"), "", "sleep end"));
+        foreach (var minutes in new[] { 15, 30, 60, 90 })
+            menu.Items.Add(Action(L($"In {minutes} min", $"Через {minutes} мин"), "", $"sleep {minutes}"));
+        if (state.Sleep == null) return;
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Action(L("Turn off", "Выключить"), "", "sleep off"));
     }
 
     private void FillSpeedMenu(MenuFlyout menu)

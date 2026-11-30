@@ -179,6 +179,13 @@ struct SkipInfo: Codable, Equatable {
     var left: Double
 }
 
+/// The sleep timer: playback stops after the file playing ("end") or at a time ("time").
+struct SleepInfo: Codable, Equatable {
+    var kind: String
+    /// Whole seconds left.
+    var left: Double
+}
+
 /// A sound output the system offers.
 struct OutputDevice: Codable, Equatable {
     var id: String
@@ -272,6 +279,8 @@ struct Status: Codable, Equatable {
     /// measured; and whether it is being measured.
     var levelGain: Double?
     var levelMeasuring: Bool
+    /// The sleep timer, while it runs.
+    var sleep: SleepInfo?
     var display: DisplayInfo
     var settings: SettingsInfo
     var queue: QueueInfo?
@@ -282,7 +291,7 @@ struct Status: Codable, Equatable {
         muted: false, speed: 1, subtitleDelay: 0, picture: PictureInfo(shape: 0, cut: 0, fill: false),
         thumbnail: nil, savedFrames: 0, savedFrame: nil, savedFrameError: nil, fullscreen: false, mode: "auto", video: nil, signal: nil, sound: nil,
         audioTracks: [], subtitleTracks: [], audioTrack: nil, subtitleTrack: nil, secondSubtitleTrack: nil,
-        chapters: [], chapter: nil, skip: nil, skipped: nil, levelGain: nil, levelMeasuring: false,
+        chapters: [], chapter: nil, skip: nil, skipped: nil, levelGain: nil, levelMeasuring: false, sleep: nil,
         display: DisplayInfo(name: "", hdr: "unsupported", peak: 0, min: nil, headroom: 1, peakKnown: false),
         settings: .standard)
 }

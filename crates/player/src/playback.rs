@@ -202,6 +202,8 @@ pub enum Command {
     /// Play the whole file this many dB louder (negative: quieter), to even it out with
     /// others. Reached gradually.
     SetLevel(f64),
+    /// How loud as a share of the volume, 0 to 1: the sleep timer fading the sound out.
+    SetFade(f32),
     /// Play through this sound output from here on (by its id), or through the system's.
     SetSoundDevice(Option<String>),
     /// Show the subtitles of this file, which may be anywhere: it was opened by hand.
@@ -2312,6 +2314,7 @@ fn render_loop(
     let mut level_wanted = 0.0f64;
     let mut level_now = 0.0f64;
     let mut level_moved = Instant::now();
+    let mut fade = 1.0f32;
     let mut night = false;
     if options.night {
         pending.push_back(Command::SetNight(true));
@@ -2378,6 +2381,7 @@ fn render_loop(
                     }
                 }
                 Ok(Command::SetLevel(db)) => level_wanted = db,
+                Ok(Command::SetFade(share)) => fade = share.clamp(0.0, 1.0),
                 Ok(Command::SetNight(wanted)) => {
                     if wanted != night {
                         night = wanted;
@@ -2715,7 +2719,7 @@ fn render_loop(
         level_now += (level_wanted - level_now).clamp(-step, step);
         if let Some((_, controls)) = &timeline.sound {
             let level = 10f64.powf(level_now / 20.0) as f32;
-            controls.set_gain(gain_for(volume, muted) * level);
+            controls.set_gain(gain_for(volume, muted) * level * fade * fade);
         }
         // A stream whose download has not reached this place: the reading thread is waiting
         // for data, and what was read before has run out. That is the sound first, as a

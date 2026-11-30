@@ -293,6 +293,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <!-- To the file before this one in the folder or the playlist, and the one after:
@@ -387,11 +388,18 @@
                     <Button x:Name="SoundButton" Grid.Column="11" Style="{StaticResource OnGlass}">
                         <FontIcon Glyph="&#xE8D6;" FontSize="15" />
                     </Button>
+                    <!-- The sleep timer: a pause after this file or after a while, the sound fading out. -->
+                    <Button x:Name="SleepButton" Grid.Column="12" Style="{StaticResource OnGlass}">
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                            <FontIcon x:Name="SleepGlyph" Glyph="&#xE708;" FontSize="14" />
+                            <TextBlock x:Name="SleepText" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource QuietBrush}" Visibility="Collapsed" />
+                        </StackPanel>
+                    </Button>
                     <!-- How the picture sits in the window, and a frame of it to keep. -->
-                    <Button x:Name="PictureButton" Grid.Column="12" Style="{StaticResource OnGlass}">
+                    <Button x:Name="PictureButton" Grid.Column="13" Style="{StaticResource OnGlass}">
                         <FontIcon Glyph="&#xE9A6;" FontSize="15" />
                     </Button>
-                    <Button x:Name="FullscreenButton" Grid.Column="13" Style="{StaticResource OnGlass}" Click="OnFullscreenClick">
+                    <Button x:Name="FullscreenButton" Grid.Column="14" Style="{StaticResource OnGlass}" Click="OnFullscreenClick">
                         <FontIcon x:Name="FullscreenGlyph" Glyph="&#xE740;" FontSize="14" />
                     </Button>
                 </Grid>

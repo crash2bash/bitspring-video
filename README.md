@@ -138,6 +138,9 @@ Early. What works today, on the Mac:
   them over in the order they were picked); a playlist keeps its own order. A list can be
   added to, put in order and saved; it plays through, and is picked up on the file it was
   left on
+- A sleep timer, from the moon on the transport bar: a pause when the file playing ends (the
+  next does not start by itself) or in 15, 30, 60 or 90 minutes, the sound fading out over
+  the last 20 seconds; the minutes left stand beside the moon. It pauses rather than closes
 - The list of what plays next shows what has been watched: a tick after a file watched to its
   credits, a line under one under way as long as the share of it seen
 - A native interface in the system's Liquid Glass (macOS 26 or later): open or drop a file,

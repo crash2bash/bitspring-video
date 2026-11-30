@@ -124,6 +124,9 @@ pub struct Host {
     second_language: String,
     /// How the picture is placed: kept the same way.
     picture: Picture,
+    /// The sleep timer, and the share of the volume it last asked for.
+    sleep: bitspring_video::sleep::Sleep,
+    sent_fade: f32,
     /// Files played lately, read from the history when nothing is open; forgotten when a
     /// file opens, as that changes them.
     recent: Option<Vec<bitspring_video::history::Recent>>,
@@ -194,6 +197,8 @@ impl Host {
             speed: 1.0,
             second_language: String::new(),
             picture: Picture::default(),
+            sleep: Default::default(),
+            sent_fade: 1.0,
             recent: None,
             devices: None,
             sound,
@@ -357,6 +362,7 @@ impl Host {
     }
 
     fn play(&mut self, path: &str) {
+        self.sleep.opened();
         self.close();
         self.recent = None;
         self.error = None;
@@ -510,6 +516,7 @@ impl Host {
                 }
             }
             Some(Request::SoundDevices) => self.devices = None,
+            Some(Request::Sleep(asked)) => self.sleep.ask(asked),
             Some(Request::SkipSegment) => {
                 let next = self.queue.next().is_some();
                 let action = self.session.as_mut().and_then(|session| {
@@ -603,6 +610,7 @@ impl Host {
         }
         // An episode has ended and the next one is there: go on to it.
         if self.prefs.auto_next
+            && !self.sleep.holds_next()
             && self
                 .session
                 .as_ref()
@@ -674,6 +682,20 @@ impl Host {
             {
                 session.player.send(Command::SetLevel(db));
             }
+            // The sleep timer: the sound fading out, then a pause.
+            let length = status.info.as_ref().map_or(0.0, |i| i.duration);
+            let sleep = self
+                .sleep
+                .tick(true, status.position, length, status.ended, status.paused);
+            if (sleep.fade - self.sent_fade).abs() > 0.01 {
+                session.player.send(Command::SetFade(sleep.fade));
+                self.sent_fade = sleep.fade;
+            }
+            if sleep.pause {
+                session.player.send(Command::TogglePause);
+                let line = "Sleep:   the time is up: paused".to_string();
+                bsv_engine::log_line(&line);
+            }
             for line in session.leveller.news() {
                 bsv_engine::log_line(&line);
             }
@@ -693,6 +715,7 @@ impl Host {
                         .gain_db()
                         .filter(|_| self.prefs.level_loudness),
                     level_measuring: self.prefs.level_loudness && session.leveller.measuring(),
+                    sleep: self.sleep.state(status.position, length),
                 }),
                 display: &shown,
                 reported_peak: self.display.luminance.peak_nits,

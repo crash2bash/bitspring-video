@@ -176,6 +176,8 @@ internal sealed class PlayerState
     /// <summary>dB the file plays louder by (negative: quieter) to even it out with others, once measured; and whether it is being measured.</summary>
     public double? LevelGain;
     public bool LevelMeasuring;
+    /// <summary>The sleep timer, while it runs.</summary>
+    public SleepInfo? Sleep;
     public DisplayInfo Display = new();
     public SettingsInfo Settings = new();
     /// <summary>What plays after what: the folder's videos, or a playlist.</summary>
@@ -391,6 +393,14 @@ internal sealed class SettingsInfo
 
     /// <summary>The chosen output is not among those connected.</summary>
     public bool SoundDeviceMissing => SoundDevice.Length > 0 && !SoundDevices.Any(d => d.Id == SoundDevice);
+}
+
+/// <summary>The sleep timer: playback stops after the file playing ("end") or at a time ("time").</summary>
+internal sealed class SleepInfo
+{
+    public string Kind = "time";
+    /// <summary>Whole seconds left.</summary>
+    public double Left;
 }
 
 /// <summary>The opening or the credits playing now, which a button skips.</summary>

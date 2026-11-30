@@ -89,6 +89,8 @@ pub enum Request {
     Picture(PictureChange),
     /// Look again at which sound outputs there are: the settings were opened.
     SoundDevices,
+    /// The sleep timer: after this file, after so many minutes, or off.
+    Sleep(crate::sleep::Asked),
     /// Past the opening or the credits playing now (the button over the picture).
     SkipSegment,
     /// Back to what was just skipped by itself.
@@ -172,6 +174,7 @@ pub fn parse(text: &str) -> Option<Request> {
         "save-frame" => Request::SaveFrame,
         "sound-devices" => Request::SoundDevices,
         "skip-segment" => Request::SkipSegment,
+        "sleep" => Request::Sleep(crate::sleep::Asked::parse(argument)?),
         "skip-back" => Request::SkipBack,
         "step" => Request::Player(Command::Step(number()? as i32)),
         "picture-shape" => Request::Picture(PictureChange::Shape(number().filter(|a| *a > 0.0))),
@@ -323,6 +326,8 @@ pub struct State {
     /// measured; and whether it is being measured.
     level_gain: Option<f64>,
     level_measuring: bool,
+    /// The sleep timer, while it runs.
+    sleep: Option<crate::sleep::SleepState>,
     display: DisplayState,
     settings: SettingsState,
     /// What plays after what: the folder's videos, or a playlist. `None` when nothing is open.
@@ -534,6 +539,7 @@ pub struct Playing<'a> {
     pub skipped: Option<&'static str>,
     pub level_gain: Option<f64>,
     pub level_measuring: bool,
+    pub sleep: Option<crate::sleep::SleepState>,
 }
 
 /// Everything [`State::new`] draws on.
@@ -646,6 +652,7 @@ impl State {
             skipped,
             level_gain,
             level_measuring,
+            sleep,
         }) = playing
         else {
             return State {
@@ -684,6 +691,7 @@ impl State {
                 skipped: None,
                 level_gain: None,
                 level_measuring: false,
+                sleep: None,
                 display: display_state,
                 settings,
                 queue: None,
@@ -815,6 +823,7 @@ impl State {
             // Tenths: the note says it to one place.
             level_gain: level_gain.map(|g| (g * 10.0).round() / 10.0),
             level_measuring,
+            sleep,
             display: display_state,
             settings,
             queue: queue.cloned(),
