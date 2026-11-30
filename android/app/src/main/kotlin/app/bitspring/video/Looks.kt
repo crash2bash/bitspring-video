@@ -38,15 +38,7 @@ class Looks(private val folder: File, private val computers: Computers, private 
     }
 
     /** A film as it is shown before it is played. [picture] is null when no frame could be made. */
-    class Look(
-        val picture: ImageBitmap?,
-        val duration: Double,
-        val width: Int,
-        val height: Int,
-        val range: String,
-        /** The brightest the picture gets, in cd/m², where the file says. */
-        val peak: Double?,
-    )
+    class Look(val picture: ImageBitmap?, val duration: Double, val width: Int, val height: Int, val range: String)
 
     private val memory = object : LruCache<String, Look>(72 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Look): Int =
@@ -118,7 +110,6 @@ class Looks(private val folder: File, private val computers: Computers, private 
             json.optInt("width"),
             json.optInt("height"),
             json.optString("range"),
-            json.optDouble("peak").takeIf { it.isFinite() && it > 0 },
         )
     }
 

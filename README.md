@@ -213,8 +213,8 @@ places films are kept (the device's storage, a USB drive, the person's computers
 place the folders and films are laid out one of three ways, chosen at the top right and
 remembered: as tiles, as a list, or as names beside one large frame with what the film is.
 A folder is a stack of frames, its first film's on top. Under a film it says how large the
-picture is, how long the film, and its range of light in the colour of what this television
-will do with it: brass where it takes that kind, violet where it will be fitted. In a
+picture is, how long the film, and its range of light in the colour the line of time will
+have when it plays: brass where the television takes that kind, violet where it does not. In a
 series' folder what the names share is said once, in the heading, and each episode goes by
 what tells it apart; what a release adds to a name about how it was made is left out, the
 file itself being asked. A frame of a film on the television is made by the core there (in
@@ -224,9 +224,14 @@ until a key is pressed; then the name, the line of time and a row of words to pr
 subtitles, chapters, speed, the list of episodes, the signal, settings), each opening a panel
 at the right. What the remote is on is porcelain all through, its words in slate, so that
 colour is left for the one thing it means here as elsewhere: the line of time is brass while
-the picture reaches the screen as made and violet while it is brought down to fit, and the
+the picture reaches the screen as made and violet while it is changed on the way, and the
 signal panel says the same of the picture and of the sound, with the picture's range of light
-drawn against the television's. With the bar away, left and right move through the film and
+drawn against the television's. As on the Mac, a picture handed to the television as it is
+counts as made, also when it is brighter than the television says it gets: bringing the
+highlights down is then the television's own doing (the signal panel's ruler shows that part
+of the range in violet, and says so in words). Violet is for what the device has to convert
+first: an HDR picture for a television that takes none, a Dolby Vision one that can only be
+shown as the plain HDR underneath. With the bar away, left and right move through the film and
 the middle key pauses; the button that skips an opening or the credits takes the middle key
 while it shows. English and Russian, by the system's language. Not there yet on the
 television: the sleep timer, a second subtitle track, the picture's shape, and the note that

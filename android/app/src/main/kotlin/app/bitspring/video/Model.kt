@@ -44,22 +44,21 @@ class Model(
 
     /**
      * What will become of a film's range of light on this television, before it is played:
-     * shown as made where the television takes that kind, changed to fit where it does not.
+     * shown as made where the television takes that kind, changed where it does not.
      * Null for a picture of the ordinary range, which needs nothing.
      */
-    fun treatment(range: String, peak: Double? = null): Treatment? {
+    fun treatment(range: String): Treatment? {
         val taken = when (range) {
-            "dolby-vision" -> displayKinds and 1 != 0
+            // Dolby Vision the person has asked to see as plain HDR is plain HDR.
+            "dolby-vision" -> displayKinds and (if (state.settings.dolbyVision) 1 else 2) != 0
             "hdr10" -> displayKinds and 2 != 0
             "hlg" -> displayKinds and 4 != 0
             else -> return null
         }
         // The same reckoning as while the film plays (`pictureTreatment`), so that what a
-        // tile promises is what the line of time then shows: a picture brighter than the
-        // television gets is brought down to fit, whoever does the bringing down.
-        val display = state.display
-        if (!taken || display.hdr == "unsupported") return Treatment.Changed
-        return if (display.peakKnown && (peak ?: 1000.0) > display.peak * 1.05) Treatment.Changed else Treatment.AsMade
+        // tile promises is what the line of time then shows: handed to a television that
+        // takes it, a picture counts as made, however bright the television gets.
+        return if (taken && state.display.hdr != "unsupported") Treatment.AsMade else Treatment.Changed
     }
 
     // Where the person is among the places films are kept. Kept here and not by the screen

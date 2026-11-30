@@ -180,8 +180,10 @@ private fun along(nits: Double): Float {
 
 /**
  * What the picture and the sound are, and what becomes of each on the way out. The picture's
- * range of light is drawn against the television's: brass as far as the television shows it
- * as made, violet where it has to be brought down to fit.
+ * range of light is drawn against the television's: brass as far as the television's own
+ * range goes, violet for the part above it, which the television will bring down. That is
+ * the one place this is shown: a picture handed on as it is counts as made (see
+ * [pictureTreatment]).
  */
 @Composable
 fun ColumnScope.SignalSheet(model: Model) {
@@ -249,8 +251,11 @@ private fun picturePath(state: PlayerState, video: PlayerState.Video): String {
             L("Dolby Vision, profile $dolby: shown as the plain HDR underneath", "Dolby Vision, профиль $dolby: показан как обычный HDR под ним")
         kind == "SDR" -> L("SDR, as it is", "SDR, как есть")
         unsupported -> L("$kind: brought down to SDR, the television takes no HDR", "$kind: сведён к SDR, телевизор не принимает HDR")
-        state.pictureTreatment() == Treatment.Changed ->
-            L("$kind, brighter than the television gets: it brings the highlights down", "$kind ярче, чем может телевизор: он приглушает света")
+        state.brighterThanScreen() ->
+            L(
+                "$kind, handed to the television as it is; it is brighter than the screen gets, and the television brings the highlights down",
+                "$kind отдан телевизору как есть; он ярче экрана, света приглушает сам телевизор",
+            )
         else -> L("$kind, handed to the television as it is", "$kind, отдан телевизору как есть")
     }
 }

@@ -245,17 +245,28 @@ enum class Treatment {
 fun PlayerState.Video.peak(): Double = maxCll ?: masteringMax ?: if (transfer == "SDR" && dolbyVision == null) 100.0 else 1000.0
 
 /**
- * How the picture is treated. The device's decoder draws it and the television shows what it
- * can: a picture brighter than the television gets, or an HDR one on a television that takes
- * no HDR, is brought down to fit on the way. Everything else goes through as made.
+ * How the picture is treated, by the same reckoning as on the Mac: one handed to the
+ * television as it is counts as made, also when it is brighter than the television gets,
+ * since fitting it to the panel is then the television's own doing and nothing was changed
+ * on the way (what a television says of its own brightness is often a round figure besides).
+ * Changed is what the device has to convert first: an HDR picture for a television that
+ * takes none, and a Dolby Vision one wanted as Dolby Vision that can only be shown as the
+ * plain HDR underneath. [Model.treatment] says the same of a film before it is played.
  */
 fun PlayerState.pictureTreatment(): Treatment? {
     val video = video ?: return null
-    if (signal == null) return null
+    val signal = signal ?: return null
     val hdr = video.transfer != "SDR" || video.dolbyVision != null
     if (!hdr) return Treatment.AsMade
     if (display.hdr == "unsupported") return Treatment.Changed
-    return if (display.peakKnown && video.peak() > display.peak * 1.05) Treatment.Changed else Treatment.AsMade
+    val fellBack = video.dolbyVision != null && settings.dolbyVision && !signal.dolbyVision
+    return if (fellBack) Treatment.Changed else Treatment.AsMade
+}
+
+/** The picture is brighter than the television says it gets: the television will bring its highlights down. */
+fun PlayerState.brighterThanScreen(): Boolean {
+    val video = video ?: return false
+    return display.peakKnown && video.peak() > display.peak * 1.05
 }
 
 /** How the sound is treated: handed on or played as it is, or folded down to fewer channels. */

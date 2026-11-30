@@ -18,8 +18,8 @@ pub struct Glance {
     pub height: u32,
     /// "dolby-vision", "hdr10", "hlg" or "sdr": what the picture is made as.
     pub range: String,
-    /// The brightest the picture gets, in cd/m², where the file says: by that a screen can
-    /// be told beforehand whether the film will have to be brought down to fit it.
+    /// The brightest the picture gets, in cd/m², where the file says. (A television's
+    /// tiles do not use it: a picture handed to a television as it is counts as made.)
     #[serde(default)]
     pub peak: Option<f32>,
     /// The time the frame was taken at, in seconds.
