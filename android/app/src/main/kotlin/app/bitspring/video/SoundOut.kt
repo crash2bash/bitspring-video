@@ -15,7 +15,9 @@ import java.nio.ByteBuffer
  * The player's sound output: the system's AudioTrack, held here for the core, which calls
  * these functions from its own threads (`crates/audio/src/android.rs`).
  *
- * One track at a time. It takes either decoded sound, as 32-bit float samples, or a stream
+ * One track at a time, known to the core by a number: opening another closes the one before,
+ * and whatever is still asked of that one by its number is then quietly passed over (the core
+ * opens the new output before it lets go of the old). It takes either decoded sound, as 32-bit float samples, or a stream
  * handed on as it lies in the file (Dolby Digital, Dolby Digital Plus), for the television or
  * a receiver to decode. The second is how Dolby Atmos is kept: its objects travel inside
  * Dolby Digital Plus, and only a licensed decoder unpacks them.
@@ -25,7 +27,12 @@ object SoundOut {
 
     private var manager: AudioManager? = null
     private var track: AudioTrack? = null
+    /** The number of the track now open: goes up with each one opened. */
+    private var number = 0
     private val stamp = AudioTimestamp()
+
+    /** The track, if [id] is the one now open. */
+    private fun track(id: Int): AudioTrack? = track.takeIf { id == number }
 
     private val attributes: AudioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -103,13 +110,15 @@ object SoundOut {
     /**
      * Open the track. [encoding] is AudioFormat's number: ENCODING_PCM_FLOAT for decoded
      * sound, or the stream's own to hand it on undecoded, which succeeds only where what is
-     * connected says it takes it ([force]: try all the same). Returns the number of channels
-     * the track was opened with, 0 when there is no such output.
+     * connected says it takes it ([force]: try all the same). Returns the track's number
+     * times 256 plus the number of channels it was opened with, or 0 when there is no such
+     * output.
      */
     @JvmStatic
     @Synchronized
     fun open(encoding: Int, sampleRate: Int, channels: Int, force: Boolean): Int {
-        release()
+        track?.release()
+        track = null
         val plain = encoding == AudioFormat.ENCODING_PCM_FLOAT
         // A stream with Atmos is objects, not channels: it is offered as the widest bed the
         // output takes.
@@ -145,7 +154,8 @@ object SoundOut {
             }
             if (made != null && made.state == AudioTrack.STATE_INITIALIZED) {
                 track = made
-                return count
+                number += 1
+                return number * 256 + count
             }
             made?.release()
         }
@@ -158,8 +168,8 @@ object SoundOut {
      */
     @JvmStatic
     @Synchronized
-    fun write(data: ByteBuffer, offset: Int, size: Int): Int {
-        val track = track ?: return -1
+    fun write(id: Int, data: ByteBuffer, offset: Int, size: Int): Int {
+        val track = track(id) ?: return -1
         data.limit(offset + size)
         data.position(offset)
         return track.write(data, size, AudioTrack.WRITE_NON_BLOCKING)
@@ -167,9 +177,9 @@ object SoundOut {
 
     @JvmStatic
     @Synchronized
-    fun play() {
+    fun play(id: Int) {
         try {
-            track?.play()
+            track(id)?.play()
         } catch (e: IllegalStateException) {
             Log.w(TAG, "Sound:   the track would not start ($e)")
         }
@@ -177,9 +187,9 @@ object SoundOut {
 
     @JvmStatic
     @Synchronized
-    fun pause() {
+    fun pause(id: Int) {
         try {
-            track?.pause()
+            track(id)?.pause()
         } catch (e: IllegalStateException) {
             Log.w(TAG, "Sound:   the track would not pause ($e)")
         }
@@ -188,21 +198,22 @@ object SoundOut {
     /** Throw away what the track holds. It must be paused: the core pauses it first. */
     @JvmStatic
     @Synchronized
-    fun flush() {
-        track?.flush()
+    fun flush(id: Int) {
+        track(id)?.flush()
     }
 
     @JvmStatic
     @Synchronized
-    fun release() {
+    fun release(id: Int) {
+        if (id != number) return
         track?.release()
         track = null
     }
 
     @JvmStatic
     @Synchronized
-    fun volume(gain: Float) {
-        track?.setVolume(gain)
+    fun volume(id: Int, gain: Float) {
+        track(id)?.setVolume(gain)
     }
 
     /**
@@ -212,8 +223,8 @@ object SoundOut {
      */
     @JvmStatic
     @Synchronized
-    fun position(out: LongArray): Boolean {
-        val track = track ?: return false
+    fun position(id: Int, out: LongArray): Boolean {
+        val track = track(id) ?: return false
         if (track.getTimestamp(stamp)) {
             out[0] = stamp.framePosition
             out[1] = System.nanoTime() - stamp.nanoTime
@@ -230,8 +241,8 @@ object SoundOut {
     /** What the track plays through, as the system names it. */
     @JvmStatic
     @Synchronized
-    fun name(): String {
-        val device = track?.routedDevice ?: return ""
+    fun name(id: Int): String {
+        val device = track(id)?.routedDevice ?: return ""
         val kind = when (device.type) {
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> L("the television's speakers", "динамики телевизора")
             AudioDeviceInfo.TYPE_HDMI -> "HDMI"

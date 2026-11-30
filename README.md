@@ -221,7 +221,22 @@ while it shows. English and Russian, by the system's language. Not there yet on 
 television: the sleep timer, a second subtitle track, the picture's shape, and the note that
 offers a film's beginning when it is picked up where it was left.
 
-What has been seen to work there, in the Android TV emulator only: H.264 and 8-bit HEVC
+While a film plays the television is asked to refresh in step with it: for a film of 23.976
+pictures a second, a mode of the same size at 23.976 Hz (or a whole multiple), and the
+system's own again afterwards. The screen goes dark for a moment as it changes over, and the
+sound output is opened again once it has.
+
+On an Nvidia Shield TV Pro (2019, Android 11) into a television that takes Dolby Vision, a
+Dolby Vision profile 8.1 file in Matroska (4K HEVC, 5.1 Dolby Digital Plus) was played, and
+the Shield's own account of itself read while it did: the decoder was `OMX.Nvidia.DOVI.decode`,
+the HDMI output was in a Dolby Vision mode (`3840 x 2160 @ 23.976 Hz, YUV422/12/Rec.2020/hdr/DV`),
+and the sound left as a direct, non-audio stream in `AUDIO_FORMAT_E_AC3`: handed on undecoded.
+Seeking, pause and subtitles worked there in that state, the position keeping time with the
+clock. What a person sees and hears there (the television's own Dolby Vision sign, lips against
+voices) has not been reported yet, and a stream with Dolby Atmos has not been tried: the file
+had none.
+
+What has been seen to work in the Android TV emulator: H.264 and 8-bit HEVC
 playing in time with the clock, pause, seeking with the remote's keys, text subtitles in two
 scripts, a film picked up where it was left, the next file starting when one ends, the
 loudness measured, and decoded sound through AudioTrack with the clock read from it. The
@@ -229,10 +244,9 @@ emulator takes no stream undecoded, so of that road only the refusal has been se
 5.1 Dolby Digital Plus it said no, and the sound was decoded and folded down to two channels.
 The interface was driven there with the remote's keys from end to end: both lists, a film
 opened from a folder, every panel, a setting stepped, the skip button, back to the lists.
-Not yet built: pictures decoded in software, frame-rate matching, TrueHD and DTS handed on,
-files handed over by another application as a `content:` address. Not yet seen on
-a real device at all: HDR10, Dolby Vision, any chip's own decoder, and a stream handed on
-undecoded, Atmos with it. The emulator's decoders take neither 10-bit video nor HDR.
+Not yet built: pictures decoded in software, TrueHD and DTS handed on,
+files handed over by another application as a `content:` address. Not yet seen on a real device: plain HDR10, Dolby Vision profiles 5 and 7, a stream
+with Atmos, a television's own Android (only a box into a television so far). The emulator's decoders take neither 10-bit video nor HDR.
 
 Not there yet: playing from the network, bitstream passthrough to a receiver.
 

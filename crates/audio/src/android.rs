@@ -109,14 +109,14 @@ pub unsafe fn connect(env: *mut c_void, class: *mut c_void) -> Result<(), Error>
             class,
             plain_channels: method(c"plainChannels", c"()I")?,
             open: method(c"open", c"(IIIZ)I")?,
-            write: method(c"write", c"(Ljava/nio/ByteBuffer;II)I")?,
-            play: method(c"play", c"()V")?,
-            pause: method(c"pause", c"()V")?,
-            flush: method(c"flush", c"()V")?,
-            release: method(c"release", c"()V")?,
-            volume: method(c"volume", c"(F)V")?,
-            position: method(c"position", c"([J)Z")?,
-            name: method(c"name", c"()Ljava/lang/String;")?,
+            write: method(c"write", c"(ILjava/nio/ByteBuffer;II)I")?,
+            play: method(c"play", c"(I)V")?,
+            pause: method(c"pause", c"(I)V")?,
+            flush: method(c"flush", c"(I)V")?,
+            release: method(c"release", c"(I)V")?,
+            volume: method(c"volume", c"(IF)V")?,
+            position: method(c"position", c"(I[J)Z")?,
+            name: method(c"name", c"(I)Ljava/lang/String;")?,
         };
         let _ = BRIDGE.set(bridge);
     }
@@ -244,7 +244,7 @@ impl Drop for Kept {
 }
 
 /// The name of the output the track plays through, as the system gives it.
-fn output_name() -> String {
+fn output_name(id: jint) -> String {
     let unknown = || "the system's output".to_string();
     let Some((bridge, env)) = java() else {
         return unknown();
@@ -262,7 +262,7 @@ fn output_name() -> String {
         ) else {
             return unknown();
         };
-        let string = call(env, bridge.class, bridge.name, std::ptr::null());
+        let string = call(env, bridge.class, bridge.name, [jvalue { i: id }].as_ptr());
         forget_exception(env);
         if string.is_null() {
             return unknown();
@@ -315,6 +315,9 @@ struct Track {
     stop: AtomicBool,
     /// The volume last set on the track, as `f32` bits.
     volume: AtomicU32,
+    /// The application's number for the track: what is asked of it is asked by this number,
+    /// and passed over once another track has taken its place.
+    id: jint,
 }
 
 pub struct AudioOutput {
@@ -387,6 +390,8 @@ impl AudioOutput {
                 jvalue { z: force as u8 },
             ],
         );
+        // The track's number and how many channels it was given, in one figure.
+        let (id, opened) = (opened >> 8, opened & 0xFF);
         if opened <= 0 {
             return Err(Error(match passed_on {
                 Some(encoding) => format!("the output does not take {}", encoding.name()),
@@ -405,7 +410,7 @@ impl AudioOutput {
             Kept::from_local(env, local)
         };
         let Some(buffer) = buffer else {
-            call_void(|b| b.release, &[]);
+            call_void(|b| b.release, &[jvalue { i: id }]);
             return Err(Error(
                 "the system gave no buffer to hand sound over in".into(),
             ));
@@ -417,6 +422,7 @@ impl AudioOutput {
             flushes: AtomicU64::new(0),
             stop: AtomicBool::new(false),
             volume: AtomicU32::new(1.0f32.to_bits()),
+            id,
         });
         let keeper = std::thread::Builder::new()
             .name("bsv-sound-clock".into())
@@ -432,7 +438,7 @@ impl AudioOutput {
             track,
             keeper: Some(keeper),
             format: Format {
-                device: output_name(),
+                device: output_name(id),
                 sample_rate: rate,
                 channels: opened as u16,
                 passed_on: passed_on.map(|e| e.name().to_string()),
@@ -471,6 +477,7 @@ impl AudioOutput {
         let taken = call_int(
             |b| b.write,
             &[
+                jvalue { i: self.track.id },
                 jvalue { l: self.buffer.0 },
                 jvalue {
                     i: range.start as jint,
@@ -551,8 +558,8 @@ impl AudioOutput {
         s.has_base.store(false, Ordering::Release);
         s.ended.store(false, Ordering::Release);
         // The keeper starts the track again once it has seen the flush.
-        call_void(|b| b.pause, &[]);
-        call_void(|b| b.flush, &[]);
+        call_void(|b| b.pause, &[jvalue { i: self.track.id }]);
+        call_void(|b| b.flush, &[jvalue { i: self.track.id }]);
         self.pending = 0..0;
         self.track.written.store(0, Ordering::Release);
         self.track.flushes.fetch_add(1, Ordering::AcqRel);
@@ -581,7 +588,7 @@ impl Drop for AudioOutput {
         if let Some(keeper) = self.keeper.take() {
             let _ = keeper.join();
         }
-        call_void(|b| b.release, &[]);
+        call_void(|b| b.release, &[jvalue { i: self.track.id }]);
     }
 }
 
@@ -595,7 +602,7 @@ struct Position {
     underruns: u64,
 }
 
-fn ask_position(array: &Kept) -> Option<Position> {
+fn ask_position(id: jint, array: &Kept) -> Option<Position> {
     let (bridge, env) = java()?;
     let mut values = [0i64; 4];
     // SAFETY: `position` takes a long array of at least four and returns a boolean.
@@ -605,7 +612,7 @@ fn ask_position(array: &Kept) -> Option<Position> {
             env,
             bridge.class,
             bridge.position,
-            [jvalue { l: array.0 }].as_ptr(),
+            [jvalue { i: id }, jvalue { l: array.0 }].as_ptr(),
         );
         forget_exception(env);
         if ok == 0 {
@@ -673,7 +680,10 @@ fn keep_time(shared: &Shared, track: &Track, plain: bool) {
         }
         let wanted = shared.playing.load(Ordering::Acquire);
         if wanted != playing {
-            call_void(|b| if wanted { b.play } else { b.pause }, &[]);
+            call_void(
+                |b| if wanted { b.play } else { b.pause },
+                &[jvalue { i: track.id }],
+            );
             playing = wanted;
             // The track's timestamps start anew when it does.
             stamp = None;
@@ -688,14 +698,14 @@ fn keep_time(shared: &Shared, track: &Track, plain: bool) {
         }
         if gain.to_bits() != track.volume.load(Ordering::Relaxed) {
             track.volume.store(gain.to_bits(), Ordering::Relaxed);
-            call_void(|b| b.volume, &[jvalue { f: gain }]);
+            call_void(|b| b.volume, &[jvalue { i: track.id }, jvalue { f: gain }]);
         }
 
         let now = shared.epoch.elapsed().as_nanos() as u64;
         let written = track.written.load(Ordering::Acquire);
         let mut taken = None;
         if playing && Instant::now() >= ask_at {
-            match ask_position(&array) {
+            match ask_position(track.id, &array) {
                 Some(position) => {
                     shared
                         .underruns

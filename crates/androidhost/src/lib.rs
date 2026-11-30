@@ -723,7 +723,22 @@ impl Host {
                 if let Some(output) = &status.output
                     && status.stats.output_transfer.is_some()
                 {
-                    let signal = report::signal_path(info, &status.stats, output, status.mode);
+                    // Nothing is mapped here: the device's decoder has the picture from end
+                    // to end, and what is worth saying is as what it took it.
+                    let _ = output;
+                    let how = if status.stats.dolby_vision {
+                        "decoded by the device as Dolby Vision"
+                    } else if info.dolby_vision.is_some() {
+                        "the layer under Dolby Vision, handed to the display as it is"
+                    } else {
+                        "handed to the display as it is"
+                    };
+                    let by = if info.hardware {
+                        "the chip's decoder"
+                    } else {
+                        "decoded in software"
+                    };
+                    let signal = format!("{how}; {by}");
                     if signal != session.logged_signal {
                         say(&format!("Signal:  {signal}"));
                         session.logged_signal = signal;

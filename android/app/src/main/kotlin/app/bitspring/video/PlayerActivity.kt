@@ -45,6 +45,8 @@ class PlayerActivity : ComponentActivity() {
     private var shape = 0f
     /** What was last written to the log about what is playing. */
     private var said = ""
+    /** The display mode asked of the system for the film playing; 0: whichever it likes. */
+    private var askedMode = 0
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -204,6 +206,7 @@ class PlayerActivity : ComponentActivity() {
         model.refresh()
         val state = model.state
         state.video?.let { if (it.width > 0 && it.height > 0) fit(it.width.toFloat() / it.height) }
+        matchRefresh(state.video?.fps?.takeIf { state.file != null })
         // A line in the log whenever what is playing changes: once a second while a film
         // plays, which is how the player is followed from a computer (`adb logcat`).
         val line = state.error ?: state.file?.let { file ->
@@ -219,6 +222,37 @@ class PlayerActivity : ComponentActivity() {
             said = line
             android.util.Log.i("BitSpringVideo", "Screen:  $line")
         }
+    }
+
+    /**
+     * Have the television refresh in step with the film: a film of 23.976 pictures a second
+     * on a screen refreshing 59.94 times shows its pictures for two refreshes and three by
+     * turns, which is seen as a stutter in every slow pan. The system is asked for a mode of
+     * the same size whose rate is the film's or a whole multiple of it, and for its own
+     * again when no film plays ([fps] null). The television goes dark for a moment as it
+     * changes over.
+     */
+    private fun matchRefresh(fps: Double?) {
+        val display = display ?: return
+        var wanted = 0
+        if (fps != null && fps > 1) {
+            val now = display.mode
+            wanted = display.supportedModes
+                .filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }
+                .mapNotNull { mode ->
+                    val times = Math.round(mode.refreshRate / fps).coerceAtLeast(1)
+                    // 24 is not 23.976: within a hundredth of a refresh a second, or not at all.
+                    val off = Math.abs(mode.refreshRate - times * fps)
+                    if (off < 0.01) mode to off else null
+                }
+                // The nearest; of those as near, the fastest, which keeps the interface smooth.
+                .minWithOrNull(compareBy({ Math.round(it.second * 1000) }, { -it.first.refreshRate }))
+                ?.first?.modeId ?: 0
+        }
+        if (wanted == askedMode) return
+        askedMode = wanted
+        window.attributes = window.attributes.also { it.preferredDisplayModeId = wanted }
+        android.util.Log.i("BitSpringVideo", if (wanted == 0) "Display: the system's own mode again" else "Display: asked for mode $wanted, for ${fps} pictures a second")
     }
 
     /**
