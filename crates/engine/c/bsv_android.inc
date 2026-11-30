@@ -1,0 +1,1139 @@
+// Android: part of bsv.c, which includes this file in place of its libplacebo renderer.
+//
+// The picture goes from the device's own decoder (MediaCodec) straight into a window of the
+// system's compositor, and nothing of ours touches it on the way. That is the one route on
+// which a television enters its Dolby Vision mode: the decoder that does it belongs to the
+// device, and takes the stream whole, metadata and all. FFmpeg still reads the file, so
+// whatever container it reads can carry the video.
+//
+// Subtitles are drawn by the same code as everywhere else, into a second, see-through window
+// that the application keeps above the first.
+
+#include <android/native_window.h>
+#include <media/NdkMediaCodec.h>
+#include <media/NdkMediaFormat.h>
+#include <pthread.h>
+#include <sys/system_properties.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <libavcodec/bsf.h>
+
+// ---- What is known about the device ----------------------------------------------------------
+
+static struct {
+    pthread_mutex_t lock;
+    ANativeWindow *window;    // where the decoder draws; held by a reference of its own
+    int dolby_vision;         // decode Dolby Vision as such, when the file is and the device can
+    int display_dolby_vision; // the display takes Dolby Vision
+} g_droid = { PTHREAD_MUTEX_INITIALIZER, NULL, 1, 0 };
+
+void bsv_android_set_display(int dolby_vision)
+{
+    pthread_mutex_lock(&g_droid.lock);
+    g_droid.display_dolby_vision = dolby_vision != 0;
+    pthread_mutex_unlock(&g_droid.lock);
+}
+
+static int64_t droid_now_ns(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t) t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+// ---- Pictures --------------------------------------------------------------------------------
+//
+// A decoded picture never leaves the decoder: what is handed around is its number among the
+// decoder's buffers, wrapped in an AVFrame so that the rest of the engine can pass it on, share
+// it and free it like any other frame. Showing it tells the decoder when to put it on screen;
+// freeing it unshown gives the buffer back.
+
+// What a picture is, for the signal panel and for placing subtitles.
+struct droid_look {
+    int primaries, transfer;  // enum bsv_primaries / bsv_transfer
+    float max_nits, min_nits; // mastering range
+    float max_cll;
+    int dolby_vision;         // decoded as Dolby Vision by the device
+    int bits;
+    double aspect;            // width over height, as shown
+    double fps;
+};
+
+// The decoder as its pictures see it. It outlives the decoder object for as long as any
+// picture is still held somewhere, with `codec` empty from the moment the decoder is closed.
+struct droid_codec {
+    pthread_mutex_t lock;
+    AMediaCodec *codec;
+    int serial; // goes up at each flush: buffers from before it are not ours to give back
+    int refs;
+};
+
+struct droid_picture {
+    struct droid_codec *owner;
+    size_t index;
+    int serial;
+    int released;
+    struct droid_look look;
+};
+
+// Marks an AVFrame as one of these.
+static const char droid_tag = 0;
+
+static void droid_codec_unref(struct droid_codec *c)
+{
+    pthread_mutex_lock(&c->lock);
+    int left = --c->refs;
+    pthread_mutex_unlock(&c->lock);
+    if (!left) {
+        pthread_mutex_destroy(&c->lock);
+        free(c);
+    }
+}
+
+// Put the picture on screen at `at_ns` on the system's monotonic clock, or, with a negative
+// time, give its buffer back unshown. Once only: later calls do nothing.
+static void droid_show(struct droid_picture *p, int64_t at_ns)
+{
+    struct droid_codec *c = p->owner;
+    pthread_mutex_lock(&c->lock);
+    if (!p->released && c->codec && p->serial == c->serial) {
+        if (at_ns >= 0)
+            AMediaCodec_releaseOutputBufferAtTime(c->codec, p->index, at_ns);
+        else
+            AMediaCodec_releaseOutputBuffer(c->codec, p->index, false);
+    }
+    p->released = 1;
+    pthread_mutex_unlock(&c->lock);
+}
+
+static void droid_picture_free(void *opaque, uint8_t *data)
+{
+    struct droid_picture *p = (struct droid_picture *) data;
+    droid_show(p, -1);
+    droid_codec_unref(p->owner);
+    free(p);
+}
+
+static struct droid_picture *droid_picture_of(const AVFrame *frame)
+{
+    return frame && frame->opaque == &droid_tag ? (struct droid_picture *) frame->data[3] : NULL;
+}
+
+// ---- The decoder -----------------------------------------------------------------------------
+
+#define DROID_PENDING 256
+#define DROID_TIMES 64
+// Packets kept until the decoder gives its first picture, and how long it is given to do so.
+#define DROID_KEPT 96
+#define DROID_SILENT_PACKETS 24
+#define DROID_SILENT_NS 3000000000LL
+
+struct droid_video {
+    struct droid_codec *shared;
+    AVBSFContext *bsf; // H.264 and HEVC as the decoder wants them: with start codes
+    AVPacket *filtered;
+    // Packets the decoder had no room for yet, oldest first.
+    AVPacket *pending[DROID_PENDING];
+    int pending_len;
+    int end_wanted, end_sent, ended;
+    // The decoder returns a picture's time but not how long it lasts.
+    struct {
+        int64_t us;
+        double duration;
+    } times[DROID_TIMES];
+    int times_at;
+    int64_t next_us;
+    struct droid_look look;
+    // A decoder that takes packets and gives no picture is replaced by the system's software
+    // one, which starts from the same packets: what the first decoder was given is kept until
+    // a picture has come out of it.
+    AVPacket *kept[DROID_KEPT];
+    int kept_len;
+    int64_t first_in_ns; // when the first packet went in
+    int gave;            // a picture has come out
+    int replaced;        // the replacement is in place: there is no other after it
+    const uint8_t *parameters; // what the decoder was started with, to start another
+    int parameters_len;
+    char name[96];
+};
+
+static int droid_primaries(int p)
+{
+    switch (p) {
+    case AVCOL_PRI_BT2020: return BSV_PRIM_BT2020;
+    case AVCOL_PRI_SMPTE431:
+    case AVCOL_PRI_SMPTE432: return BSV_PRIM_DISPLAY_P3;
+    default: return BSV_PRIM_BT709;
+    }
+}
+
+static int droid_transfer(int t)
+{
+    switch (t) {
+    case AVCOL_TRC_SMPTE2084: return BSV_TRC_PQ;
+    case AVCOL_TRC_ARIB_STD_B67: return BSV_TRC_HLG;
+    case AVCOL_TRC_IEC61966_2_1: return BSV_TRC_SRGB;
+    default: return BSV_TRC_SDR_OTHER;
+    }
+}
+
+static const char *droid_mime(enum AVCodecID id)
+{
+    switch (id) {
+    case AV_CODEC_ID_H264: return "video/avc";
+    case AV_CODEC_ID_HEVC: return "video/hevc";
+    case AV_CODEC_ID_AV1: return "video/av01";
+    case AV_CODEC_ID_VP9: return "video/x-vnd.on2.vp9";
+    case AV_CODEC_ID_VP8: return "video/x-vnd.on2.vp8";
+    case AV_CODEC_ID_MPEG2VIDEO: return "video/mpeg2";
+    case AV_CODEC_ID_MPEG4: return "video/mp4v-es";
+    case AV_CODEC_ID_VC1: return "video/wvc1";
+    case AV_CODEC_ID_H263: return "video/3gpp";
+    default: return NULL;
+    }
+}
+
+// Android's numbers for a Dolby Vision profile (MediaCodecInfo.CodecProfileLevel), 0 when it
+// has none for this one.
+static int droid_dolby_profile(int profile)
+{
+    switch (profile) {
+    case 4: return 0x10;   // dvhe.dtr
+    case 5: return 0x20;   // dvhe.stn
+    case 7: return 0x80;   // dvhe.dtb
+    case 8: return 0x100;  // dvhe.st
+    case 9: return 0x200;  // dvav.se
+    case 10: return 0x400; // dav1
+    default: return 0;
+    }
+}
+
+// The next unit of a stream with start codes at or after `at`: where its contents begin, and
+// in `*end` where they stop. NULL when there is none.
+static const uint8_t *droid_next_unit(const uint8_t *at, const uint8_t *limit, const uint8_t **end)
+{
+    const uint8_t *p = at;
+    for (; p + 3 <= limit; p++) {
+        if (p[0] == 0 && p[1] == 0 && p[2] == 1)
+            break;
+    }
+    if (p + 3 > limit)
+        return NULL;
+    const uint8_t *start = p + 3, *q = start;
+    for (; q + 3 <= limit; q++) {
+        if (q[0] == 0 && q[1] == 0 && (q[2] == 1 || (q[2] == 0 && q + 4 <= limit && q[3] == 1)))
+            break;
+    }
+    *end = q + 3 <= limit ? q : limit;
+    return start;
+}
+
+// What the decoder is to know before the first packet: the parameter sets. H.264's go in two
+// parts (sequence, then picture), everything else in one.
+static void droid_put_parameters(AMediaFormat *format, enum AVCodecID id, const uint8_t *data, int size)
+{
+    if (!data || size <= 0)
+        return;
+    if (id == AV_CODEC_ID_AV1) {
+        // The container's record is four bytes of header, then the units themselves.
+        if (size > 4 && (data[0] & 0x80))
+            AMediaFormat_setBuffer(format, "csd-0", data + 4, size - 4);
+        return;
+    }
+    if (id != AV_CODEC_ID_H264) {
+        AMediaFormat_setBuffer(format, "csd-0", data, size);
+        return;
+    }
+    uint8_t *sequence = av_malloc(size + 8), *picture = av_malloc(size + 8);
+    int sequence_len = 0, picture_len = 0;
+    if (sequence && picture) {
+        const uint8_t *limit = data + size, *end;
+        for (const uint8_t *unit = droid_next_unit(data, limit, &end); unit; unit = droid_next_unit(end, limit, &end)) {
+            if (end <= unit)
+                continue;
+            int kind = unit[0] & 0x1F;
+            uint8_t *to = kind == 7 ? sequence + sequence_len : kind == 8 ? picture + picture_len : NULL;
+            if (!to)
+                continue;
+            memcpy(to, "\0\0\0\1", 4);
+            memcpy(to + 4, unit, end - unit);
+            if (kind == 7)
+                sequence_len += 4 + (int) (end - unit);
+            else
+                picture_len += 4 + (int) (end - unit);
+        }
+        if (sequence_len)
+            AMediaFormat_setBuffer(format, "csd-0", sequence, sequence_len);
+        if (picture_len)
+            AMediaFormat_setBuffer(format, "csd-1", picture, picture_len);
+    }
+    av_free(sequence);
+    av_free(picture);
+}
+
+// The colour the stream is tagged with and its HDR10 mastering data, for decoders that take
+// them from the container rather than from inside the stream.
+static void droid_put_colour(AMediaFormat *format, const AVCodecParameters *par)
+{
+    int standard = par->color_primaries == AVCOL_PRI_BT2020 ? 6 : par->color_primaries == AVCOL_PRI_BT709 ? 1 : 0;
+    int transfer = par->color_trc == AVCOL_TRC_SMPTE2084      ? 6
+                   : par->color_trc == AVCOL_TRC_ARIB_STD_B67 ? 7
+                   : par->color_trc == AVCOL_TRC_BT709        ? 3
+                                                              : 0;
+    int range = par->color_range == AVCOL_RANGE_JPEG ? 1 : par->color_range == AVCOL_RANGE_MPEG ? 2 : 0;
+    if (standard)
+        AMediaFormat_setInt32(format, "color-standard", standard);
+    if (transfer)
+        AMediaFormat_setInt32(format, "color-transfer", transfer);
+    if (range)
+        AMediaFormat_setInt32(format, "color-range", range);
+
+    const AVPacketSideData *sd = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data,
+                                                         AV_PKT_DATA_MASTERING_DISPLAY_METADATA);
+    if (!sd)
+        return;
+    const AVMasteringDisplayMetadata *m = (const AVMasteringDisplayMetadata *) sd->data;
+    if (!m->has_primaries || !m->has_luminance)
+        return;
+    const AVPacketSideData *light = av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data,
+                                                            AV_PKT_DATA_CONTENT_LIGHT_LEVEL);
+    const AVContentLightMetadata *c = light ? (const AVContentLightMetadata *) light->data : NULL;
+    // CTA-861.3's static metadata, type 1: sixteen-bit numbers, low byte first.
+    uint16_t values[12] = {
+        (uint16_t) lrint(av_q2d(m->display_primaries[0][0]) * 50000),
+        (uint16_t) lrint(av_q2d(m->display_primaries[0][1]) * 50000),
+        (uint16_t) lrint(av_q2d(m->display_primaries[1][0]) * 50000),
+        (uint16_t) lrint(av_q2d(m->display_primaries[1][1]) * 50000),
+        (uint16_t) lrint(av_q2d(m->display_primaries[2][0]) * 50000),
+        (uint16_t) lrint(av_q2d(m->display_primaries[2][1]) * 50000),
+        (uint16_t) lrint(av_q2d(m->white_point[0]) * 50000),
+        (uint16_t) lrint(av_q2d(m->white_point[1]) * 50000),
+        (uint16_t) FFMIN(lrint(av_q2d(m->max_luminance)), 65535),
+        (uint16_t) FFMIN(lrint(av_q2d(m->min_luminance) * 10000), 65535),
+        (uint16_t) (c ? FFMIN(c->MaxCLL, 65535) : 0),
+        (uint16_t) (c ? FFMIN(c->MaxFALL, 65535) : 0),
+    };
+    uint8_t packed[25] = { 0 };
+    for (int i = 0; i < 12; i++) {
+        packed[1 + i * 2] = values[i] & 0xFF;
+        packed[2 + i * 2] = values[i] >> 8;
+    }
+    AMediaFormat_setBuffer(format, "hdr-static-info", packed, sizeof(packed));
+}
+
+// Make and start a decoder of the device's for `mime`, drawing into `window`. NULL when the
+// device has none, or none that takes this video.
+static AMediaCodec *droid_start(const bsv_video *v, const char *mime, const char *name, const uint8_t *parameters,
+                                int parameters_len, int dolby_profile, ANativeWindow *window)
+{
+    // For finding out what a device's decoders do: `adb shell setprop debug.bsv.decoder <name>`
+    // has that decoder used for every video, whatever the system would pick.
+    char named[PROP_VALUE_MAX] = "";
+    if (!name) {
+        __system_property_get("debug.bsv.decoder", named);
+        name = named[0] ? named : NULL;
+    }
+    AMediaCodec *codec = name ? AMediaCodec_createCodecByName(name) : AMediaCodec_createDecoderByType(mime);
+    if (!codec)
+        return NULL;
+    AMediaFormat *format = AMediaFormat_new();
+    AMediaFormat_setString(format, "mime", mime);
+    AMediaFormat_setInt32(format, "width", v->par->width);
+    AMediaFormat_setInt32(format, "height", v->par->height);
+    // Room for the largest packet: a 4K picture at a Blu-ray's bitrate runs to megabytes.
+    int64_t room = (int64_t) v->par->width * v->par->height * 3 / 4;
+    AMediaFormat_setInt32(format, "max-input-size", (int32_t) FFMAX(room, 2 << 20));
+    droid_put_parameters(format, v->par->codec_id, parameters, parameters_len);
+    droid_put_colour(format, v->par);
+    if (dolby_profile) {
+        AMediaFormat_setInt32(format, "profile", dolby_profile);
+        if (v->info.dv_level >= 1 && v->info.dv_level <= 13)
+            AMediaFormat_setInt32(format, "level", 1 << (v->info.dv_level - 1));
+    }
+    media_status_t status = AMediaCodec_configure(codec, format, window, NULL, 0);
+    AMediaFormat_delete(format);
+    if (status == AMEDIA_OK)
+        status = AMediaCodec_start(codec);
+    if (status != AMEDIA_OK) {
+        emitf(3, "the device's decoder for %s does not take this video (%d)", mime, (int) status);
+        AMediaCodec_delete(codec);
+        return NULL;
+    }
+    return codec;
+}
+
+// The system's own software decoders carry these names; anything else is the chip's.
+static int droid_is_software(const char *name)
+{
+    return !strncmp(name, "c2.android.", 11) || !strncmp(name, "OMX.google.", 11);
+}
+
+// The system's software decoder for a kind of video, by name; NULL when it has none.
+static const char *droid_software_decoder(enum AVCodecID id)
+{
+    switch (id) {
+    case AV_CODEC_ID_H264: return "c2.android.avc.decoder";
+    case AV_CODEC_ID_HEVC: return "c2.android.hevc.decoder";
+    case AV_CODEC_ID_AV1: return "c2.android.av1.decoder";
+    case AV_CODEC_ID_VP9: return "c2.android.vp9.decoder";
+    case AV_CODEC_ID_VP8: return "c2.android.vp8.decoder";
+    case AV_CODEC_ID_MPEG4: return "c2.android.mpeg4.decoder";
+    case AV_CODEC_ID_H263: return "c2.android.h263.decoder";
+    default: return NULL;
+    }
+}
+
+static struct droid_video *droid_video_open(bsv_video *v, const bsv_source *s)
+{
+    const char *mime = droid_mime(v->par->codec_id);
+    if (!mime)
+        return NULL;
+
+    pthread_mutex_lock(&g_droid.lock);
+    ANativeWindow *window = g_droid.window;
+    if (window)
+        ANativeWindow_acquire(window);
+    int dolby = g_droid.dolby_vision && g_droid.display_dolby_vision;
+    pthread_mutex_unlock(&g_droid.lock);
+    if (!window)
+        return NULL;
+
+    struct droid_video *d = av_mallocz(sizeof(*d));
+    struct droid_codec *shared = calloc(1, sizeof(*shared));
+    if (!d || !shared)
+        goto fail;
+    pthread_mutex_init(&shared->lock, NULL);
+    shared->refs = 1;
+    d->shared = shared;
+
+    // H.264 and HEVC lie in MP4 and Matroska with a length before each unit; the decoder wants
+    // start codes, and the parameter sets in the same form. A stream that has them already
+    // (transport streams) passes through unchanged.
+    const uint8_t *parameters = v->par->extradata;
+    int parameters_len = v->par->extradata_size;
+    const char *filter = v->par->codec_id == AV_CODEC_ID_H264   ? "h264_mp4toannexb"
+                         : v->par->codec_id == AV_CODEC_ID_HEVC ? "hevc_mp4toannexb"
+                                                                : NULL;
+    if (filter) {
+        const AVBitStreamFilter *f = av_bsf_get_by_name(filter);
+        if (!f || av_bsf_alloc(f, &d->bsf) < 0)
+            goto fail;
+        if (avcodec_parameters_copy(d->bsf->par_in, v->par) < 0)
+            goto fail;
+        d->bsf->time_base_in = v->stream_time_base;
+        if (av_bsf_init(d->bsf) < 0)
+            goto fail;
+        parameters = d->bsf->par_out->extradata;
+        parameters_len = d->bsf->par_out->extradata_size;
+    }
+    if (!(d->filtered = av_packet_alloc()))
+        goto fail;
+
+    // Dolby Vision as Dolby Vision, where the file is, the device has the decoder and the
+    // display takes it. Otherwise the layer underneath, which for most files is HDR10.
+    int dolby_profile = v->info.dv_profile ? droid_dolby_profile(v->info.dv_profile) : 0;
+    if (dolby_profile && dolby) {
+        shared->codec = droid_start(v, "video/dolby-vision", NULL, parameters, parameters_len, dolby_profile, window);
+        d->look.dolby_vision = shared->codec != NULL;
+    }
+    if (!shared->codec) {
+        if (v->info.dv_profile == 5)
+            emit(2, "this Dolby Vision file has no plain layer underneath (profile 5): without the device's "
+                    "Dolby Vision decoder its colours will be wrong");
+        shared->codec = droid_start(v, mime, NULL, parameters, parameters_len, 0, window);
+    }
+    ANativeWindow_release(window);
+    window = NULL;
+    if (!shared->codec)
+        goto fail;
+
+    d->parameters = parameters;
+    d->parameters_len = parameters_len;
+    char *name = NULL;
+    AMediaCodec_getName(shared->codec, &name);
+    snprintf(d->name, sizeof(d->name), "%s", name ? name : "the device's decoder");
+    if (name)
+        AMediaCodec_releaseName(shared->codec, name);
+    v->info.hardware = !droid_is_software(d->name);
+    if (d->look.dolby_vision)
+        emitf(3, "decoder: %s, as Dolby Vision profile %d", d->name, v->info.dv_profile);
+    else
+        emitf(3, "decoder: %s (%s)", d->name, mime);
+
+    const struct bsv_media_info *info = &v->info;
+    d->look.primaries = droid_primaries(info->primaries);
+    d->look.transfer = droid_transfer(info->transfer);
+    if (info->dv_profile == 5) {
+        d->look.primaries = BSV_PRIM_BT2020;
+        d->look.transfer = BSV_TRC_PQ;
+    }
+    d->look.max_nits = info->mastering_max;
+    d->look.min_nits = info->mastering_min;
+    d->look.max_cll = info->max_cll;
+    d->look.bits = info->bit_depth;
+    d->look.aspect = info->height > 0 ? info->width * (info->pixel_aspect > 0 ? info->pixel_aspect : 1) / info->height : 0;
+    d->look.fps = info->fps;
+    return d;
+
+fail:
+    if (window)
+        ANativeWindow_release(window);
+    if (d) {
+        av_bsf_free(&d->bsf);
+        av_packet_free(&d->filtered);
+        av_free(d);
+    }
+    if (shared) {
+        if (shared->codec)
+            AMediaCodec_delete(shared->codec);
+        pthread_mutex_destroy(&shared->lock);
+        free(shared);
+    }
+    return NULL;
+}
+
+static void droid_drop_pending(struct droid_video *d)
+{
+    for (int i = 0; i < d->pending_len; i++)
+        av_packet_free(&d->pending[i]);
+    d->pending_len = 0;
+}
+
+static void droid_drop_kept(struct droid_video *d)
+{
+    for (int i = 0; i < d->kept_len; i++)
+        av_packet_free(&d->kept[i]);
+    d->kept_len = 0;
+    d->first_in_ns = 0;
+}
+
+static void droid_video_close(struct droid_video *d)
+{
+    if (!d)
+        return;
+    droid_drop_kept(d);
+    // The window is free for the next decoder only once this one is gone, so it goes now;
+    // pictures still held somewhere find `codec` empty and have nothing left to give back.
+    struct droid_codec *c = d->shared;
+    pthread_mutex_lock(&c->lock);
+    AMediaCodec *codec = c->codec;
+    c->codec = NULL;
+    pthread_mutex_unlock(&c->lock);
+    if (codec) {
+        AMediaCodec_stop(codec);
+        AMediaCodec_delete(codec);
+    }
+    droid_codec_unref(c);
+    droid_drop_pending(d);
+    av_bsf_free(&d->bsf);
+    av_packet_free(&d->filtered);
+    av_free(d);
+}
+
+static int droid_video_waiting(const struct droid_video *d)
+{
+    return d->pending_len + (d->end_wanted && !d->ended ? 1 : 0);
+}
+
+// Give the decoder as many of the waiting packets as it has room for.
+static void droid_feed(bsv_video *v)
+{
+    struct droid_video *d = v->droid;
+    AMediaCodec *codec = d->shared->codec;
+    if (!codec)
+        return;
+    while (d->pending_len) {
+        ssize_t at = AMediaCodec_dequeueInputBuffer(codec, 0);
+        if (at < 0)
+            return;
+        size_t room = 0;
+        uint8_t *buffer = AMediaCodec_getInputBuffer(codec, (size_t) at, &room);
+        AVPacket *pkt = d->pending[0];
+        size_t size = (size_t) pkt->size;
+        if (!buffer || size > room) {
+            emitf(2, "a packet of %zu bytes is larger than the decoder takes (%zu): passed over", size, room);
+            size = 0;
+        } else {
+            memcpy(buffer, pkt->data, size);
+        }
+        int64_t stamp = pkt->pts != AV_NOPTS_VALUE ? pkt->pts : pkt->dts;
+        int64_t us = stamp != AV_NOPTS_VALUE ? llround((stamp * v->time_base - v->origin) * 1e6) : d->next_us;
+        double duration = pkt->duration > 0 ? pkt->duration * v->time_base : v->info.fps > 0 ? 1.0 / v->info.fps : 0.04;
+        d->next_us = us + llround(duration * 1e6);
+        d->times[d->times_at].us = us;
+        d->times[d->times_at].duration = duration;
+        d->times_at = (d->times_at + 1) % DROID_TIMES;
+        AMediaCodec_queueInputBuffer(codec, (size_t) at, 0, size, (uint64_t) us, 0);
+        // Until a picture comes out, what went in is kept: see droid_replace.
+        if (!d->gave) {
+            if (!d->first_in_ns)
+                d->first_in_ns = droid_now_ns();
+            if (d->kept_len < DROID_KEPT) {
+                d->kept[d->kept_len++] = pkt;
+                pkt = NULL;
+            }
+        }
+        av_packet_free(&pkt);
+        d->pending_len--;
+        memmove(d->pending, d->pending + 1, d->pending_len * sizeof(d->pending[0]));
+    }
+    if (d->end_wanted && !d->end_sent) {
+        ssize_t at = AMediaCodec_dequeueInputBuffer(codec, 0);
+        if (at >= 0) {
+            AMediaCodec_queueInputBuffer(codec, (size_t) at, 0, 0, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM);
+            d->end_sent = 1;
+        }
+    }
+}
+
+// Whether the decoder has been given enough, for long enough, and has shown nothing for it.
+static int droid_silent(const struct droid_video *d)
+{
+    // Counting what it has not even taken in: a decoder that is stuck stops taking packets.
+    return !d->gave && !d->replaced && d->kept_len > 0 && d->kept_len + d->pending_len >= DROID_SILENT_PACKETS &&
+           d->first_in_ns && droid_now_ns() - d->first_in_ns > DROID_SILENT_NS;
+}
+
+// The decoder took its packets and gave no picture. Some do that with a stream they claim to
+// read, and a black screen with the sound running is no answer: the system's software decoder
+// is put in its place and given the same packets from the first. Returns 1 when it is in place.
+static int droid_replace(bsv_video *v)
+{
+    struct droid_video *d = v->droid;
+    struct droid_codec *c = d->shared;
+    d->replaced = 1;
+    const char *software = droid_software_decoder(v->par->codec_id);
+    const char *mime = droid_mime(v->par->codec_id);
+    pthread_mutex_lock(&g_droid.lock);
+    ANativeWindow *window = g_droid.window;
+    if (window)
+        ANativeWindow_acquire(window);
+    pthread_mutex_unlock(&g_droid.lock);
+    if (!software || !mime || !window || droid_is_software(d->name)) {
+        emitf(1, "%s took %d packets and gave no picture", d->name, d->kept_len + d->pending_len);
+        if (window)
+            ANativeWindow_release(window);
+        return 0;
+    }
+    // The window is free for another decoder only once this one is gone.
+    pthread_mutex_lock(&c->lock);
+    AMediaCodec *old = c->codec;
+    c->codec = NULL;
+    c->serial++;
+    pthread_mutex_unlock(&c->lock);
+    AMediaCodec_stop(old);
+    AMediaCodec_delete(old);
+    AMediaCodec *codec = droid_start(v, mime, software, d->parameters, d->parameters_len, 0, window);
+    ANativeWindow_release(window);
+    if (!codec) {
+        emitf(1, "%s took %d packets and gave no picture, and %s could not be started in its place", d->name,
+              d->kept_len + d->pending_len, software);
+        return 0;
+    }
+    emitf(2, "%s took %d packets and gave no picture: %s decodes instead, in software", d->name,
+          d->kept_len + d->pending_len, software);
+    pthread_mutex_lock(&c->lock);
+    c->codec = codec;
+    pthread_mutex_unlock(&c->lock);
+    snprintf(d->name, sizeof(d->name), "%s", software);
+    v->info.hardware = 0;
+    d->look.dolby_vision = 0;
+    // The same packets again, ahead of those that were still waiting.
+    int kept = FFMIN(d->kept_len, DROID_PENDING - d->pending_len);
+    memmove(d->pending + kept, d->pending, d->pending_len * sizeof(d->pending[0]));
+    memcpy(d->pending, d->kept, kept * sizeof(d->pending[0]));
+    for (int i = kept; i < d->kept_len; i++)
+        av_packet_free(&d->kept[i]);
+    d->pending_len += kept;
+    d->kept_len = 0;
+    d->first_in_ns = 0;
+    d->end_sent = 0;
+    return 1;
+}
+
+static void droid_keep(bsv_video *v, AVPacket *pkt)
+{
+    struct droid_video *d = v->droid;
+    // The caller holds off while packets wait (bsv_video_waiting), so this is never reached
+    // in practice; if it is, the decoder is given a moment and then the oldest is let go.
+    for (int tries = 0; d->pending_len == DROID_PENDING && tries < 200; tries++) {
+        droid_feed(v);
+        if (d->pending_len == DROID_PENDING)
+            usleep(5000);
+    }
+    if (d->pending_len == DROID_PENDING) {
+        av_packet_free(&d->pending[0]);
+        d->pending_len--;
+        memmove(d->pending, d->pending + 1, d->pending_len * sizeof(d->pending[0]));
+    }
+    d->pending[d->pending_len++] = pkt;
+}
+
+static int droid_video_send(bsv_video *v, AVPacket *pkt)
+{
+    struct droid_video *d = v->droid;
+    if (!pkt) {
+        d->end_wanted = 1;
+        droid_feed(v);
+        return 0;
+    }
+    if (!d->bsf) {
+        droid_keep(v, pkt);
+    } else {
+        int ret = av_bsf_send_packet(d->bsf, pkt);
+        av_packet_free(&pkt);
+        // A damaged packet is passed over; the decoder recovers at the next keyframe.
+        if (ret < 0)
+            return 0;
+        while (av_bsf_receive_packet(d->bsf, d->filtered) >= 0) {
+            AVPacket *out = av_packet_alloc();
+            if (!out) {
+                av_packet_unref(d->filtered);
+                return AVERROR(ENOMEM);
+            }
+            av_packet_move_ref(out, d->filtered);
+            droid_keep(v, out);
+        }
+    }
+    droid_feed(v);
+    return 0;
+}
+
+static double droid_duration_of(const struct droid_video *d, int64_t us, double otherwise)
+{
+    for (int i = 0; i < DROID_TIMES; i++) {
+        if (d->times[i].us == us && d->times[i].duration > 0)
+            return d->times[i].duration;
+    }
+    return otherwise;
+}
+
+static int droid_video_receive(bsv_video *v, struct bsv_frame *out)
+{
+    struct droid_video *d = v->droid;
+    struct droid_codec *c = d->shared;
+    for (;;) {
+        if (d->ended)
+            return 2;
+        if (!c->codec)
+            return AVERROR_DECODER_NOT_FOUND;
+        droid_feed(v);
+        AMediaCodecBufferInfo info;
+        // Wait a moment only when the decoder owes us something; otherwise ask and go.
+        ssize_t at = AMediaCodec_dequeueOutputBuffer(c->codec, &info, droid_video_waiting(d) ? 2000 : 0);
+        if (at == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED || at == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED)
+            continue;
+        if (at == AMEDIACODEC_INFO_TRY_AGAIN_LATER) {
+            if (droid_silent(d) && droid_replace(v))
+                continue;
+            return 0;
+        }
+        if (at < 0) {
+            // One that fails before its first picture is replaced like one that stays silent.
+            if (!d->gave && !d->replaced && droid_replace(v))
+                continue;
+            return AVERROR_EXTERNAL;
+        }
+        if (!d->gave) {
+            d->gave = 1;
+            droid_drop_kept(d);
+        }
+        if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) {
+            d->ended = 1;
+            if (info.size <= 0) {
+                AMediaCodec_releaseOutputBuffer(c->codec, (size_t) at, false);
+                return 2;
+            }
+        }
+        double pts = info.presentationTimeUs / 1e6;
+        double duration = droid_duration_of(d, info.presentationTimeUs, v->info.fps > 0 ? 1.0 / v->info.fps : 0.04);
+        // After a seek the decoder starts at a keyframe before the target.
+        if (pts + duration <= v->skip_before) {
+            AMediaCodec_releaseOutputBuffer(c->codec, (size_t) at, false);
+            continue;
+        }
+
+        struct droid_picture *p = calloc(1, sizeof(*p));
+        AVFrame *frame = av_frame_alloc();
+        if (p && frame)
+            frame->buf[0] = av_buffer_create((uint8_t *) p, sizeof(*p), droid_picture_free, NULL, 0);
+        if (!p || !frame || !frame->buf[0]) {
+            AMediaCodec_releaseOutputBuffer(c->codec, (size_t) at, false);
+            av_frame_free(&frame);
+            free(p);
+            return AVERROR(ENOMEM);
+        }
+        pthread_mutex_lock(&c->lock);
+        c->refs++;
+        p->serial = c->serial;
+        pthread_mutex_unlock(&c->lock);
+        p->owner = c;
+        p->index = (size_t) at;
+        p->look = d->look;
+        frame->data[3] = (uint8_t *) p;
+        frame->opaque = (void *) &droid_tag;
+        frame->width = v->info.width;
+        frame->height = v->info.height;
+
+        out->avframe = frame;
+        out->pts = pts;
+        out->duration = duration;
+        v->handed_out = pts;
+        return 1;
+    }
+}
+
+static void droid_video_flush(bsv_video *v)
+{
+    struct droid_video *d = v->droid;
+    struct droid_codec *c = d->shared;
+    pthread_mutex_lock(&c->lock);
+    if (c->codec)
+        AMediaCodec_flush(c->codec);
+    c->serial++;
+    pthread_mutex_unlock(&c->lock);
+    droid_drop_pending(d);
+    // What was kept belongs to the place left behind; a decoder already heard from stays trusted.
+    droid_drop_kept(d);
+    if (d->bsf)
+        av_bsf_flush(d->bsf);
+    d->end_wanted = d->end_sent = d->ended = 0;
+}
+
+// ---- The screen ------------------------------------------------------------------------------
+
+#define DROID_LINE 4
+// Pictures are handed to the system this long before they are due, with the moment to show
+// them at: it puts each on the refresh nearest that moment, which no loop of ours could time.
+#define DROID_AHEAD 0.05
+
+struct droid_out {
+    ANativeWindow *video;   // the decoder's
+    ANativeWindow *overlay; // subtitles, above it
+    int width, height;      // of the overlay
+    struct {
+        AVFrame *frame;
+        double pts, duration;
+    } line[DROID_LINE];
+    int waiting;
+    int end;       // no more pictures are coming
+    int shown;     // a picture has gone to the screen since the last reset
+    double moment; // the time last asked for
+    double speed;
+    struct droid_look look; // of the picture last shown
+    // What the overlay window holds now, so that it is drawn again only when that changes.
+    int drawn[2];
+    unsigned drawn_serial[2];
+    struct sub_rect drawn_rect[2];
+    int said_software;
+};
+
+bsv_gpu *bsv_gpu_create_android(void *video_window, void *overlay_window, char *error, int error_len)
+{
+    bsv_gpu *g = calloc(1, sizeof(*g));
+    struct droid_out *o = calloc(1, sizeof(*o));
+    if (!g || !o || !video_window) {
+        set_error(error, error_len, "no window to show the video in", 0);
+        free(g);
+        free(o);
+        return NULL;
+    }
+    g->out = o;
+    o->speed = 1;
+    o->moment = -DBL_MAX;
+    o->drawn[0] = o->drawn[1] = -1; // nothing drawn yet: the first look clears the window
+    o->video = video_window;
+    ANativeWindow_acquire(o->video);
+    if (overlay_window) {
+        o->overlay = overlay_window;
+        ANativeWindow_acquire(o->overlay);
+        o->width = ANativeWindow_getWidth(o->overlay);
+        o->height = ANativeWindow_getHeight(o->overlay);
+        ANativeWindow_setBuffersGeometry(o->overlay, 0, 0, WINDOW_FORMAT_RGBA_8888);
+    }
+    pthread_mutex_lock(&g_droid.lock);
+    if (g_droid.window)
+        ANativeWindow_release(g_droid.window);
+    g_droid.window = o->video;
+    ANativeWindow_acquire(g_droid.window);
+    pthread_mutex_unlock(&g_droid.lock);
+    emit(3, "renderer: the device's decoder, straight to the screen");
+    return g;
+}
+
+static void droid_empty_line(struct droid_out *o)
+{
+    for (int i = 0; i < o->waiting; i++)
+        av_frame_free(&o->line[i].frame);
+    o->waiting = 0;
+}
+
+void bsv_gpu_destroy(bsv_gpu *g)
+{
+    if (!g)
+        return;
+    struct droid_out *o = g->out;
+    droid_empty_line(o);
+    subs_free(g);
+    pthread_mutex_lock(&g_droid.lock);
+    if (g_droid.window == o->video) {
+        ANativeWindow_release(g_droid.window);
+        g_droid.window = NULL;
+    }
+    pthread_mutex_unlock(&g_droid.lock);
+    ANativeWindow_release(o->video);
+    if (o->overlay)
+        ANativeWindow_release(o->overlay);
+    free(o);
+    free(g);
+}
+
+void bsv_gpu_resize(bsv_gpu *g, int width, int height)
+{
+    struct droid_out *o = g->out;
+    if (width <= 0 || height <= 0 || (width == o->width && height == o->height))
+        return;
+    o->width = width;
+    o->height = height;
+    o->drawn[0] = o->drawn[1] = -1; // drawn for another size: draw again
+}
+
+void bsv_gpu_set_speed(bsv_gpu *g, double speed)
+{
+    g->out->speed = speed > 0 ? speed : 1;
+}
+
+// The picture is the decoder's from end to end: there is nothing here to tune, enlarge or
+// adjust, and nothing compiled to keep.
+int bsv_gpu_set_options(bsv_gpu *g, int preset, const char *options)
+{
+    return 0;
+}
+
+int bsv_gpu_set_upscaler(bsv_gpu *g, const char *shader, size_t len)
+{
+    return 0;
+}
+
+void bsv_gpu_set_adjustment(bsv_gpu *g, float brightness, float contrast, float saturation)
+{
+}
+
+int bsv_gpu_cache_load(bsv_gpu *g, const void *data, size_t len)
+{
+    return 0;
+}
+
+size_t bsv_gpu_cache_save(bsv_gpu *g, void *data, size_t size)
+{
+    return 0;
+}
+
+uint64_t bsv_gpu_cache_signature(bsv_gpu *g)
+{
+    return 0;
+}
+
+void bsv_gpu_set_picture(bsv_gpu *g, double shape, double cut, int fill)
+{
+    g->shape = shape > 0 ? shape : 0;
+    g->cut = cut > 0 ? cut : 0;
+    g->fill = fill != 0;
+}
+
+// Holds for the next decoder opened: the caller decodes again from where it is.
+void bsv_gpu_set_dolby_vision(bsv_gpu *g, int use)
+{
+    pthread_mutex_lock(&g_droid.lock);
+    g_droid.dolby_vision = use != 0;
+    pthread_mutex_unlock(&g_droid.lock);
+}
+
+// Each picture is given the moment it is due at, so none stands in line here.
+int bsv_gpu_frames_in_line(const bsv_gpu *g)
+{
+    return 0;
+}
+
+void bsv_gpu_reset(bsv_gpu *g)
+{
+    struct droid_out *o = g->out;
+    droid_empty_line(o);
+    o->end = 0;
+    o->shown = 0;
+    o->moment = -DBL_MAX;
+}
+
+// Copy a layer of subtitles into the window's buffer at `rect`, made larger or smaller when
+// the two differ in size (picture subtitles drawn for another resolution).
+static void droid_blit(ANativeWindow_Buffer *buffer, const struct sub_canvas *c, const struct sub_rect *rect)
+{
+    int x0 = (int) lroundf(rect->x0), y0 = (int) lroundf(rect->y0);
+    int w = (int) lroundf(rect->x1 - rect->x0), h = (int) lroundf(rect->y1 - rect->y0);
+    if (w <= 0 || h <= 0 || c->w <= 0 || c->h <= 0)
+        return;
+    uint8_t *bits = buffer->bits;
+    size_t pitch = (size_t) buffer->stride * 4;
+    bool same = w == c->w && h == c->h;
+    for (int y = FFMAX(0, -y0); y < h && y0 + y < buffer->height; y++) {
+        uint8_t *to = bits + (size_t) (y0 + y) * pitch;
+        int from_x = FFMAX(0, -x0), to_x = FFMIN(w, buffer->width - x0);
+        if (to_x <= from_x)
+            return;
+        if (same) {
+            memcpy(to + (size_t) (x0 + from_x) * 4, c->buffer + ((size_t) y * c->w + from_x) * 4,
+                   (size_t) (to_x - from_x) * 4);
+            continue;
+        }
+        // Between the four nearest points of the layer, in sixteenths.
+        int sy = (int) (((int64_t) y * c->h * 16 + c->h * 8) / h) - 8;
+        sy = FFMAX(sy, 0);
+        int ya = FFMIN(sy >> 4, c->h - 1), yb = FFMIN(ya + 1, c->h - 1), fy = sy & 15;
+        const uint8_t *row_a = c->buffer + (size_t) ya * c->w * 4, *row_b = c->buffer + (size_t) yb * c->w * 4;
+        for (int x = from_x; x < to_x; x++) {
+            int sx = (int) (((int64_t) x * c->w * 16 + c->w * 8) / w) - 8;
+            sx = FFMAX(sx, 0);
+            int xa = FFMIN(sx >> 4, c->w - 1), xb = FFMIN(xa + 1, c->w - 1), fx = sx & 15;
+            uint8_t *px = to + (size_t) (x0 + x) * 4;
+            for (int k = 0; k < 4; k++) {
+                int top = row_a[xa * 4 + k] * (16 - fx) + row_a[xb * 4 + k] * fx;
+                int bottom = row_b[xa * 4 + k] * (16 - fx) + row_b[xb * 4 + k] * fx;
+                px[k] = (uint8_t) ((top * (16 - fy) + bottom * fy + 128) >> 8);
+            }
+        }
+    }
+}
+
+// Draw the subtitles due at `pts` into the window above the video, if they are not the ones
+// already there. Returns whether any is showing.
+static int droid_subtitles(bsv_gpu *g, double pts)
+{
+    struct droid_out *o = g->out;
+    if (!o->overlay || o->width <= 0 || o->height <= 0)
+        return 0;
+    // The picture fills the window as far as its shape allows, in the middle of it.
+    double shape = g->shape > 0 ? g->shape : o->look.aspect > 0 ? o->look.aspect : 16.0 / 9.0;
+    struct sub_view view = { .window_w = o->width, .window_h = o->height };
+    if (g->fill || shape >= (double) o->width / o->height) {
+        view.width = (float) o->width;
+        view.height = g->fill ? (float) o->height : (float) (o->width / shape);
+    } else {
+        view.height = (float) o->height;
+        view.width = (float) (o->height * shape);
+    }
+    view.left = (o->width - view.width) / 2;
+    view.top = (o->height - view.height) / 2;
+
+    struct sub_rect rect[2] = { { 0 }, { 0 } };
+    int on[2];
+    on[0] = g->subs_kind && subs_prepare(g, pts, &view, &rect[0]);
+    on[1] = g->ass_track2 && subs2_prepare(g, pts, &view, &rect[1]);
+    const struct sub_canvas *layers[2] = { &g->sub, &g->sub2 };
+
+    bool same = true;
+    for (int i = 0; i < 2; i++) {
+        if (on[i] != o->drawn[i])
+            same = false;
+        else if (on[i] && (layers[i]->serial != o->drawn_serial[i] ||
+                           memcmp(&rect[i], &o->drawn_rect[i], sizeof(rect[i])) != 0))
+            same = false;
+    }
+    if (same)
+        return on[0] || on[1];
+
+    ANativeWindow_setBuffersGeometry(o->overlay, o->width, o->height, WINDOW_FORMAT_RGBA_8888);
+    ANativeWindow_Buffer buffer;
+    if (ANativeWindow_lock(o->overlay, &buffer, NULL) != 0)
+        return on[0] || on[1];
+    for (int y = 0; y < buffer.height; y++)
+        memset((uint8_t *) buffer.bits + (size_t) y * buffer.stride * 4, 0, (size_t) buffer.width * 4);
+    for (int i = 0; i < 2; i++) {
+        if (on[i])
+            droid_blit(&buffer, layers[i], &rect[i]);
+        o->drawn[i] = on[i];
+        o->drawn_serial[i] = layers[i]->serial;
+        o->drawn_rect[i] = rect[i];
+    }
+    ANativeWindow_unlockAndPost(o->overlay);
+    return on[0] || on[1];
+}
+
+int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target *target,
+                   bsv_pull_fn pull, void *user, struct bsv_render_stats *stats)
+{
+    struct droid_out *o = g->out;
+    memset(stats, 0, sizeof(*stats));
+
+    while (o->waiting < DROID_LINE && !o->end) {
+        struct bsv_frame f = { 0 };
+        int got = pull(user, &f);
+        if (got == BSV_PULL_EOF)
+            o->end = 1;
+        if (got != BSV_PULL_FRAME)
+            break;
+        if (!droid_picture_of(f.avframe)) {
+            // Decoded by FFmpeg, in memory: the decoder's window cannot be given such a picture.
+            if (!o->said_software) {
+                emit(1, "this video has no decoder on the device, and pictures decoded in software "
+                        "cannot be shown on Android yet");
+                o->said_software = 1;
+            }
+            bsv_frame_free(f.avframe);
+            continue;
+        }
+        o->line[o->waiting].frame = f.avframe;
+        o->line[o->waiting].pts = f.pts;
+        o->line[o->waiting].duration = f.duration;
+        o->waiting++;
+    }
+
+    // While time stands still (paused, or held after a seek) only the picture for that very
+    // moment is shown; while it runs, each is handed over a little before it is due.
+    bool running = pts > o->moment;
+    o->moment = pts;
+    double speed = o->speed > 0 ? o->speed : 1;
+    double ahead = running ? DROID_AHEAD * speed : 0;
+    int64_t now = droid_now_ns();
+    // The first picture after a start or a seek goes up at once, wherever its own time lies:
+    // time stands still until there is a picture, and would stand for ever waiting for one
+    // whose time is a little later than the place asked for.
+    while (o->waiting && (o->line[0].pts <= pts + ahead || !o->shown)) {
+        struct droid_picture *p = droid_picture_of(o->line[0].frame);
+        // One whose successor is due as well has missed its turn: passed over.
+        bool missed = o->waiting > 1 && o->line[1].pts <= pts;
+        if (missed) {
+            droid_show(p, -1);
+        } else {
+            double wait = (o->line[0].pts - pts) / speed;
+            droid_show(p, now + (int64_t) (FFMAX(wait, 0) * 1e9));
+            o->look = p->look;
+            o->shown = 1;
+            stats->new_picture = 1;
+        }
+        av_frame_free(&o->line[0].frame);
+        o->waiting--;
+        memmove(o->line, o->line + 1, o->waiting * sizeof(o->line[0]));
+    }
+
+    if (!o->shown)
+        return o->end && !o->waiting ? BSV_RENDER_EOF : BSV_RENDER_WAIT;
+
+    stats->subtitle_shown = droid_subtitles(g, pts - g->sub_delay);
+
+    // The signal is the file's own, handed on as it is: what becomes of it is the device's
+    // and the television's affair, and they do not say.
+    stats->src_primaries = stats->out_primaries = o->look.primaries;
+    stats->src_transfer = stats->out_transfer = o->look.transfer;
+    stats->src_max_nits = stats->out_max_nits = o->look.max_nits;
+    stats->src_min_nits = stats->out_min_nits = o->look.min_nits;
+    stats->src_max_cll = o->look.max_cll;
+    stats->src_dolby_vision = o->look.dolby_vision;
+    stats->out_bits = o->look.bits;
+    stats->fps = o->look.fps;
+
+    // Not a wait for the display, which shows each picture at its own moment: only a pause
+    // before asking again.
+    usleep(4000);
+    return o->end && !o->waiting ? BSV_RENDER_EOF : BSV_RENDER_OK;
+}

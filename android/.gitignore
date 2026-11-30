@@ -1,0 +1,6 @@
+.gradle/
+build/
+app/build/
+local.properties
+# The player's core, built by scripts/android/build-core.sh.
+app/src/main/jniLibs/

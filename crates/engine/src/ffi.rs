@@ -253,6 +253,7 @@ unsafe extern "C" {
     pub fn bsv_video_is_hardware(v: *const bsv_video) -> c_int;
     pub fn bsv_video_send(v: *mut bsv_video, avpacket: *mut c_void) -> c_int;
     pub fn bsv_video_receive(v: *mut bsv_video, out: *mut bsv_frame) -> c_int;
+    pub fn bsv_video_waiting(v: *const bsv_video) -> c_int;
     pub fn bsv_video_flush(v: *mut bsv_video, seconds: c_double);
     pub fn bsv_frame_free(avframe: *mut c_void);
     pub fn bsv_frame_share(avframe: *mut c_void) -> *mut c_void;
@@ -317,6 +318,17 @@ unsafe extern "C" {
     ) -> *mut bsv_gpu;
     #[cfg(windows)]
     pub fn bsv_gpu_set_scale(g: *mut bsv_gpu, scale: c_float);
+    #[cfg(target_os = "android")]
+    pub fn bsv_gpu_create_android(
+        video_window: *mut c_void,
+        overlay_window: *mut c_void,
+        error: *mut c_char,
+        error_len: c_int,
+    ) -> *mut bsv_gpu;
+    #[cfg(target_os = "android")]
+    pub fn bsv_gpu_set_speed(g: *mut bsv_gpu, speed: c_double);
+    #[cfg(target_os = "android")]
+    pub fn bsv_android_set_display(dolby_vision: c_int);
     pub fn bsv_gpu_destroy(g: *mut bsv_gpu);
     pub fn bsv_gpu_resize(g: *mut bsv_gpu, width: c_int, height: c_int);
     pub fn bsv_gpu_set_options(g: *mut bsv_gpu, preset: c_int, options: *const c_char) -> c_int;

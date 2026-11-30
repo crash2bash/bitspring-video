@@ -17,19 +17,52 @@ fn main() {
     }
 
     let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    let android = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android");
     let apple = std::env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("apple");
-    let mut libraries = vec![
-        "libass",
-        "libplacebo",
+    println!("cargo:rerun-if-changed=c/bsv_android.inc");
+    let mut libraries = vec!["libass"];
+    if !android {
+        // On Android the device's own decoder draws the picture: no renderer of ours.
+        libraries.push("libplacebo");
+    }
+    libraries.extend([
         "libavfilter",
         "libavformat",
         "libavcodec",
         "libswresample",
         "libavutil",
-    ];
-    if !windows {
+    ]);
+    if !windows && !android {
         // Windows renders through Direct3D 11, which is part of the system.
         libraries.push("vulkan");
+    }
+    if android {
+        // The libraries are the ones scripts/android/build-libraries.sh made for this kind of
+        // processor, under $BSV_ANDROID_HOME/prefix/<abi>, and go into our own library whole.
+        let abi = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+            Ok("aarch64") => "arm64-v8a",
+            Ok("arm") => "armeabi-v7a",
+            Ok("x86_64") => "x86_64",
+            other => panic!("no Android libraries for {other:?}"),
+        };
+        println!("cargo:rerun-if-env-changed=BSV_ANDROID_HOME");
+        let home = std::env::var("BSV_ANDROID_HOME")
+            .unwrap_or_else(|_| format!("{}/../../target/android", env!("CARGO_MANIFEST_DIR")));
+        let found = format!("{home}/prefix/{abi}/lib/pkgconfig");
+        assert!(
+            std::path::Path::new(&found).is_dir(),
+            "{found} is missing: run scripts/android/build-libraries.sh first"
+        );
+        // SAFETY: a build script is one thread.
+        unsafe {
+            std::env::set_var("PKG_CONFIG_LIBDIR", &found);
+            std::env::set_var("PKG_CONFIG_PATH", "");
+            std::env::set_var("PKG_CONFIG_ALLOW_CROSS", "1");
+            std::env::set_var("PKG_CONFIG_ALL_STATIC", "1");
+        }
+        for system in ["mediandk", "android", "log"] {
+            println!("cargo:rustc-link-lib={system}");
+        }
     }
 
     // The neural network that makes frames in between runs through ncnn. A machine without

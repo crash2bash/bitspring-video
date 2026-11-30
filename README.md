@@ -179,6 +179,28 @@ decoding and sound on Windows have not yet been judged on a real machine. It has
 each time it starts it tells Windows, for the person using it only, which files it opens and
 where it is now.
 
+On Android TV the player is at its beginning. The same core runs inside a native application
+(`android/`), and the picture takes another road than on the other systems: the device's own
+decoder (MediaCodec) draws it straight to the screen, with nothing of ours in between. That is
+the only way a television goes into its Dolby Vision mode, since the decoder that does it
+belongs to the device and wants the stream whole; a Dolby Vision file is given to it as such
+when the device has the decoder and the display takes it, and as the layer underneath (HDR10,
+for most) otherwise. The price is everything libplacebo does elsewhere: there is no upscaling,
+no frames in between, no picture controls and no tone mapping of our own on this road.
+FFmpeg still reads the file, so Matroska carries Dolby Vision here as it does on the Mac.
+Subtitles are drawn by the same libass code into a see-through window above the picture.
+A decoder of the device's that takes packets and gives no picture, or fails before its
+first, is replaced by the system's software one, from the same packets.
+
+What has been seen to work there, in the Android TV emulator only: H.264 and 8-bit HEVC
+playing in time with the clock, pause, seeking with the remote's keys, text subtitles in two
+scripts, a film picked up where it was left, the next file starting when one ends, and the
+loudness measured. Sound is decoded by FFmpeg and played as plain channels. Not yet built:
+sound passed on as it is (which Dolby Atmos needs), the interface (there is one line of text),
+choosing files on the device, pictures decoded in software, frame-rate matching. Not yet seen
+on a real device at all: HDR10, Dolby Vision, and any chip's own decoder. The emulator's
+decoders take neither 10-bit video nor HDR.
+
 Not there yet: playing from the network, bitstream passthrough to a receiver.
 
 Dolby Vision: the RPU is applied by libplacebo (profiles 5 and 8; profile 7 plays its base layer
@@ -205,10 +227,17 @@ the signal panel offers the choice, and it is remembered.
   it through four C functions (`src/ui.rs`): state goes in as JSON, commands come back as text.
 - `crates/winhost`: the player as `bitspring_video_core.dll` for the Windows application. It
   plays into a swapchain that the application shows in one of its panels.
+- `crates/androidhost`: the player as `libbitspring_video_core.so` for the Android TV
+  application, called through JNI. It plays into two windows of the application's: the
+  decoder's, and a see-through one above it for subtitles. `crates/engine/c/bsv_android.inc`
+  is the engine's part for that system: the device's decoder and the two windows.
+- `android/`: the Android TV application, in Kotlin. It talks to the core as the others do:
+  state as JSON, commands as text.
 - `windows/BitSpringVideo`: the Windows application, in C# and WinUI 3. It talks to the core
   the way the Mac's interface does: state as JSON, commands as text.
 - `scripts/`: builds the application bundle and gathers its libraries; `sync-check.sh` records
   the player's window with its sound and measures how far a flash is from its beep.
+  `scripts/android/` builds the libraries, the core and the application for Android.
 - `assets/icon/`: the app's icon and the script that draws it; and the script that draws the
   pictures for video files and playlists, one for each format with the format's name on it. A file wears one
   where this player is the one chosen to open it: the player offers itself for video files on
@@ -266,6 +295,27 @@ versions of the SDK then lose the windows' compiled markup, and the application 
 
 `.github/workflows/windows.yml` does all of this on every push, starts the application on a clip,
 photographs it, and keeps the folder as a download.
+
+## Building (Android TV)
+
+On a Mac with the Android SDK and NDK (Android Studio installs both) and Rust's Android targets
+(`rustup target add aarch64-linux-android armv7-linux-androideabi`):
+
+```
+scripts/android/build-libraries.sh   # FFmpeg, libass and what libass needs, once
+scripts/android/build-app.sh         # the core, then android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+The first downloads the libraries' sources from their own releases, checks each against a
+sum written in the script, and builds them as static libraries for 64-bit and 32-bit ARM
+(televisions mostly run 32-bit programs). FFmpeg is built without its GPL parts and without
+encoders. Everything is kept under `target/android`, or under `$BSV_ANDROID_HOME` when that is
+set. The application is built for Android 9 and later.
+
+`scripts/android/try.sh <file on the device>` builds, installs on whatever `adb` sees, plays
+the file and prints what the player logged (`adb logcat -s BitSpringVideo`).
+`adb shell setprop debug.bsv.decoder <name>` has one decoder used for every video, to find
+out what a device's decoders do.
 
 ## Running
 

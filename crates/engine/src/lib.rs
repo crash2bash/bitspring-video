@@ -784,6 +784,15 @@ impl VideoDecoder {
         unsafe { ffi::bsv_video_is_hardware(self.ptr.as_ptr()) != 0 }
     }
 
+    /// How many packets the decoder has been sent and has not taken in yet, the end of the
+    /// file counting as one. Above zero only where the decoder works in its own time (the
+    /// device's own, on Android): it is then to be sent no more for now, and asked again with
+    /// [`receive`](Self::receive) although that said it needed a packet.
+    pub fn waiting(&self) -> usize {
+        // SAFETY: plain call on an owned decoder.
+        unsafe { ffi::bsv_video_waiting(self.ptr.as_ptr()).max(0) as usize }
+    }
+
     /// Feed one packet, or `None` at the end of the file; then call [`receive`](Self::receive)
     /// until it stops returning frames.
     pub fn send(&mut self, packet: Option<Packet>) -> Result<(), Error> {
@@ -1407,6 +1416,35 @@ impl Gpu {
         unsafe { ffi::bsv_gpu_set_scale(self.ptr.as_ptr(), scale) };
     }
 
+    /// Android: show the pictures of the device's own decoder in `video` and draw subtitles
+    /// into `overlay`, a see-through window above it (null for none). Both are
+    /// `ANativeWindow*`. Create this before opening a video decoder, which draws into `video`.
+    ///
+    /// # Safety
+    /// Both windows must be live; the gpu takes references of its own, so they need not
+    /// outlive it.
+    #[cfg(target_os = "android")]
+    pub unsafe fn for_android_windows(
+        video: *mut c_void,
+        overlay: *mut c_void,
+    ) -> Result<Gpu, Error> {
+        let mut error = [0 as c_char; 256];
+        // SAFETY: upheld by the caller; the error buffer outlives the call.
+        let ptr = unsafe {
+            ffi::bsv_gpu_create_android(video, overlay, error.as_mut_ptr(), error.len() as c_int)
+        };
+        NonNull::new(ptr)
+            .map(|ptr| Gpu { ptr })
+            .ok_or_else(|| Error(text(&error)))
+    }
+
+    /// Android: how fast the film runs against the clock, 1 as made.
+    #[cfg(target_os = "android")]
+    pub fn set_speed(&mut self, speed: f64) {
+        // SAFETY: plain call on an owned gpu.
+        unsafe { ffi::bsv_gpu_set_speed(self.ptr.as_ptr(), speed) };
+    }
+
     /// Render into a `CAMetalLayer`.
     ///
     /// # Safety
@@ -1712,4 +1750,13 @@ impl Drop for Gpu {
         // SAFETY: we own the gpu.
         unsafe { ffi::bsv_gpu_destroy(self.ptr.as_ptr()) };
     }
+}
+
+/// Android: whether the display takes Dolby Vision, as the system reports it. Without it a
+/// Dolby Vision file is decoded as the plain layer underneath (HDR10, for most). Holds for
+/// video decoders opened afterwards.
+#[cfg(target_os = "android")]
+pub fn set_display_dolby_vision(shown: bool) {
+    // SAFETY: sets a flag behind a lock.
+    unsafe { ffi::bsv_android_set_display(shown as c_int) };
 }

@@ -1,0 +1,18 @@
+[package]
+name = "bsv-androidhost"
+description = "The player as an Android library with a JNI interface, for the Android TV application to load"
+edition.workspace = true
+version.workspace = true
+
+[lib]
+name = "bitspring_video_core"
+crate-type = ["cdylib"]
+
+# Nothing here is built for other systems: the crate is empty there.
+[target.'cfg(target_os = "android")'.dependencies]
+bitspring-video = { path = "../player" }
+bsv-display = { path = "../display" }
+bsv-engine = { path = "../engine" }
+serde_json = "1"
+jni-sys = "0.3"
+ndk-context = "0.1"

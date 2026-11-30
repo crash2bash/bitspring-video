@@ -163,6 +163,10 @@ int bsv_video_is_hardware(const bsv_video *v);
 int bsv_video_send(bsv_video *v, void *avpacket);
 // 1: a frame was written to out. 0: wants another packet. 2: nothing left after the end. Negative: error.
 int bsv_video_receive(bsv_video *v, struct bsv_frame *out);
+// How many packets the decoder has been given and has not taken in yet, the end of the file
+// counting as one. Above zero only where the decoder works in its own time (the device's own,
+// on Android): give it no more for now, and call receive again although it answered 0.
+int bsv_video_waiting(const bsv_video *v);
 // After a seek: forget everything in flight.
 void bsv_video_flush(bsv_video *v, double seconds);
 void bsv_frame_free(void *avframe);
@@ -283,8 +287,21 @@ struct bsv_render_stats {
 // the layer or window alive for the gpu's lifetime.
 //   layer: a CAMetalLayer*         (Apple systems)
 //   hwnd:  a window handle, HWND   (Windows)
+//   two ANativeWindow*             (Android)
 bsv_gpu *bsv_gpu_create_metal(void *layer, char *error, int error_len);
 bsv_gpu *bsv_gpu_create_win32(void *hwnd, char *error, int error_len);
+// Android. There is no renderer of ours here: the device's own decoder draws each picture
+// straight into `video_window`, which is how a television is put into its Dolby Vision mode.
+// Subtitles are drawn into `overlay_window`, a see-through window the application keeps above
+// the first (NULL: no subtitles). The windows must exist before a video decoder is opened,
+// and bsv_gpu_resize is given the overlay's size.
+bsv_gpu *bsv_gpu_create_android(void *video_window, void *overlay_window, char *error, int error_len);
+// Android: how fast the film runs against the clock (1: as made), which the renderer needs
+// to say when each picture is due.
+void bsv_gpu_set_speed(bsv_gpu *g, double speed);
+// Android: whether the display takes Dolby Vision, as the system reports. Without it a Dolby
+// Vision file is decoded as the plain layer underneath. Holds for decoders opened afterwards.
+void bsv_android_set_display(int dolby_vision);
 // Windows, for an application that composes its own window: `*swapchain` receives an
 // IDXGISwapChain1* to put into one of its panels. bsv_gpu_set_scale says how many pixels one
 // of the panel's units is.

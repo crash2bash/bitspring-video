@@ -154,6 +154,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bsv-androidhost"
+version = "0.1.0"
+dependencies = [
+ "bitspring-video",
+ "bsv-display",
+ "bsv-engine",
+ "jni-sys 0.3.1",
+ "ndk-context",
+ "serde_json",
+]
+
+[[package]]
 name = "bsv-audio"
 version = "0.1.0"
 dependencies = [

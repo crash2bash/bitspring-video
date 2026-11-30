@@ -401,7 +401,12 @@ unsafe impl Send for LayerPtr {}
 /// Where the picture is drawn.
 enum Target {
     /// A `CAMetalLayer` (the Mac) or a window handle (Windows).
+    #[cfg(not(target_os = "android"))]
     Surface(LayerPtr),
+    /// Android: the window the device's decoder draws into, and the see-through one above it
+    /// for subtitles (null for none). Both `ANativeWindow*`.
+    #[cfg(target_os = "android")]
+    Windows(LayerPtr, LayerPtr),
     /// A swapchain of the renderer's own making, for an application that composes its own
     /// window. `adopt` is called with it (an `IDXGISwapChain1*`, as an address) once it exists.
     #[cfg(windows)]
@@ -409,10 +414,33 @@ enum Target {
 }
 
 impl Player {
+    /// Android: start playing into the window the device's decoder is to draw in, with
+    /// subtitles in a see-through window above it (null for none). Both are `ANativeWindow*`;
+    /// `size` is the overlay's, in pixels.
+    ///
+    /// # Safety
+    /// Both windows must stay alive until the returned `Player` is dropped.
+    #[cfg(target_os = "android")]
+    pub unsafe fn start_in_windows(
+        video: *mut c_void,
+        overlay: *mut c_void,
+        size: (u32, u32),
+        display: Display,
+        options: Options,
+    ) -> Player {
+        Player::spawn(
+            Target::Windows(LayerPtr(video), LayerPtr(overlay)),
+            size,
+            display,
+            options,
+        )
+    }
+
     /// Start playing into a `CAMetalLayer` (the Mac) or a window, by its handle (Windows).
     ///
     /// # Safety
     /// `layer` must stay alive until the returned `Player` is dropped.
+    #[cfg(not(target_os = "android"))]
     pub unsafe fn start(
         layer: *mut c_void,
         size: (u32, u32),
@@ -1990,7 +2018,31 @@ fn video_loop(
         if shared.quit.load(Ordering::Relaxed) {
             return;
         }
-        let Some(item) = packets.pop(Duration::from_millis(50)) else {
+        // A decoder that works in its own time (the device's own, on Android) may not have
+        // taken in all it was sent, or may owe pictures after the last packet. It is asked
+        // again before it is sent more; a seek or the end of the session cuts that short.
+        let owed = decoder.waiting();
+        let item = if owed > PACKETS_OWED && !shared.stale(generation) {
+            None
+        } else {
+            packets.pop(Duration::from_millis(if owed > 0 { 2 } else { 50 }))
+        };
+        let Some(item) = item else {
+            if owed == 0 {
+                continue;
+            }
+            if !receive_pictures(
+                &mut decoder,
+                &mut smoother,
+                &mut info_sent,
+                &mut on_hardware,
+                skip_before,
+                generation,
+                &shared,
+                &deliver,
+            ) {
+                return;
+            }
             continue;
         };
         let sent = match item {
@@ -2013,45 +2065,74 @@ fn video_loop(
             deliver(FromVideo::Failed(e.to_string()), generation);
             continue;
         }
-        loop {
-            match decoder.receive() {
-                Ok(Decoded::Some(frame)) => {
-                    // Again if the hardware has since handed the stream over to software.
-                    if !info_sent || decoder.is_hardware() != on_hardware {
-                        info_sent = true;
-                        on_hardware = decoder.is_hardware();
-                        deliver(FromVideo::Info(decoder.info()), generation);
-                    }
-                    // After a seek the decoder starts at a keyframe before the target.
-                    if frame.pts + frame.duration <= skip_before {
-                        continue;
-                    }
-                    let info = decoder.info();
-                    if let Some(middle) =
-                        smoother.between(&frame, (info.width, info.height), &shared)
-                        && !deliver(
-                            FromVideo::Frame {
-                                generation,
-                                frame: middle,
-                            },
+        if !receive_pictures(
+            &mut decoder,
+            &mut smoother,
+            &mut info_sent,
+            &mut on_hardware,
+            skip_before,
+            generation,
+            &shared,
+            &deliver,
+        ) {
+            return;
+        }
+    }
+}
+
+/// The most packets a decoder may be holding untaken before it is sent no more.
+const PACKETS_OWED: usize = 8;
+
+/// Take every picture the decoder has ready and hand each to the renderer. Returns `false`
+/// only when the renderer is gone.
+#[allow(clippy::too_many_arguments)]
+fn receive_pictures(
+    decoder: &mut VideoDecoder,
+    smoother: &mut Smoother,
+    info_sent: &mut bool,
+    on_hardware: &mut bool,
+    skip_before: f64,
+    generation: u64,
+    shared: &Arc<Shared>,
+    deliver: &dyn Fn(FromVideo, u64) -> bool,
+) -> bool {
+    loop {
+        match decoder.receive() {
+            Ok(Decoded::Some(frame)) => {
+                // Again if the hardware has since handed the stream over to software.
+                if !*info_sent || decoder.is_hardware() != *on_hardware {
+                    *info_sent = true;
+                    *on_hardware = decoder.is_hardware();
+                    deliver(FromVideo::Info(decoder.info()), generation);
+                }
+                // After a seek the decoder starts at a keyframe before the target.
+                if frame.pts + frame.duration <= skip_before {
+                    continue;
+                }
+                let info = decoder.info();
+                if let Some(middle) = smoother.between(&frame, (info.width, info.height), shared)
+                    && !deliver(
+                        FromVideo::Frame {
                             generation,
-                        )
-                    {
-                        return;
-                    }
-                    if !deliver(FromVideo::Frame { generation, frame }, generation) {
-                        return;
-                    }
+                            frame: middle,
+                        },
+                        generation,
+                    )
+                {
+                    return false;
                 }
-                Ok(Decoded::NeedsPacket) => break,
-                Ok(Decoded::Finished) => {
-                    deliver(FromVideo::End { generation }, generation);
-                    break;
+                if !deliver(FromVideo::Frame { generation, frame }, generation) {
+                    return false;
                 }
-                Err(e) => {
-                    deliver(FromVideo::Failed(e.to_string()), generation);
-                    break;
-                }
+            }
+            Ok(Decoded::NeedsPacket) => return true,
+            Ok(Decoded::Finished) => {
+                deliver(FromVideo::End { generation }, generation);
+                return true;
+            }
+            Err(e) => {
+                deliver(FromVideo::Failed(e.to_string()), generation);
+                return true;
             }
         }
     }
@@ -2112,6 +2193,9 @@ fn render_loop(
             adopt(swapchain as usize);
             gpu
         }
+        // SAFETY: `Player::start_in_windows`'s caller keeps both alive until this thread is joined.
+        #[cfg(target_os = "android")]
+        Target::Windows(video, overlay) => unsafe { Gpu::for_android_windows(video.0, overlay.0) }?,
     };
     // Shaders compiled before are not compiled again: the upscaler's take seconds on some
     // systems, and without this they would at the start of every file.
@@ -2844,6 +2928,9 @@ fn render_loop(
         // In the film's own time, which runs `speed` times as fast as the display's.
         let moment = (timeline.position() + ahead * speed).max(drawn_for);
         let asked = Instant::now();
+        // There each picture is given the moment it is due at, which depends on the speed.
+        #[cfg(target_os = "android")]
+        gpu.set_speed(speed);
         match gpu.render(moment, vsync * speed, &output, &mut pull) {
             Ok((RenderStatus::Shown, s)) => {
                 failures = 0;
