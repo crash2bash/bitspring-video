@@ -198,22 +198,26 @@ struct PlayerOverlay: View {
                 .onTapGesture(count: 2) { model.send("toggle-fullscreen") }
 
             // With the settings open, a click on the picture puts them away and does nothing
-            // else: the second click of a double-click finds them already closed.
-            if model.panel == .settings {
+            // else: the second click of a double-click finds them already closed. The same
+            // for the television's panel.
+            if model.panel == .settings || model.panel == .television {
                 Color.clear
                     .contentShape(Rectangle())
                     .gesture(WindowDragGesture())
-                    .onTapGesture { model.toggle(.settings) }
+                    .onTapGesture { model.toggle(model.panel) }
             }
 
             if model.status.file == nil {
                 EmptyState(model: model)
-                // Settings are within reach before anything is open.
+                // Settings are within reach before anything is open, and so is the television.
                 GlassEffectContainer(spacing: 18) {
-                    SettingsCorner(model: model, glass: glass)
-                        .padding(.trailing, 20)
-                        .padding(.top, Layout.topInset)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    HStack(alignment: .top, spacing: 12) {
+                        TelevisionCorner(model: model, glass: glass)
+                        SettingsCorner(model: model, glass: glass)
+                    }
+                    .padding(.trailing, 20)
+                    .padding(.top, Layout.topInset)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
             } else if model.mini {
                 // Small, the window holds only what a glance needs.
@@ -301,9 +305,10 @@ struct PlayerOverlay: View {
             let leading: CGFloat = model.status.fullscreen ? 20 : 92
             // An open panel is 372 wide. In a window too narrow for it and everything else,
             // the lens on the other side steps out until the panel closes.
+            let wide = panel == .settings || panel == .television
             let showsSignal = model.status.video != nil
-                && !(panel == .queue && width < 800) && !(panel == .settings && width < 930)
-            let showsQueue = !(panel == .signal && width < 740) && !(panel == .settings && width < 700)
+                && !(panel == .queue && width < 800) && !(wide && width < 980)
+            let showsQueue = !(panel == .signal && width < 740) && !(wide && width < 750)
 
             GlassEffectContainer(spacing: 18) {
                 VStack(spacing: 0) {
@@ -321,6 +326,8 @@ struct PlayerOverlay: View {
                                 .onHover { model.hover("queue", $0) }
                         }
                         Spacer(minLength: 0)
+                        TelevisionCorner(model: model, glass: glass)
+                            .onHover { model.hover("television", $0) }
                         SettingsCorner(model: model, glass: glass)
                             .onHover { model.hover("settings", $0) }
                         if panel == .signal {

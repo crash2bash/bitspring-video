@@ -108,6 +108,10 @@ pub enum Request {
     /// Stop playing and let the file go: back to where a film is chosen. For an interface
     /// that is one screen at a time (a television's); a window is simply given another file.
     Close,
+    /// The television asking to be let in is answered: yes or no.
+    ShareAnswer(bool),
+    /// No longer let in the television known by this.
+    ShareForget(String),
 }
 
 /// One thing changed about how the picture is placed.
@@ -162,6 +166,10 @@ pub fn parse(text: &str) -> Option<Request> {
             Request::Set(key.to_string(), value.to_string())
         }
         "close" => Request::Close,
+        "share-answer" => Request::ShareAnswer(argument.trim() == "yes"),
+        "share-forget" if !argument.trim().is_empty() => {
+            Request::ShareForget(argument.trim().to_string())
+        }
         "toggle-fullscreen" => Request::ToggleFullscreen,
         "exit-fullscreen" => Request::ExitFullscreen,
         "open" => Request::Open(paths()?),
@@ -336,6 +344,9 @@ pub struct State {
     settings: SettingsState,
     /// What plays after what: the folder's videos, or a playlist. `None` when nothing is open.
     queue: Option<QueueState>,
+    /// Films shared with the person's television; `None` where there is no such thing (on
+    /// the television itself).
+    sharing: Option<crate::sharing::SharingState>,
 }
 
 /// The preferences the settings panel shows.
@@ -573,6 +584,8 @@ pub struct View<'a> {
     pub recent: &'a [crate::history::Recent],
     /// The sound outputs there are, and the name of the one the system uses.
     pub devices: &'a (Vec<bsv_audio::Device>, Option<String>),
+    /// See [`crate::sharing::Sharing::state`].
+    pub sharing: Option<crate::sharing::SharingState>,
 }
 
 impl State {
@@ -590,6 +603,7 @@ impl State {
             queue,
             recent,
             devices,
+            sharing,
         } = view;
         let settings = SettingsState {
             display_peak: prefs.display_peak,
@@ -714,6 +728,7 @@ impl State {
                 display: display_state,
                 settings,
                 queue: None,
+                sharing,
             };
         };
 
@@ -855,6 +870,7 @@ impl State {
             display: display_state,
             settings,
             queue: queue.cloned(),
+            sharing,
         }
     }
 }

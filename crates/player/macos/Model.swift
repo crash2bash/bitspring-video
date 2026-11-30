@@ -241,6 +241,43 @@ struct RecentInfo: Codable, Equatable, Identifiable {
     var id: String { path }
 }
 
+/// Films shared with the person's television (see `sharing.rs`).
+struct SharingInfo: Codable, Equatable {
+    /// The person wants it on; `serving` says whether it is.
+    var on: Bool
+    var serving: Bool
+    /// What this Mac is listed as on a television.
+    var name: String
+    var folders: [SharedFolder]
+    var televisions: [SharedTelevision]
+    /// A television is asking to be let in.
+    var asking: SharingAsking?
+    /// A television is reading a film, or was a little while ago.
+    var keepAwake: Bool
+    var error: String?
+
+    var watching: Bool { televisions.contains(where: \.watching) }
+}
+
+struct SharedFolder: Codable, Equatable {
+    var name: String
+    var path: String
+    /// Not there now (its disk is not plugged in), so not served.
+    var missing: Bool
+}
+
+struct SharedTelevision: Codable, Equatable {
+    var id: String
+    var name: String
+    var watching: Bool
+}
+
+struct SharingAsking: Codable, Equatable {
+    var name: String
+    /// The code the television says it shows.
+    var code: String
+}
+
 struct Status: Codable, Equatable {
     /// Name of the open file; nil when nothing is open.
     var file: String?
@@ -300,6 +337,7 @@ struct Status: Codable, Equatable {
     var display: DisplayInfo
     var settings: SettingsInfo
     var queue: QueueInfo?
+    var sharing: SharingInfo?
 
     static let empty = Status(
         file: nil, path: nil, recent: [], error: nil, position: 0, duration: 0, paused: false, ended: false,
@@ -394,7 +432,7 @@ final class PlayerModel: ObservableObject {
     @Published var status = Status.empty
     @Published var controlsVisible = true
     /// The panel open at the top right, if any. One at a time.
-    enum Panel { case none, signal, settings, queue }
+    enum Panel { case none, signal, settings, queue, television }
     @Published var panel = Panel.none
 
     func toggle(_ wanted: Panel) {
@@ -502,6 +540,14 @@ final class PlayerModel: ObservableObject {
             }
         }
         let wasPlaying = isPlaying
+        // A television asks to be let in: the question is put where it cannot be missed,
+        // whatever the window was showing, and the Dock says that something is wanted.
+        if new.sharing?.asking != nil, status.sharing?.asking == nil {
+            if mini { send("mini") }
+            withAnimation(.smooth(duration: 0.4)) { panel = .television }
+            reveal()
+            NSApp.requestUserAttention(.informationalRequest)
+        }
         if new != status { status = new }
         if status.file == nil {
             if panel == .signal || panel == .queue { panel = .none }
@@ -509,6 +555,7 @@ final class PlayerModel: ObservableObject {
         }
         if isPlaying != wasPlaying { isPlaying ? scheduleHide() : reveal() }
         keepAwake(isPlaying)
+        keepServing(status.sharing?.keepAwake == true)
     }
 
     var isPlaying: Bool { status.file != nil && !status.paused && !status.ended }
@@ -526,6 +573,21 @@ final class PlayerModel: ObservableObject {
         } else if !wanted, let held = awake {
             ProcessInfo.processInfo.endActivity(held)
             awake = nil
+        }
+    }
+
+    /// Held while a television reads a film from this Mac, and a little after: the Mac going
+    /// to sleep would stop the film in another room. The display may sleep; nobody is here.
+    private var serving: NSObjectProtocol?
+
+    private func keepServing(_ wanted: Bool) {
+        if wanted, serving == nil {
+            serving = ProcessInfo.processInfo.beginActivity(
+                options: [.idleSystemSleepDisabled],
+                reason: "A television is watching a film from this Mac")
+        } else if !wanted, let held = serving {
+            ProcessInfo.processInfo.endActivity(held)
+            serving = nil
         }
     }
 

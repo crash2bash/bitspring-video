@@ -113,6 +113,8 @@ struct Running {
     /// The sound outputs there are and the system's own, looked at again when the settings
     /// are opened.
     devices: Option<(Vec<crate::SoundDevice>, Option<String>)>,
+    /// Films shared with the person's television, while this window is open.
+    sharing: crate::sharing::Sharing,
 }
 
 /// How many files played lately the empty window lists.
@@ -637,6 +639,7 @@ impl Running {
                 self.send(Command::SetLevel(if on { db.unwrap_or(0.0) } else { 0.0 }));
             }
             "soundDevice" => self.send(Command::SetSoundDevice(self.prefs.sound_output())),
+            "shareOn" | "shareAdd" | "shareRemove" => self.sharing.apply(&self.prefs),
             "subtitleScale" | "subtitleNits" => self.send(Command::SubtitleLook {
                 scale: self.prefs.subtitle_scale,
                 nits: self.prefs.subtitle_nits,
@@ -745,6 +748,8 @@ impl Running {
             Request::ExitFullscreen => self.window.set_fullscreen(None),
             // Not asked for by this interface: its window stays with the film.
             Request::Close => {}
+            Request::ShareAnswer(yes) => self.sharing.answer(yes),
+            Request::ShareForget(id) => self.sharing.forget(&id),
         }
     }
 
@@ -985,6 +990,7 @@ impl Running {
                 queue: queue.as_ref(),
                 recent: &[],
                 devices: self.devices.get_or_insert_with(crate::sound_devices),
+                sharing: Some(self.sharing.state(&self.prefs)),
             });
             self.interface.show(&state);
 
@@ -1036,6 +1042,7 @@ impl Running {
                     .recent
                     .get_or_insert_with(|| self.memory.recent(RECENT_SHOWN)),
                 devices: self.devices.get_or_insert_with(crate::sound_devices),
+                sharing: Some(self.sharing.state(&self.prefs)),
             });
             self.interface.show(&state);
         }
@@ -1117,6 +1124,7 @@ impl App {
             sent_fade: 1.0,
             recent: None,
             devices: None,
+            sharing: crate::sharing::Sharing::new(&self.settings.preferences, &prefs),
             saved,
             prefs,
             preferences_path: self.settings.preferences.clone(),
@@ -1170,7 +1178,7 @@ impl App {
                 "hdr" => r.send(Command::CycleHdrMode),
                 "fullscreen" => r.toggle_fullscreen(),
                 "quit" => event_loop.exit(),
-                "panel" | "pin" | "settings" | "mini" | "on-top" => {
+                "panel" | "pin" | "settings" | "television" | "mini" | "on-top" => {
                     r.interface.perform(&step.action)
                 }
                 a if a.starts_with("set ") => {

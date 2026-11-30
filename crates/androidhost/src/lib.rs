@@ -658,7 +658,14 @@ impl Host {
                 self.waiting = None;
                 self.recent = None;
             }
-            Some(Request::ToggleFullscreen | Request::ExitFullscreen) | None => {}
+            // Not this interface's: a television has no window, and shares nothing itself.
+            Some(
+                Request::ToggleFullscreen
+                | Request::ExitFullscreen
+                | Request::ShareAnswer(_)
+                | Request::ShareForget(_),
+            )
+            | None => {}
         }
     }
 
@@ -859,6 +866,8 @@ impl Host {
                 devices: self
                     .devices
                     .get_or_insert_with(bitspring_video::sound_devices),
+                // A television is what is shared with, not what shares.
+                sharing: None,
             });
             json = serde_json::to_string(&state).ok();
         }
@@ -886,6 +895,8 @@ impl Host {
                 devices: self
                     .devices
                     .get_or_insert_with(bitspring_video::sound_devices),
+                // A television is what is shared with, not what shares.
+                sharing: None,
             });
             json = serde_json::to_string(&state).ok();
         }

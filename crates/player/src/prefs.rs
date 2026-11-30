@@ -75,6 +75,11 @@ pub struct Preferences {
     /// At an episode's opening and its credits: "button" (offer to skip them), "auto" (skip
     /// them as they begin), "off".
     pub skip_segments: String,
+    /// Films are served to the person's television over the home network (see `share`),
+    /// while the player is open: out of these folders.
+    pub share_on: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub share_folders: Vec<String>,
 }
 
 impl Default for Preferences {
@@ -109,6 +114,8 @@ impl Default for Preferences {
             sound_pass_on: true,
             keys: BTreeMap::new(),
             skip_segments: "button".into(),
+            share_on: false,
+            share_folders: Vec::new(),
         }
     }
 }
@@ -121,6 +128,8 @@ pub const SUBTITLE_NITS: (f32, f32) = (60.0, 400.0);
 pub const SUBTITLE_HEIGHT: (f32, f32) = (0.0, 25.0);
 pub const ADJUSTMENT: (f32, f32) = (-100.0, 100.0);
 pub const AUDIO_DELAY_MS: (f32, f32) = (-200.0, 500.0);
+/// How many folders can be shared with the television: a list a person can still read.
+pub const MOST_SHARED: usize = 24;
 
 impl Preferences {
     /// Where preferences live unless the command line says otherwise.
@@ -247,6 +256,18 @@ impl Preferences {
             "soundPassOn" => self.sound_pass_on = matches!(value.trim(), "1" | "true"),
             "levelLoudness" => self.level_loudness = matches!(value.trim(), "1" | "true"),
             "skipSegments" => self.skip_segments = value.trim().to_string(),
+            "shareOn" => self.share_on = matches!(value.trim(), "1" | "true"),
+            // A folder, by its whole path: one more to share, or one no longer to.
+            "shareAdd" => {
+                let folder = value.trim_end_matches(['\r', '\n']);
+                if !folder.is_empty()
+                    && self.share_folders.len() < MOST_SHARED
+                    && !self.share_folders.iter().any(|f| f == folder)
+                {
+                    self.share_folders.push(folder.to_string());
+                }
+            }
+            "shareRemove" => self.share_folders.retain(|f| f != value),
             _ => return false,
         }
         self.tidy();

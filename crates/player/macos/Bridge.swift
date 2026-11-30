@@ -65,6 +65,7 @@ final class InterfaceController {
             case "open-dialog": self?.chooseFiles(adding: false)
             case "add-dialog": self?.chooseFiles(adding: true)
             case "save-dialog": self?.savePlaylist()
+            case "share-dialog": self?.chooseSharedFolders()
             case "mini": self?.toggleMini()
             case "on-top": self?.toggleOnTop()
             default: command.withCString { callback($0, user) }
@@ -119,6 +120,9 @@ final class InterfaceController {
             model.reveal()
         case "queue":
             model.toggle(.queue)
+            model.reveal()
+        case "television":
+            model.toggle(.television)
             model.reveal()
         case "pin":
             model.pinned = true
@@ -269,6 +273,23 @@ final class InterfaceController {
             let paths = panel.urls.map(\.path)
             guard response == .OK, !paths.isEmpty else { return }
             self?.model.send((adding ? "queue-add " : "open ") + paths.joined(separator: "\n"))
+        }
+    }
+
+    /// Choose folders of films for the television to watch.
+    private func chooseSharedFolders() {
+        guard let window = view.window else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.message = L(
+            "Choose folders of films for the television. Everything in them, folders within folders too, can be watched there.",
+            "Выберите папки с фильмами для телевизора. Смотреть там можно будет всё, что в них лежит, включая вложенные папки.")
+        panel.prompt = L("Share", "Показывать")
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK else { return }
+            for url in panel.urls { self?.model.set("shareAdd", url.path) }
         }
     }
 

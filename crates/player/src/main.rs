@@ -196,22 +196,6 @@ fn print_displays() -> Result<(), String> {
     Ok(())
 }
 
-/// What this computer is called, for a television to show.
-fn computer_name() -> String {
-    let asked = if cfg!(target_os = "macos") {
-        std::process::Command::new("scutil")
-            .args(["--get", "ComputerName"])
-            .output()
-    } else {
-        std::process::Command::new("hostname").output()
-    };
-    asked
-        .ok()
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "Computer".into())
-}
-
 /// Serve folders of this computer to the person's television, until stopped (Ctrl-C). A
 /// television that asks to be let in is put to the person here, in the terminal.
 fn share(args: &Args) -> Result<(), String> {
@@ -241,16 +225,20 @@ fn share(args: &Args) -> Result<(), String> {
         println!("{}", if yes { "Let in." } else { "Refused." });
         yes
     };
-    let name = computer_name();
+    let name = bitspring_video::share::computer_name();
     let share =
         Share::start(&name, &folders, &store, Box::new(approve)).map_err(|e| e.to_string())?;
+    if share.folders().is_empty() {
+        return Err("none of the folders to share exists".into());
+    }
     println!("Serving, as \"{name}\":");
     for (listed, path) in share.folders() {
         println!("  {listed}  ({})", path.display());
     }
     let known = share.televisions();
     if !known.is_empty() {
-        println!("Let in before: {}", known.join(", "));
+        let names: Vec<String> = known.into_iter().map(|t| t.name).collect();
+        println!("Let in before: {}", names.join(", "));
     }
     println!("A television on this network running BitSpring Video finds this computer by itself.");
     for address in bitspring_video::share::addresses() {

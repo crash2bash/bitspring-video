@@ -25,12 +25,12 @@
 //! the same Wi-Fi who can listen to it can see what is watched, and the key. It is a
 //! household's network that is trusted here, not the internet.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -60,6 +60,8 @@ const MOST_ASKINGS: usize = 6;
 const PASS_LASTS: Duration = Duration::from_secs(12 * 3600);
 const MOST_PASSES: usize = 64;
 const MOST_PASSES_OF_ONE: usize = 2;
+/// How long after a television read the last of a film it is still shown as watching.
+const WATCHING_SHOWS: Duration = Duration::from_secs(20);
 
 /// What is asked of whoever starts the server: a television wants in. Given its name and the
 /// code it shows; answers whether the person lets it in. Called on a thread of the server's
@@ -84,9 +86,80 @@ struct Kept {
 
 /// One of the folders served, by the name it is listed under.
 struct Root {
+    /// What it is asked for by: made from where it is, so that it stays the same when
+    /// folders are added and taken away around it, and from one run to the next. A film
+    /// left unfinished is remembered by it.
+    id: String,
     name: String,
     /// Where it really is, every link followed.
     path: PathBuf,
+}
+
+/// The folders to serve out of the ones named: those that exist, each once, in the order
+/// given. Two of one name are told apart by a number.
+fn roots_of(folders: &[PathBuf]) -> Vec<Root> {
+    use sha2::{Digest, Sha256};
+    let mut roots: Vec<Root> = Vec::new();
+    for folder in folders {
+        let Ok(path) = folder.canonicalize() else {
+            continue;
+        };
+        if !path.is_dir() || roots.iter().any(|root| root.path == path) {
+            continue;
+        }
+        let mut listed = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        let taken = roots
+            .iter()
+            .filter(|r| r.name == listed || r.name.starts_with(&format!("{listed} (")))
+            .count();
+        if taken > 0 {
+            listed = format!("{listed} ({})", taken + 1);
+        }
+        let sum = Sha256::digest(path.to_string_lossy().as_bytes());
+        let id = sum[..6].iter().map(|b| format!("{b:02x}")).collect();
+        roots.push(Root {
+            id,
+            name: listed,
+            path,
+        });
+    }
+    roots
+}
+
+/// A television that has been let in, as the person at the computer is shown it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Seen {
+    /// What it is known by (see [`television_id`]): to forget it by.
+    pub id: String,
+    pub name: String,
+    /// A film is being read by it, or was a moment ago.
+    pub watching: bool,
+}
+
+/// When a television last read a film, and how many it is reading now.
+#[derive(Default)]
+struct Reading {
+    now: usize,
+    last: Option<Instant>,
+}
+
+/// A film being sent to a television: for as long as this is held, it counts as watching.
+struct Sending<'a> {
+    state: &'a State,
+    who: String,
+}
+
+impl Drop for Sending<'_> {
+    fn drop(&mut self) {
+        let mut reading = self.state.reading.lock().unwrap();
+        if let Some(of_this) = reading.get_mut(&self.who) {
+            of_this.now = of_this.now.saturating_sub(1);
+            of_this.last = Some(Instant::now());
+        }
+    }
 }
 
 enum Asking {
@@ -121,12 +194,15 @@ struct Pass {
 
 struct State {
     name: String,
-    roots: Vec<Root>,
+    /// Changed while serving, when the person adds a folder or takes one away.
+    roots: RwLock<Vec<Root>>,
     store: PathBuf,
     kept: Mutex<Kept>,
     request: Mutex<Option<Request>>,
     askings: Mutex<VecDeque<Instant>>,
     passes: Mutex<VecDeque<Pass>>,
+    /// Which televisions are reading films, by what they are known by.
+    reading: Mutex<HashMap<String, Reading>>,
     approve: Approve,
     /// Who is being served now, once for each connection.
     connections: Mutex<Vec<IpAddr>>,
@@ -236,41 +312,14 @@ fn served_kind(path: &Path) -> bool {
 impl Share {
     /// Start serving `folders` as the computer `name`. `store` is the file approved
     /// televisions are kept in. Folders that cannot be found are left out; with none left
-    /// there is nothing to serve.
+    /// a television finds the computer and is shown that it shares nothing yet.
     pub fn start(
         name: &str,
         folders: &[PathBuf],
         store: &Path,
         approve: Approve,
     ) -> io::Result<Share> {
-        let mut roots: Vec<Root> = Vec::new();
-        for folder in folders {
-            let Ok(path) = folder.canonicalize() else {
-                continue;
-            };
-            if !path.is_dir() {
-                continue;
-            }
-            let mut listed = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_else(|| path.to_string_lossy().into_owned());
-            // Two folders of one name are told apart by a number.
-            let taken = roots
-                .iter()
-                .filter(|r| r.name == listed || r.name.starts_with(&format!("{listed} (")))
-                .count();
-            if taken > 0 {
-                listed = format!("{listed} ({})", taken + 1);
-            }
-            roots.push(Root { name: listed, path });
-        }
-        if roots.is_empty() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "none of the folders to share exists",
-            ));
-        }
+        let roots = roots_of(folders);
         let mut kept: Kept = std::fs::read_to_string(store)
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
@@ -284,12 +333,13 @@ impl Share {
         listener.set_nonblocking(true)?;
         let state = Arc::new(State {
             name: name.chars().filter(|c| !c.is_control()).take(64).collect(),
-            roots,
+            roots: RwLock::new(roots),
             store: store.to_path_buf(),
             kept: Mutex::new(kept),
             request: Mutex::new(None),
             askings: Mutex::new(VecDeque::new()),
             passes: Mutex::new(VecDeque::new()),
+            reading: Mutex::new(HashMap::new()),
             approve,
             connections: Mutex::new(Vec::new()),
             stop: AtomicBool::new(false),
@@ -323,23 +373,65 @@ impl Share {
 
     /// The folders served, by the names they are listed under.
     pub fn folders(&self) -> Vec<(String, PathBuf)> {
-        self.state
-            .roots
+        let roots = self.state.roots.read().unwrap();
+        roots
             .iter()
             .map(|r| (r.name.clone(), r.path.clone()))
             .collect()
     }
 
-    /// The televisions that have been let in, by name.
-    pub fn televisions(&self) -> Vec<String> {
+    /// Serve these folders from now on, in place of the ones served so far. A film being
+    /// read goes on being read, if its folder is still among them.
+    pub fn set_folders(&self, folders: &[PathBuf]) {
+        *self.state.roots.write().unwrap() = roots_of(folders);
+    }
+
+    /// The televisions that have been let in.
+    pub fn televisions(&self) -> Vec<Seen> {
+        let kept = self.state.kept.lock().unwrap();
+        let reading = self.state.reading.lock().unwrap();
+        kept.televisions
+            .iter()
+            .map(|t| {
+                let id = television_id(&t.key);
+                let watching = reading.get(&id).is_some_and(|r| {
+                    r.now > 0 || r.last.is_some_and(|at| at.elapsed() < WATCHING_SHOWS)
+                });
+                Seen {
+                    id,
+                    name: t.name.clone(),
+                    watching,
+                }
+            })
+            .collect()
+    }
+
+    /// A television read a film within `time`, or is reading one now: the computer had
+    /// better stay awake.
+    pub fn read_within(&self, time: Duration) -> bool {
+        let reading = self.state.reading.lock().unwrap();
+        reading
+            .values()
+            .any(|r| r.now > 0 || r.last.is_some_and(|at| at.elapsed() < time))
+    }
+
+    /// No longer let a television in: its key is thrown away and its passes with it, so
+    /// what it is reading now is the last it reads. It may ask to be let in again.
+    pub fn forget(&self, id: &str) {
         self.state
             .kept
             .lock()
             .unwrap()
             .televisions
-            .iter()
-            .map(|t| t.name.clone())
-            .collect()
+            .retain(|t| television_id(&t.key) != id);
+        self.state.save();
+        self.state.passes.lock().unwrap().retain(|p| p.who != id);
+        self.state.reading.lock().unwrap().remove(id);
+    }
+
+    /// What this computer is listed as on a television.
+    pub fn name(&self) -> &str {
+        &self.state.name
     }
 }
 
@@ -388,16 +480,25 @@ impl State {
         }
     }
 
-    /// Whether `token` is a pass in force for a television at `from`.
-    fn admits(&self, token: &str, from: IpAddr) -> bool {
+    /// Whose pass `token` is, if it is one in force for a television at `from`.
+    fn admits(&self, token: &str, from: IpAddr) -> Option<String> {
         let mut passes = self.passes.lock().unwrap();
         passes.retain(|pass| pass.since.elapsed() < PASS_LASTS);
         // Every pass is looked at, so that how long it takes says nothing of which matched.
-        passes.iter_mut().fold(false, |found, pass| {
+        passes.iter_mut().fold(None, |found, pass| {
             let this = same(&pass.token, token) & (pass.from == from);
             pass.used |= this;
-            this | found
+            if this { Some(pass.who.clone()) } else { found }
         })
+    }
+
+    /// A film is about to be sent to the television known by `who`.
+    fn sending(&self, who: String) -> Sending<'_> {
+        let mut reading = self.reading.lock().unwrap();
+        let of_this = reading.entry(who.clone()).or_default();
+        of_this.now += 1;
+        of_this.last = Some(Instant::now());
+        Sending { state: self, who }
     }
 
     /// A television that was let in asks the computer to prove itself: `who` is what the
@@ -519,16 +620,19 @@ impl State {
 
     /// Where a path of the address leads on this computer: inside the root it names, every
     /// link followed, or nowhere.
-    fn resolve(&self, parts: &[String]) -> Option<(usize, PathBuf)> {
-        let (root, rest) = parts.split_first()?;
-        let index: usize = root.parse().ok()?;
-        let root = self.roots.get(index)?;
+    ///
+    /// Also the name its root is listed under.
+    fn resolve(&self, parts: &[String]) -> Option<(String, PathBuf)> {
+        let (asked, rest) = parts.split_first()?;
+        let roots = self.roots.read().unwrap();
+        let root = roots.iter().find(|root| root.id == *asked)?;
         let mut path = root.path.clone();
         for part in rest {
             path.push(part);
         }
         let real = path.canonicalize().ok()?;
-        real.starts_with(&root.path).then_some((index, real))
+        real.starts_with(&root.path)
+            .then(|| (root.name.clone(), real))
     }
 }
 
@@ -802,13 +906,15 @@ fn serve(mut stream: TcpStream, state: &Arc<State>) -> io::Result<()> {
         }
         // Everything else is asked by a pass: this computer's name for itself, so that
         // what was watched can be told apart by computer, then the pass.
-        [id, token, rest @ ..]
-            if *id == state.kept.lock().unwrap().id.as_str() && state.admits(token, from) =>
-        {
+        [id, token, rest @ ..] if *id == state.kept.lock().unwrap().id.as_str() => {
+            let Some(who) = state.admits(token, from) else {
+                return not_found(&mut stream);
+            };
             let rest: Vec<String> = rest.iter().map(|part| part.to_string()).collect();
             match rest.split_first() {
                 Some((what, parts)) if what == "list" => list(&mut stream, state, parts, head),
                 Some((what, parts)) if what == "file" => {
+                    let _sending = state.sending(who);
                     file(&mut stream, state, parts, range.as_deref(), head)
                 }
                 _ => not_found(&mut stream),
@@ -832,23 +938,23 @@ fn list(stream: &mut TcpStream, state: &State, parts: &[String], head: bool) -> 
     let name;
     if parts.is_empty() {
         name = state.name.clone();
-        for (index, root) in state.roots.iter().enumerate() {
+        for root in state.roots.read().unwrap().iter() {
             entries.push(Entry {
                 name: root.name.clone(),
-                path: index.to_string(),
+                path: root.id.clone(),
                 folder: true,
                 size: 0,
             });
         }
     } else {
-        let Some((index, folder)) = state.resolve(parts) else {
+        let Some((root, folder)) = state.resolve(parts) else {
             return not_found(stream);
         };
         let Ok(read) = std::fs::read_dir(&folder) else {
             return not_found(stream);
         };
         name = if parts.len() == 1 {
-            state.roots[index].name.clone()
+            root
         } else {
             parts.last().cloned().unwrap_or_default()
         };
@@ -984,6 +1090,28 @@ fn file(
         left -= got as u64;
     }
     stream.flush()
+}
+
+/// What this computer is called, for a television to list it by.
+pub fn computer_name() -> String {
+    let asked = if cfg!(target_os = "macos") {
+        std::process::Command::new("scutil")
+            .args(["--get", "ComputerName"])
+            .output()
+            .ok()
+            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else if cfg!(windows) {
+        // Not by running a program: that would flash a console window over the player.
+        std::env::var("COMPUTERNAME").ok()
+    } else {
+        std::process::Command::new("hostname")
+            .output()
+            .ok()
+            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+    };
+    asked
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "Computer".into())
 }
 
 /// The addresses of this computer on its networks, for telling a person where it is served.
@@ -1226,7 +1354,11 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(key.len(), 32, "no key was given");
-        assert_eq!(share.televisions(), vec!["Living room".to_string()]);
+        let seen = share.televisions();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].name, "Living room");
+        assert_eq!(seen[0].id, television_id(&key));
+        assert!(!seen[0].watching, "nothing has been read yet");
 
         // The key itself opens nothing: it is never what a television asks by.
         assert!(
@@ -1271,7 +1403,11 @@ mod tests {
         let roots = String::from_utf8_lossy(&get(port, &format!("/{id}/{token}/list"), None).1)
             .into_owned();
         assert!(roots.contains(r#""name":"Films""#), "{roots}");
-        let films = String::from_utf8_lossy(&get(port, &format!("/{id}/{token}/list/0"), None).1)
+        // A folder is asked for by a name made from where it is, not by its place in a list.
+        let at = roots.find(r#""path":""#).unwrap() + 8;
+        let r = roots[at..at + 12].to_string();
+        assert!(r.bytes().all(|b| b.is_ascii_hexdigit()), "{roots}");
+        let films = String::from_utf8_lossy(&get(port, &format!("/{id}/{token}/list/{r}"), None).1)
             .into_owned();
         assert!(
             films.contains("One.mkv") && films.contains("Series"),
@@ -1282,14 +1418,14 @@ mod tests {
             "what is no video is not listed: {films}"
         );
         let series =
-            String::from_utf8_lossy(&get(port, &format!("/{id}/{token}/list/0/Series"), None).1)
+            String::from_utf8_lossy(&get(port, &format!("/{id}/{token}/list/{r}/Series"), None).1)
                 .into_owned();
         assert!(
             series.find("Episode 2").unwrap() < series.find("Episode 10").unwrap(),
             "{series}"
         );
 
-        let (status, body) = get(port, &format!("/{id}/{token}/file/0/One.mkv"), None);
+        let (status, body) = get(port, &format!("/{id}/{token}/file/{r}/One.mkv"), None);
         assert!(status.contains("200"), "{status}");
         assert_eq!(body, b"0123456789");
 
@@ -1338,7 +1474,7 @@ mod tests {
         );
         let (status, body) = get(
             port,
-            &format!("/{id}/{token}/file/0/One.mkv"),
+            &format!("/{id}/{token}/file/{r}/One.mkv"),
             Some("bytes=3-5"),
         );
         assert!(status.contains("206"), "{status}");
@@ -1346,7 +1482,7 @@ mod tests {
         assert!(
             get(
                 port,
-                &format!("/{id}/{token}/file/0/One.mkv"),
+                &format!("/{id}/{token}/file/{r}/One.mkv"),
                 Some("bytes=50-")
             )
             .0
@@ -1355,14 +1491,14 @@ mod tests {
 
         // And nothing else: not what is no film, not what lies outside, by any spelling.
         for target in [
-            format!("/{id}/{token}/file/0/notes.txt"),
-            format!("/{id}/{token}/file/0/../outside.mkv"),
-            format!("/{id}/{token}/file/0/%2E%2E/outside.mkv"),
-            format!("/{id}/{token}/file/0/..%2Foutside.mkv"),
+            format!("/{id}/{token}/file/{r}/notes.txt"),
+            format!("/{id}/{token}/file/{r}/../outside.mkv"),
+            format!("/{id}/{token}/file/{r}/%2E%2E/outside.mkv"),
+            format!("/{id}/{token}/file/{r}/..%2Foutside.mkv"),
             format!("/{id}/{token}/file/1/One.mkv"),
-            format!("/{id}/{token}/file/0/link.mkv"),
-            format!("/{id}/{token}/list/0/.."),
-            format!("/{id}/{token}/file/0/Series"),
+            format!("/{id}/{token}/file/{r}/link.mkv"),
+            format!("/{id}/{token}/list/{r}/.."),
+            format!("/{id}/{token}/file/{r}/Series"),
             format!("/{}/{token}/list", "f".repeat(16)),
         ] {
             let (status, body) = get(port, &target, None);
@@ -1373,12 +1509,51 @@ mod tests {
         let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
         write!(
             stream,
-            "PUT /{id}/{token}/file/0/new.mkv HTTP/1.1\r\nContent-Length: 1\r\n\r\nx"
+            "PUT /{id}/{token}/file/{r}/new.mkv HTTP/1.1\r\nContent-Length: 1\r\n\r\nx"
         )
         .unwrap();
         let mut answer = String::new();
         let _ = stream.read_to_string(&mut answer);
         assert!(answer.contains("405"), "{answer}");
+
+        // A film was read a moment ago: the television is watching, and the computer has a
+        // reason to stay awake.
+        assert!(share.televisions()[0].watching);
+        assert!(share.read_within(Duration::from_secs(600)));
+
+        // A folder added while serving is listed at once, and the one already there keeps
+        // the name it is asked for by; taken away, it is gone and the other stays.
+        let more = base.join("More");
+        std::fs::create_dir_all(&more).unwrap();
+        std::fs::write(more.join("Two.mkv"), b"abc").unwrap();
+        let films = base.join("Films");
+        share.set_folders(&[more.clone(), films.clone(), films.clone()]);
+        assert_eq!(
+            share.folders().len(),
+            2,
+            "a folder named twice is served once"
+        );
+        let both = String::from_utf8_lossy(&get(port, &format!("/{id}/{token}/list"), None).1)
+            .into_owned();
+        assert!(
+            both.contains(r#""name":"More""#) && both.contains(&r),
+            "{both}"
+        );
+        assert!(
+            get(port, &format!("/{id}/{token}/file/{r}/One.mkv"), None)
+                .0
+                .contains("200")
+        );
+        share.set_folders(&[more]);
+        assert!(
+            get(port, &format!("/{id}/{token}/file/{r}/One.mkv"), None)
+                .0
+                .contains("404")
+        );
+        share.set_folders(&[]);
+        let none = String::from_utf8_lossy(&get(port, &format!("/{id}/{token}/list"), None).1)
+            .into_owned();
+        assert!(none.contains(r#""entries":[]"#), "{none}");
 
         // The key is kept for the next run, where only this person reads it.
         drop(share);
@@ -1392,6 +1567,37 @@ mod tests {
                 0o600
             );
         }
+
+        // The next run knows the television; forgotten, its key is gone from the file, the
+        // computer proves nothing to it and its passes open nothing.
+        let share = Share::start("Test Mac", &[films], &store, Box::new(|_, _| false)).unwrap();
+        let port = share.port();
+        let address = format!("127.0.0.1:{port}");
+        assert_eq!(share.televisions().len(), 1);
+        let answer =
+            String::from_utf8_lossy(&get(port, &format!("/prove?t={who}&n={theirs}"), None).1)
+                .into_owned();
+        let at = answer.find(r#""number":""#).unwrap() + 10;
+        let token = pass(&key, &theirs, &answer[at..at + 32], &address);
+        assert!(
+            get(port, &format!("/{id}/{token}/list"), None)
+                .0
+                .contains("200")
+        );
+        share.forget(&who);
+        assert!(share.televisions().is_empty());
+        assert!(
+            get(port, &format!("/{id}/{token}/list"), None)
+                .0
+                .contains("404")
+        );
+        assert!(
+            get(port, &format!("/prove?t={who}&n={theirs}"), None)
+                .0
+                .contains("404")
+        );
+        drop(share);
+        assert!(!std::fs::read_to_string(&store).unwrap().contains(&key));
         let _ = std::fs::remove_dir_all(base);
     }
 }

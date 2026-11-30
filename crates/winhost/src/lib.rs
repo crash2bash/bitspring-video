@@ -133,6 +133,8 @@ pub struct Host {
     /// The sound outputs there are and the system's own, looked at again when the settings
     /// are opened.
     devices: Option<(Vec<bitspring_video::SoundDevice>, Option<String>)>,
+    /// Films shared with the person's television, while the application is open.
+    sharing: bitspring_video::sharing::Sharing,
     /// False to play silently, for trying things out.
     sound: bool,
     mode: HdrMode,
@@ -201,6 +203,7 @@ impl Host {
             sent_fade: 1.0,
             recent: None,
             devices: None,
+            sharing: bitspring_video::sharing::Sharing::new(&preferences_path, &saved),
             sound,
             mode: saved.mode(),
             prefs: saved.clone(),
@@ -483,6 +486,7 @@ impl Host {
                 self.send(Command::SetLevel(if on { db.unwrap_or(0.0) } else { 0.0 }));
             }
             "soundDevice" => self.send(Command::SetSoundDevice(self.prefs.sound_output())),
+            "shareOn" | "shareAdd" | "shareRemove" => self.sharing.apply(&self.prefs),
             "subtitleScale" | "subtitleNits" => self.send(Command::SubtitleLook {
                 scale: self.prefs.subtitle_scale,
                 nits: self.prefs.subtitle_nits,
@@ -585,6 +589,8 @@ impl Host {
             }
             // The application owns the window: it never asks the library for these.
             Some(Request::Close) => self.close(),
+            Some(Request::ShareAnswer(yes)) => self.sharing.answer(yes),
+            Some(Request::ShareForget(id)) => self.sharing.forget(&id),
             Some(Request::ToggleFullscreen | Request::ExitFullscreen) | None => {}
         }
     }
@@ -739,6 +745,7 @@ impl Host {
                 devices: self
                     .devices
                     .get_or_insert_with(bitspring_video::sound_devices),
+                sharing: Some(self.sharing.state(&self.prefs)),
             });
             json = serde_json::to_string(&state).ok();
         }
@@ -766,6 +773,7 @@ impl Host {
                 devices: self
                     .devices
                     .get_or_insert_with(bitspring_video::sound_devices),
+                sharing: Some(self.sharing.state(&self.prefs)),
             });
             json = serde_json::to_string(&state).ok();
         }

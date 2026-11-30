@@ -22,6 +22,7 @@ pub mod prefs;
 pub mod queue;
 pub mod report;
 pub mod share;
+pub mod sharing;
 pub mod sidecars;
 #[cfg(any(target_os = "macos", windows, target_os = "android"))]
 pub mod skips;
