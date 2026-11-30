@@ -205,14 +205,32 @@ another speed or with night sound it is decoded here instead. The setting is on 
 switched off (`set soundPassOn 0`), and the log says which way the sound went (`Sound:`).
 Dolby TrueHD and DTS are decoded here: their channels are kept, TrueHD's Atmos is not.
 
+Its interface is the player's own, drawn in Compose for a remote: no ready-made television
+components. Where a film is chosen there are two lists, set in words, since there are no
+posters to show: the films played lately with how much of each is left, and the places films
+are kept (the device's storage, a USB drive) with their folders. Over a film there is nothing
+until a key is pressed; then the name, the line of time and a row of words to press (sound,
+subtitles, chapters, speed, the list of episodes, the signal, settings), each opening a panel
+at the right. What the remote is on is porcelain all through, its words in slate, so that
+colour is left for the one thing it means here as elsewhere: the line of time is brass while
+the picture reaches the screen as made and violet while it is brought down to fit, and the
+signal panel says the same of the picture and of the sound, with the picture's range of light
+drawn against the television's. With the bar away, left and right move through the film and
+the middle key pauses; the button that skips an opening or the credits takes the middle key
+while it shows. English and Russian, by the system's language. Not there yet on the
+television: the sleep timer, a second subtitle track, the picture's shape, and the note that
+offers a film's beginning when it is picked up where it was left.
+
 What has been seen to work there, in the Android TV emulator only: H.264 and 8-bit HEVC
 playing in time with the clock, pause, seeking with the remote's keys, text subtitles in two
 scripts, a film picked up where it was left, the next file starting when one ends, the
 loudness measured, and decoded sound through AudioTrack with the clock read from it. The
 emulator takes no stream undecoded, so of that road only the refusal has been seen: offered
 5.1 Dolby Digital Plus it said no, and the sound was decoded and folded down to two channels.
-Not yet built: the interface (there is one line of text), choosing files on the device,
-pictures decoded in software, frame-rate matching, TrueHD and DTS handed on. Not yet seen on
+The interface was driven there with the remote's keys from end to end: both lists, a film
+opened from a folder, every panel, a setting stepped, the skip button, back to the lists.
+Not yet built: pictures decoded in software, frame-rate matching, TrueHD and DTS handed on,
+files handed over by another application as a `content:` address. Not yet seen on
 a real device at all: HDR10, Dolby Vision, any chip's own decoder, and a stream handed on
 undecoded, Atmos with it. The emulator's decoders take neither 10-bit video nor HDR.
 
@@ -247,8 +265,9 @@ the signal panel offers the choice, and it is remembered.
   application, called through JNI. It plays into two windows of the application's: the
   decoder's, and a see-through one above it for subtitles. `crates/engine/c/bsv_android.inc`
   is the engine's part for that system: the device's decoder and the two windows.
-- `android/`: the Android TV application, in Kotlin. It talks to the core as the others do:
-  state as JSON, commands as text.
+- `android/`: the Android TV application, in Kotlin, its interface in Compose (`Home.kt`,
+  `Player.kt`, `Sheets.kt`; colours and the way a thing looks under the remote in `Theme.kt`).
+  It talks to the core as the others do: state as JSON, commands as text.
 - `windows/BitSpringVideo`: the Windows application, in C# and WinUI 3. It talks to the core
   the way the Mac's interface does: state as JSON, commands as text.
 - `scripts/`: builds the application bundle and gathers its libraries; `sync-check.sh` records

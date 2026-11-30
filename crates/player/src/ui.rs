@@ -105,6 +105,9 @@ pub enum Request {
     Save(String),
     ToggleFullscreen,
     ExitFullscreen,
+    /// Stop playing and let the file go: back to where a film is chosen. For an interface
+    /// that is one screen at a time (a television's); a window is simply given another file.
+    Close,
 }
 
 /// One thing changed about how the picture is placed.
@@ -158,6 +161,7 @@ pub fn parse(text: &str) -> Option<Request> {
             let (key, value) = argument.split_once(' ').unwrap_or((argument, ""));
             Request::Set(key.to_string(), value.to_string())
         }
+        "close" => Request::Close,
         "toggle-fullscreen" => Request::ToggleFullscreen,
         "exit-fullscreen" => Request::ExitFullscreen,
         "open" => Request::Open(paths()?),

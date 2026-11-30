@@ -584,6 +584,7 @@ impl Host {
                 self.send(Command::SubtitleLift(self.subtitle_lift()));
             }
             // The application owns the window: it never asks the library for these.
+            Some(Request::Close) => self.close(),
             Some(Request::ToggleFullscreen | Request::ExitFullscreen) | None => {}
         }
     }

@@ -29,7 +29,7 @@ use jni_sys::{JNIEnv, jboolean, jclass, jfloat, jint, jlong, jobject, jstring};
 
 /// Height the transport bar and its margins take at the bottom of the screen, in the
 /// interface's units: subtitles stay above it while it shows.
-const TRANSPORT_AND_MARGINS: f32 = 96.0 + 48.0;
+const TRANSPORT_AND_MARGINS: f32 = 176.0;
 
 #[link(name = "android")]
 unsafe extern "C" {
@@ -612,6 +612,11 @@ impl Host {
                 self.send(Command::SubtitleLift(self.subtitle_lift()));
             }
             // The application owns the window, which is the whole screen: never asked for.
+            Some(Request::Close) => {
+                self.close();
+                self.waiting = None;
+                self.recent = None;
+            }
             Some(Request::ToggleFullscreen | Request::ExitFullscreen) | None => {}
         }
     }

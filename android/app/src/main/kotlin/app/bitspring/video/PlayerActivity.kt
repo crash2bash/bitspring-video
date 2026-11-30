@@ -1,44 +1,39 @@
 package app.bitspring.video
 
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.Display
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.TextView
-import org.json.JSONObject
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.ComposeView
+import kotlinx.coroutines.delay
 import java.io.File
 
 /**
- * The screen a film plays on.
+ * The player's one screen.
  *
  * Two windows of the system's compositor lie on it. The lower one is the picture: the device's
  * own decoder draws into it directly, which is what lets the television go into Dolby Vision.
  * The upper one is see-through and carries the subtitles. The core is given both and does the
- * rest; this class lays them out, passes the remote's keys on and shows what the core reports.
- *
- * This is the player's first form on Android: enough to play a file handed to it. The
- * interface proper (browsing, the transport bar, menus, settings) is still to come.
+ * rest. Above them is the interface (`Home`, `Player`), which reads the core's state a few
+ * times a second and sends it the remote's commands.
  */
-class PlayerActivity : Activity() {
+class PlayerActivity : ComponentActivity() {
     private var host = 0L
     private lateinit var frame: FrameLayout
     private lateinit var video: SurfaceView
     private lateinit var overlay: SurfaceView
-    private lateinit var note: TextView
+    private lateinit var model: Model
 
     private var videoSurface: Surface? = null
     private var overlaySurface: Surface? = null
@@ -48,16 +43,8 @@ class PlayerActivity : Activity() {
     private var given = false
     /** Width over height of the picture the video window is laid out for. */
     private var shape = 0f
-    /** The line last shown and logged. */
+    /** What was last written to the log about what is playing. */
     private var said = ""
-
-    private val clock = Handler(Looper.getMainLooper())
-    private val tick = object : Runnable {
-        override fun run() {
-            look()
-            clock.postDelayed(this, 250)
-        }
-    }
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
@@ -70,15 +57,23 @@ class PlayerActivity : Activity() {
             setZOrderMediaOverlay(true)
             holder.setFormat(PixelFormat.TRANSLUCENT)
         }
-        note = TextView(this).apply {
-            setTextColor(Color.argb(200, 230, 230, 230))
-            setShadowLayer(4f, 0f, 1f, Color.BLACK)
-            textSize = 14f
-            setPadding(48, 27, 48, 27)
+        model = Model({ host }, Storage(this))
+        val face = ComposeView(this).apply {
+            setContent {
+                // The core is asked how things stand: often while the bar is up and its
+                // figures are being read, seldom otherwise.
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        look()
+                        delay(if (model.controls) 100 else 250)
+                    }
+                }
+                if (model.state.file != null) Player(model) else Home(model)
+            }
         }
         frame.addView(video, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
         frame.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        frame.addView(note, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.START))
+        frame.addView(face, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(frame)
 
         SoundOut.prepare(applicationContext)
@@ -124,16 +119,6 @@ class PlayerActivity : Activity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         open(intent)
-    }
-
-    override fun onStart() {
-        super.onStart()
-        clock.post(tick)
-    }
-
-    override fun onStop() {
-        clock.removeCallbacks(tick)
-        super.onStop()
     }
 
     override fun onDestroy() {
@@ -213,52 +198,27 @@ class PlayerActivity : Activity() {
         )
     }
 
-    /** Read the core's state: lay the picture's window out for its shape, show what plays. */
+    /** Read the core's state: lay the picture's window out for its shape, and note in the log what plays. */
     private fun look() {
         if (host == 0L) return
-        val state = JSONObject(Core.state(host))
-        val picture = state.optJSONObject("video")
-        if (picture != null) {
-            val width = picture.optInt("width")
-            val height = picture.optInt("height")
-            if (width > 0 && height > 0) fit(width.toFloat() / height)
-        }
-        val line = describe(state, picture)
-        note.text = line
-        // A line in the log whenever what is shown changes: once a second while a film plays.
+        model.refresh()
+        val state = model.state
+        state.video?.let { if (it.width > 0 && it.height > 0) fit(it.width.toFloat() / it.height) }
+        // A line in the log whenever what is playing changes: once a second while a film
+        // plays, which is how the player is followed from a computer (`adb logcat`).
+        val line = state.error ?: state.file?.let { file ->
+            val how = when {
+                state.waiting -> " waiting"
+                state.ended -> " ended"
+                state.paused -> " paused"
+                else -> ""
+            }
+            "$file  ${Words.clock(state.position)} / ${Words.clock(state.duration)}$how"
+        } ?: "nothing open"
         if (line != said) {
             said = line
             android.util.Log.i("BitSpringVideo", "Screen:  $line")
         }
-    }
-
-    private fun describe(state: JSONObject, picture: JSONObject?): String {
-        val error = state.optString("error").takeIf { it.isNotEmpty() && !state.isNull("error") }
-        if (error != null) return error
-        val file = state.optString("file").takeIf { !state.isNull("file") } ?: return "BitSpring Video"
-        val parts = mutableListOf(file)
-        parts += "${time(state.optDouble("position"))} / ${time(state.optDouble("duration"))}" +
-            when {
-                state.optBoolean("waiting") -> " waiting"
-                state.optBoolean("ended") -> " ended"
-                state.optBoolean("paused") -> " paused"
-                else -> ""
-            }
-        if (picture != null) {
-            var what = "${picture.optString("codec")} ${picture.optInt("width")}×${picture.optInt("height")}"
-            if (!picture.isNull("dolbyVision")) what += " Dolby Vision ${picture.optString("dolbyVision")}"
-            parts += what
-        }
-        return parts.joinToString("  ·  ")
-    }
-
-    private fun time(seconds: Double): String {
-        if (!seconds.isFinite() || seconds < 0) return "0:00"
-        val whole = seconds.toLong()
-        val hours = whole / 3600
-        val minutes = whole / 60 % 60
-        val rest = whole % 60
-        return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, rest) else "%d:%02d".format(minutes, rest)
     }
 
     /**
@@ -278,22 +238,5 @@ class PlayerActivity : Activity() {
             params.width = (frame.height * wanted).toInt()
         }
         video.layoutParams = params
-    }
-
-    override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
-        val command = when (code) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER,
-            KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
-            KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> "toggle-pause"
-            KeyEvent.KEYCODE_DPAD_LEFT -> "seek-by -10"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> "seek-by 10"
-            KeyEvent.KEYCODE_MEDIA_REWIND -> "seek-by -30"
-            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "seek-by 30"
-            KeyEvent.KEYCODE_MEDIA_NEXT -> "skip-next"
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "skip-previous"
-            else -> return super.onKeyDown(code, event)
-        }
-        Core.command(host, command)
-        return true
     }
 }

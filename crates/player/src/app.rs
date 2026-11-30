@@ -743,6 +743,8 @@ impl Running {
             }
             Request::ToggleFullscreen => self.toggle_fullscreen(),
             Request::ExitFullscreen => self.window.set_fullscreen(None),
+            // Not asked for by this interface: its window stays with the film.
+            Request::Close => {}
         }
     }
 

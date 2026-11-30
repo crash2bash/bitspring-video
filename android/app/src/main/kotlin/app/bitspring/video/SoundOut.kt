@@ -233,12 +233,12 @@ object SoundOut {
     fun name(): String {
         val device = track?.routedDevice ?: return ""
         val kind = when (device.type) {
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "the television's speakers"
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> L("the television's speakers", "динамики телевизора")
             AudioDeviceInfo.TYPE_HDMI -> "HDMI"
             AudioDeviceInfo.TYPE_HDMI_ARC -> "HDMI ARC"
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "Bluetooth"
-            AudioDeviceInfo.TYPE_LINE_DIGITAL -> "the digital output"
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> "headphones"
+            AudioDeviceInfo.TYPE_LINE_DIGITAL -> L("the digital output", "цифровой выход")
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> L("headphones", "наушники")
             else -> if (Build.VERSION.SDK_INT >= 31 && device.type == AudioDeviceInfo.TYPE_HDMI_EARC) "HDMI eARC" else ""
         }
         val product = device.productName?.toString().orEmpty()
