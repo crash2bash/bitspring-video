@@ -442,6 +442,10 @@ public sealed partial class MainWindow
         sound.Add(Row(L("Night sound", "Ночной звук"), night));
         sound.Add(Text(L("Quiet speech raised and loud passages brought down, for late evenings and thin walls.",
                 "Тихая речь громче, громкие сцены тише: для позднего вечера и тонких стен."), 11, quiet: true));
+        var level = new ToggleSwitch { IsOn = settings.LevelLoudness, OnContent = "", OffContent = "", MinWidth = 0 };
+        level.Toggled += (_, _) => Set("levelLoudness", level.IsOn ? "1" : "0");
+        sound.Add(Row(L("Even loudness", "Ровная громкость"), level));
+        sound.Add(Text(LevelNote(s), 11, quiet: true));
         sound.Add(SliderRow(L("Picture delay", "Задержка картинки"), settings.AudioDelay, -200, 500, 10,
             value => $"{Math.Round(value)} {L("ms", "мс")}", value => Set("audioDelay", Number(Math.Round(value)))));
         sound.Add(Text(L("For a TV or receiver that delays sound.", "Для телевизора или ресивера, который задерживает звук."),
@@ -487,6 +491,24 @@ public sealed partial class MainWindow
     }
 
     /// <summary>One or two sentences for the upscaling preset that is on: what it does and what it is for.</summary>
+    /// <summary>What evening out does, and what it does to the file playing.</summary>
+    private static string LevelNote(PlayerState s)
+    {
+        if (!s.Settings.LevelLoudness)
+            return L("Each file plays as loud as it was mixed.", "Каждый файл играет с той громкостью, с какой его свели.");
+        var what = L("Quiet files play louder and loud ones quieter. ", "Тихие файлы звучат громче, громкие тише. ");
+        if (s.File == null) return what;
+        if (s.LevelGain is double gain)
+        {
+            var db = Math.Abs(gain).ToString("0.#", System.Globalization.CultureInfo.CurrentCulture);
+            if (Math.Abs(gain) < 0.5) return what + L("This one is already at the usual level.", "Этот уже на обычном уровне.");
+            return what + (gain > 0
+                ? L($"This one plays {db} dB louder.", $"Этот звучит на {db} дБ громче.")
+                : L($"This one plays {db} dB quieter.", $"Этот звучит на {db} дБ тише."));
+        }
+        return s.LevelMeasuring ? what + L("Measuring this one…", "Этот измеряется…") : what;
+    }
+
     private static string SkipNote(string mode)
     {
         var how = L("Found by the chapters' names, or by comparing the sound with the episodes beside it in the folder.",

@@ -509,9 +509,9 @@ pub fn compare(this: &Prints, other: &Prints) -> Vec<Segment> {
 const KEPT: usize = 400;
 const MAGIC: &[u8; 8] = b"BSVPRNT1";
 
-/// A file's name for its print: the same as long as the file is the same, by its path,
-/// size and the time it was last changed.
-fn key(path: &Path) -> Option<String> {
+/// The name of what is kept about a file, with this ending: the same as long as the file is
+/// the same, by its path, size and the time it was last changed.
+pub(crate) fn kept_name(path: &Path, ending: &str) -> Option<String> {
     let meta = std::fs::metadata(path).ok()?;
     let changed = meta
         .modified()
@@ -526,7 +526,7 @@ fn key(path: &Path) -> Option<String> {
         hash ^= byte as u64;
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
-    Some(format!("{hash:016x}.print"))
+    Some(format!("{hash:016x}.{ending}"))
 }
 
 fn encode(prints: &Prints) -> Vec<u8> {
@@ -573,7 +573,7 @@ fn decode(bytes: &[u8]) -> Option<Prints> {
 /// The file's prints: kept ones if the file has not changed since, otherwise heard now and
 /// kept. `None` if stopped.
 fn prints(path: &Path, cache: &Path, stop: &AtomicBool) -> Result<Option<Prints>, String> {
-    let key = key(path).ok_or_else(|| "not a file on this machine".to_string())?;
+    let key = kept_name(path, "print").ok_or_else(|| "not a file on this machine".to_string())?;
     let kept = cache.join(&key);
     if let Some(prints) = std::fs::read(&kept).ok().and_then(|b| decode(&b)) {
         return Ok(Some(prints));
@@ -584,18 +584,19 @@ fn prints(path: &Path, cache: &Path, stop: &AtomicBool) -> Result<Option<Prints>
     };
     if std::fs::create_dir_all(cache).is_ok() {
         let _ = std::fs::write(&kept, encode(&prints));
-        forget_oldest(cache);
+        forget_oldest(cache, "print");
     }
     Ok(Some(prints))
 }
 
-fn forget_oldest(cache: &Path) {
+/// Keep only the newest of the files with this ending.
+pub(crate) fn forget_oldest(cache: &Path, ending: &str) {
     let Ok(entries) = std::fs::read_dir(cache) else {
         return;
     };
     let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
         .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "print"))
+        .filter(|e| e.path().extension().is_some_and(|x| x == ending))
         .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
         .collect();
     if files.len() <= KEPT {

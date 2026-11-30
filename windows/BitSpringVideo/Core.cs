@@ -171,6 +171,9 @@ internal sealed class PlayerState
     public SkipInfo? Skip;
     /// <summary>What was just skipped by itself ("opening", "credits"), while the way back is offered.</summary>
     public string? Skipped;
+    /// <summary>dB the file plays louder by (negative: quieter) to even it out with others, once measured; and whether it is being measured.</summary>
+    public double? LevelGain;
+    public bool LevelMeasuring;
     public DisplayInfo Display = new();
     public SettingsInfo Settings = new();
     /// <summary>What plays after what: the folder's videos, or a playlist.</summary>
@@ -366,6 +369,8 @@ internal sealed class SettingsInfo
     public bool AutoNext = true;
     /// <summary>Loud passages brought down towards the speech, for listening late or quietly.</summary>
     public bool NightMode;
+    /// <summary>Every file played at about the same loudness.</summary>
+    public bool LevelLoudness = true;
     /// <summary>At an episode's opening and credits: "button", "auto" (skipped as they begin), "off".</summary>
     public string SkipSegments = "button";
     /// <summary>The sound output chosen, by its id; empty for the system's own. Its name is kept for while it is not connected.</summary>

@@ -160,6 +160,9 @@ pub enum Command {
     SetPicture(Picture),
     /// Bring loud passages down towards the speech, or not.
     SetNight(bool),
+    /// Play the whole file this many dB louder (negative: quieter), to even it out with
+    /// others. Reached gradually.
+    SetLevel(f64),
     /// Play through this sound output from here on (by its id), or through the system's.
     SetSoundDevice(Option<String>),
     /// Show the subtitles of this file, which may be anywhere: it was opened by hand.
@@ -2064,6 +2067,10 @@ fn render_loop(
     if options.speed != 1.0 {
         pending.push_back(Command::SetSpeed(options.speed));
     }
+    // The file's own loudness evened out: where it is going, where it is, and since when.
+    let mut level_wanted = 0.0f64;
+    let mut level_now = 0.0f64;
+    let mut level_moved = Instant::now();
     let mut night = false;
     if options.night {
         pending.push_back(Command::SetNight(true));
@@ -2129,6 +2136,7 @@ fn render_loop(
                         jump = Some((to, None, None));
                     }
                 }
+                Ok(Command::SetLevel(db)) => level_wanted = db,
                 Ok(Command::SetNight(wanted)) => {
                     if wanted != night {
                         night = wanted;
@@ -2419,8 +2427,15 @@ fn render_loop(
                 }
             }
         }
+        // Towards the level wanted at 6 dB a second: a change heard as a turn of the knob,
+        // not a jump.
+        let moved = level_moved.elapsed().as_secs_f64();
+        level_moved = Instant::now();
+        let step = 6.0 * moved;
+        level_now += (level_wanted - level_now).clamp(-step, step);
         if let Some((_, controls)) = &timeline.sound {
-            controls.set_gain(gain_for(volume, muted));
+            let level = 10f64.powf(level_now / 20.0) as f32;
+            controls.set_gain(gain_for(volume, muted) * level);
         }
 
         let vsync = if display.refresh_hz > 1.0 {

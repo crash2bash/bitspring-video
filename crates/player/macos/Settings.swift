@@ -183,6 +183,19 @@ private struct SettingsPanel: View {
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
+                row(L("Even loudness", "Ровная громкость")) {
+                    Toggle("", isOn: Binding(
+                        get: { settings.levelLoudness },
+                        set: { model.set("levelLoudness", $0 ? "1" : "0") }))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .tint(Color.porcelain.opacity(0.85))
+                }
+                Text(levelNote)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
                 slider(
                     L("Picture delay", "Задержка картинки"),
                     value: settings.audioDelay, in: -200...500, step: 10,
@@ -240,6 +253,24 @@ private struct SettingsPanel: View {
     }
 
     // MARK: What the chosen preset does
+
+    /// What evening out does, and what it does to the file playing.
+    private var levelNote: String {
+        guard settings.levelLoudness else {
+            return L("Each file plays as loud as it was mixed.", "Каждый файл играет с той громкостью, с какой его свели.")
+        }
+        let what = L("Quiet files play louder and loud ones quieter. ", "Тихие файлы звучат громче, громкие тише. ")
+        let status = model.status
+        guard status.file != nil else { return what }
+        if let gain = status.levelGain {
+            let db = trimmed(abs(gain), places: 1)
+            if abs(gain) < 0.5 { return what + L("This one is already at the usual level.", "Этот уже на обычном уровне.") }
+            return what + (gain > 0
+                ? L("This one plays \(db) dB louder.", "Этот звучит на \(db) дБ громче.")
+                : L("This one plays \(db) dB quieter.", "Этот звучит на \(db) дБ тише."))
+        }
+        return status.levelMeasuring ? what + L("Measuring this one…", "Этот измеряется…") : what
+    }
 
     private var skipNote: String {
         let how = L(

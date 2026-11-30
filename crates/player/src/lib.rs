@@ -12,6 +12,8 @@ pub mod history;
 pub mod language;
 pub mod launch;
 #[cfg(any(target_os = "macos", windows))]
+pub mod levels;
+#[cfg(any(target_os = "macos", windows))]
 pub mod playback;
 pub mod prefs;
 pub mod queue;

@@ -138,6 +138,8 @@ struct SettingsInfo: Codable, Equatable {
     var autoNext: Bool
     /// Loud passages brought down towards the speech, for listening late or quietly.
     var nightMode: Bool
+    /// Every file played at about the same loudness.
+    var levelLoudness: Bool
     /// At an episode's opening and credits: "button", "auto" (skipped as they begin), "off".
     var skipSegments: String
     /// The sound output chosen, by its id; empty for the system's own. Its name is kept for
@@ -157,7 +159,7 @@ struct SettingsInfo: Codable, Equatable {
         displayPeak: nil, reportedPeak: 0, quality: "high", upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, dolbyVision: true,
         subtitleScale: 1,
         subtitleNits: 203, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,
-        skipSegments: "button", soundDevice: "", soundDeviceName: "", soundDevices: [], systemDevice: nil)
+        levelLoudness: true, skipSegments: "button", soundDevice: "", soundDeviceName: "", soundDevices: [], systemDevice: nil)
 }
 
 /// The opening or the credits playing now, which a button skips.
@@ -253,6 +255,10 @@ struct Status: Codable, Equatable {
     var skip: SkipInfo?
     /// What was just skipped by itself ("opening", "credits"), while the way back is offered.
     var skipped: String?
+    /// dB the file plays louder by (negative: quieter) to even it out with others, once
+    /// measured; and whether it is being measured.
+    var levelGain: Double?
+    var levelMeasuring: Bool
     var display: DisplayInfo
     var settings: SettingsInfo
     var queue: QueueInfo?
@@ -263,7 +269,7 @@ struct Status: Codable, Equatable {
         muted: false, speed: 1, subtitleDelay: 0, picture: PictureInfo(shape: 0, cut: 0, fill: false),
         thumbnail: nil, savedFrames: 0, savedFrame: nil, savedFrameError: nil, fullscreen: false, mode: "auto", video: nil, signal: nil, sound: nil,
         audioTracks: [], subtitleTracks: [], audioTrack: nil, subtitleTrack: nil,
-        chapters: [], chapter: nil, skip: nil, skipped: nil,
+        chapters: [], chapter: nil, skip: nil, skipped: nil, levelGain: nil, levelMeasuring: false,
         display: DisplayInfo(name: "", hdr: "unsupported", peak: 0, min: nil, headroom: 1, peakKnown: false),
         settings: .standard)
 }

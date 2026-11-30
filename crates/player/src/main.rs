@@ -5,6 +5,7 @@
 //!     bitspring-video --sound-outputs    the sound outputs there are, and their ids
 //!     bitspring-video --info <file>      what the file is and how it would be shown
 //!     bitspring-video --skips <file>     where its opening and credits are
+//!     bitspring-video --loudness <file>  how loud it is, and how it would be evened out
 
 use std::process::ExitCode;
 
@@ -25,6 +26,8 @@ Usage:
   bitspring-video --info <file>
   bitspring-video --skips <file>   where its opening and credits are, by its chapters
                                    or by the sound of the episodes beside it
+  bitspring-video --loudness <file> how loud it is, and how much louder or quieter
+                                   it is played to even it out with other files
 
 Options:
   --hdr <mode>       auto (default), tonemap, passthrough, sdr
@@ -67,6 +70,7 @@ struct Args {
     outputs: bool,
     info: bool,
     skips: bool,
+    loudness: bool,
     hardware: Option<bool>,
     mode: Option<HdrMode>,
     quality: Option<Quality>,
@@ -86,6 +90,7 @@ fn parse_args() -> Result<Args, String> {
         outputs: false,
         info: false,
         skips: false,
+        loudness: false,
         hardware: None,
         mode: None,
         quality: None,
@@ -105,6 +110,7 @@ fn parse_args() -> Result<Args, String> {
             "--sound-outputs" => args.outputs = true,
             "--info" => args.info = true,
             "--skips" => args.skips = true,
+            "--loudness" => args.loudness = true,
             "--software" => args.hardware = Some(false),
             "--settings" => args.settings = Some(value("--settings")?),
             "--no-sound" => args.sound = false,
@@ -246,6 +252,14 @@ fn run() -> Result<(), String> {
         return print_info(&path, &args);
     }
 
+    #[cfg(any(target_os = "macos", windows))]
+    if args.loudness {
+        let Some(path) = args.paths.first().cloned() else {
+            return Err("--loudness needs a file".into());
+        };
+        println!("{}", bitspring_video::levels::examine(&path)?);
+        return Ok(());
+    }
     #[cfg(any(target_os = "macos", windows))]
     if args.skips {
         let Some(path) = args.paths.first().cloned() else {

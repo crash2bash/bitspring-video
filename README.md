@@ -58,6 +58,13 @@ Early. What works today, on the Mac:
 - Night sound, in the settings: quiet speech raised and loud passages brought down
   (FFmpeg's compand, then a limiter). On ten minutes of an action film the loudness range
   went from 12.8 LU to 5.8 at much the same loudness; the picture still meets its sound
+- Even loudness between files, on unless switched off in the settings: each file is measured
+  as broadcasters do (ITU-R BS.1770, from twenty stretches of 15 s across it, as it comes out
+  of the player's mix-down), and played louder or quieter as a whole, towards −24 LUFS, by
+  at most 9 dB up (and only as far as its loudest sample allows) and 15 down. Its own quiet
+  and loud passages stay as mixed. Measuring takes under a second on the SSD and is kept.
+  Sampled this way, an episode measured 1.1 dB below a full pass of FFmpeg's ebur128;
+  `--loudness <file>` prints what is found
 - The files played lately, listed when nothing is open, with where each was stopped; on the
   Mac they are in the Dock's menu as well
 - Kept above other windows, or made small in a corner (Cmd+Ctrl+P on the Mac, Ctrl+Shift+P on
@@ -235,6 +242,7 @@ bitspring-video --displays          what each connected display can do
 bitspring-video --sound-outputs     the sound outputs there are, and the ids the settings keep
 bitspring-video --info <file>       what the file is and how it would be shown
 bitspring-video --skips <file>      where its opening and credits are, and how that was found
+bitspring-video --loudness <file>   how loud it is, and how much it is made louder or quieter
 bitspring-video --hdr passthrough <file>
 bitspring-video --audio-delay 80 <file>     the TV or receiver delays sound by 80 ms
 ```

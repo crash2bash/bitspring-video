@@ -309,6 +309,10 @@ pub struct State {
     skip: Option<crate::skips::SkipState>,
     /// What was just skipped by itself ("opening", "credits"), with a way back to it.
     skipped: Option<&'static str>,
+    /// dB the file is played louder by (negative: quieter) to even it out with others, once
+    /// measured; and whether it is being measured.
+    level_gain: Option<f64>,
+    level_measuring: bool,
     display: DisplayState,
     settings: SettingsState,
     /// What plays after what: the folder's videos, or a playlist. `None` when nothing is open.
@@ -338,6 +342,7 @@ struct SettingsState {
     audio_delay: f32,
     auto_next: bool,
     night_mode: bool,
+    level_loudness: bool,
     /// "button", "auto", "off".
     skip_segments: String,
     /// The output chosen, by its id; empty for the system's own.
@@ -512,6 +517,8 @@ pub struct Playing<'a> {
     pub resumed_from: Option<f64>,
     pub skip: Option<crate::skips::SkipState>,
     pub skipped: Option<&'static str>,
+    pub level_gain: Option<f64>,
+    pub level_measuring: bool,
 }
 
 /// Everything [`State::new`] draws on.
@@ -573,6 +580,7 @@ impl State {
             audio_delay: prefs.audio_delay_ms,
             auto_next: prefs.auto_next,
             night_mode: prefs.night_mode,
+            level_loudness: prefs.level_loudness,
             skip_segments: prefs.skip_segments.clone(),
             sound_device: prefs.sound_device.clone(),
             sound_device_name: prefs.sound_device_name.clone(),
@@ -617,6 +625,8 @@ impl State {
             resumed_from,
             skip,
             skipped,
+            level_gain,
+            level_measuring,
         }) = playing
         else {
             return State {
@@ -651,6 +661,8 @@ impl State {
                 chapter: None,
                 skip: None,
                 skipped: None,
+                level_gain: None,
+                level_measuring: false,
                 display: display_state,
                 settings,
                 queue: None,
@@ -777,6 +789,9 @@ impl State {
             chapter: crate::chapters::current(&status.chapters, status.position),
             skip,
             skipped,
+            // Tenths: the note says it to one place.
+            level_gain: level_gain.map(|g| (g * 10.0).round() / 10.0),
+            level_measuring,
             display: display_state,
             settings,
             queue: queue.cloned(),

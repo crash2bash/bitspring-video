@@ -47,6 +47,8 @@ pub struct Preferences {
     pub sound_device: String,
     /// Its name when it was chosen, to show while it is not connected.
     pub sound_device_name: String,
+    /// Every file played at about the same loudness: quiet ones louder, loud ones quieter.
+    pub level_loudness: bool,
     /// At an episode's opening and its credits: "button" (offer to skip them), "auto" (skip
     /// them as they begin), "off".
     pub skip_segments: String,
@@ -72,6 +74,7 @@ impl Default for Preferences {
             night_mode: false,
             sound_device: String::new(),
             sound_device_name: String::new(),
+            level_loudness: true,
             skip_segments: "button".into(),
         }
     }
@@ -175,6 +178,7 @@ impl Preferences {
             "autoNext" => self.auto_next = matches!(value.trim(), "1" | "true"),
             "nightMode" => self.night_mode = matches!(value.trim(), "1" | "true"),
             "soundDevice" => self.sound_device = value.trim().to_string(),
+            "levelLoudness" => self.level_loudness = matches!(value.trim(), "1" | "true"),
             "skipSegments" => self.skip_segments = value.trim().to_string(),
             _ => return false,
         }

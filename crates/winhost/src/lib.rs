@@ -94,6 +94,8 @@ struct Session {
     resume_note: Option<ResumeNote>,
     /// Its opening and credits, and what is done about them.
     skips: Skips,
+    /// How loud it is, to even it out with other files.
+    leveller: bitspring_video::levels::Leveller,
 }
 
 pub struct Host {
@@ -409,6 +411,11 @@ impl Host {
             logged_signal: String::new(),
             resume_note: recalled.start.map(ResumeNote::new),
             skips: Skips::new(path, Preferences::print_cache(&self.preferences_path)),
+            leveller: bitspring_video::levels::Leveller::new(
+                path,
+                Preferences::print_cache(&self.preferences_path),
+                self.prefs.level_loudness,
+            ),
         });
     }
 
@@ -435,6 +442,17 @@ impl Host {
             }
             "dolbyVision" => self.send(Command::SetDolbyVision(self.prefs.dolby_vision)),
             "nightMode" => self.send(Command::SetNight(self.prefs.night_mode)),
+            "levelLoudness" => {
+                let on = self.prefs.level_loudness;
+                let cache = Preferences::print_cache(&self.preferences_path);
+                let db = self.session.as_mut().and_then(|session| {
+                    if on {
+                        session.leveller.start(&session.path, cache);
+                    }
+                    session.leveller.gain_db()
+                });
+                self.send(Command::SetLevel(if on { db.unwrap_or(0.0) } else { 0.0 }));
+            }
             "soundDevice" => self.send(Command::SetSoundDevice(self.prefs.sound_output())),
             "subtitleScale" | "subtitleNits" => self.send(Command::SubtitleLook {
                 scale: self.prefs.subtitle_scale,
@@ -622,6 +640,15 @@ impl Host {
             for line in session.skips.news() {
                 bsv_engine::log_line(&line);
             }
+            if session.leveller.poll()
+                && self.prefs.level_loudness
+                && let Some(db) = session.leveller.gain_db()
+            {
+                session.player.send(Command::SetLevel(db));
+            }
+            for line in session.leveller.news() {
+                bsv_engine::log_line(&line);
+            }
             let state = State::new(View {
                 playing: Some(Playing {
                     file_name: &session.file_name,
@@ -633,6 +660,11 @@ impl Host {
                         .and_then(|note| note.showing(status.stats.output_transfer.is_some())),
                     skip: session.skips.state(&status, has_next, skip_mode),
                     skipped: session.skips.undone(),
+                    level_gain: session
+                        .leveller
+                        .gain_db()
+                        .filter(|_| self.prefs.level_loudness),
+                    level_measuring: self.prefs.level_loudness && session.leveller.measuring(),
                 }),
                 display: &shown,
                 reported_peak: self.display.luminance.peak_nits,
