@@ -31,5 +31,7 @@ bool bsv_vt_plane_map(bsv_vt *vt, pl_gpu gpu, void *pixel_buffer, int plane, pl_
 void bsv_vt_plane_unmap(pl_gpu gpu, struct bsv_vt_plane *plane);
 // Between pictures: let go of textures the cache keeps for buffers that are gone.
 void bsv_vt_tidy(bsv_vt *vt);
+// Whether this Mac's video decoder takes AV1 (those with an M3 or later do).
+bool bsv_vt_decodes_av1(void);
 
 #endif

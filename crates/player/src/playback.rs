@@ -40,6 +40,15 @@ use bsv_engine::{
     Tempo, Track, TrackKind, Upscaler, VideoDecoder,
 };
 
+/// A rendering quality by the name the settings know it by.
+fn quality_name(quality: Quality) -> &'static str {
+    match quality {
+        Quality::High => "high",
+        Quality::Balanced => "balanced",
+        Quality::Fast => "fast",
+    }
+}
+
 /// Decoded frames waiting for the renderer. A 4K 10-bit frame is about 25 MB.
 const FRAMES_AHEAD: usize = 8;
 /// Compressed video kept ahead of the decoder, in seconds of content. It also bounds how far
@@ -283,6 +292,9 @@ pub struct Status {
     /// Refreshes of the display that came and went while a picture was still being drawn,
     /// since the start: the GPU is not keeping up.
     pub late: u64,
+    /// The quality this film is drawn at, when that is lower than the one asked for: the
+    /// GPU kept missing refreshes at the one asked for.
+    pub eased: Option<Quality>,
     /// A stream is waiting for data that has not been downloaded yet: to open, to show the
     /// first picture after a seek, or to go on from where the picture ran dry. Playback is
     /// neither paused nor failed, and goes on by itself when the data arrives.
@@ -2730,6 +2742,11 @@ fn render_loop(
     let mut gpu_peak = (Instant::now(), 0f32, 0f32);
     let mut pictures = (0u32, 0u32);
     let mut late = 0u64;
+    // The quality pictures are drawn at, which is lower than the one asked for (`eased`)
+    // once the GPU has kept missing refreshes at it.
+    let mut drawn_at = options.quality;
+    let mut eased: Option<Quality> = None;
+    let mut keeping_up = crate::ease::KeepingUp::default();
     // While the display changes its rate (see `Player::display_changing`): since when, and
     // how many refreshes running have come one after another again.
     let mut unsettled: Option<(Instant, u32)> = None;
@@ -2962,6 +2979,10 @@ fn render_loop(
                     if let Err(e) = gpu.set_options(quality, &options.renderer_options) {
                         eprintln!("[warn] {e}");
                     }
+                    // Chosen by hand: that is what is drawn, until it proves too much again.
+                    drawn_at = quality;
+                    eased = None;
+                    keeping_up.reset();
                 }
                 Ok(Command::SetInterpolation(method)) => {
                     shared
@@ -3327,8 +3348,36 @@ fn render_loop(
                         away.store(false, Ordering::Relaxed);
                         unsettled = None;
                     }
-                } else if !paused && !waiting_for_picture && refreshes > 1.7 {
-                    late += (refreshes - 0.7) as u64;
+                } else if !paused && !waiting_for_picture {
+                    let missed = if refreshes > 1.7 {
+                        (refreshes - 0.7) as u64
+                    } else {
+                        0
+                    };
+                    late += missed;
+                    // A GPU that misses a refresh for every picture is asked for less: a
+                    // film that plays evenly at "balanced" is better watched than one that
+                    // stutters at "high". For this film only, and only downwards.
+                    if keeping_up.refresh(missed as u32, 1.0 / vsync) {
+                        let lower = match drawn_at {
+                            Quality::High => Some(Quality::Balanced),
+                            Quality::Balanced => Some(Quality::Fast),
+                            Quality::Fast => None,
+                        };
+                        if let Some(lower) = lower {
+                            match gpu.set_options(lower, &options.renderer_options) {
+                                Ok(()) => {
+                                    println!(
+                                        "Quality: the GPU was missing more than one refresh in twenty: this film is drawn at \"{}\" from here",
+                                        quality_name(lower)
+                                    );
+                                    drawn_at = lower;
+                                    eased = Some(lower);
+                                }
+                                Err(e) => eprintln!("[warn] {e}"),
+                            }
+                        }
+                    }
                 }
                 if s.new_picture {
                     gpu_peak.2 = gpu_peak.2.max(s.gpu_ms);
@@ -3423,6 +3472,7 @@ fn render_loop(
         s.pictures = pictures.0;
         s.picture_gpu_ms = gpu_peak.1;
         s.late = late;
+        s.eased = eased;
         s.waiting = ran_dry || (waiting_for_picture && read_waiting);
         if s.info.as_ref() != Some(&info) {
             s.info = Some(info.clone());

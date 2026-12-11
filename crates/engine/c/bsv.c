@@ -855,6 +855,7 @@ struct bsv_video {
     double origin;
     double next_pts;    // where a frame without a timestamp goes
     double skip_before; // after a seek: frames that end before this are not wanted
+    bool hardware_only; // the decoder in use has no software of its own to decode with
     struct bsv_media_info info;
 
     // While the hardware decodes, the packets it was given since the keyframe before the last
@@ -893,8 +894,11 @@ static enum AVPixelFormat pick_format(AVCodecContext *ctx, const enum AVPixelFor
         if (*p == v->hw_format)
             return *p;
     }
-    // The hardware decoder does not take this stream: decode in software.
-    v->info.hardware = 0;
+    // The hardware decoder does not take this stream: decode in software. A decoder that
+    // cannot stays marked as on the hardware: its first picture fails, and that is what
+    // brings on the one that can.
+    if (!v->hardware_only)
+        v->info.hardware = 0;
     for (const enum AVPixelFormat *p = formats; *p != AV_PIX_FMT_NONE; p++) {
         const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(*p);
         if (desc && !(desc->flags & AV_PIX_FMT_FLAG_HWACCEL))
@@ -1005,6 +1009,20 @@ static const char *start_decoder(bsv_video *v, int hardware, int *code)
 {
     const AVCodec *codec = avcodec_find_decoder(v->par->codec_id);
     *code = 0;
+    v->hardware_only = false;
+#if defined(__APPLE__)
+    // The first AV1 decoder FFmpeg has is dav1d, which is software and nothing else, so AV1
+    // never went to the video decoder of a Mac that has one for it. FFmpeg's own AV1
+    // decoder is the other way about: it only decodes on hardware. It is taken where the
+    // Mac decodes AV1, and dav1d takes over should it refuse a file (see fall_back).
+    if (hardware && v->par->codec_id == AV_CODEC_ID_AV1 && bsv_vt_decodes_av1()) {
+        const AVCodec *own = avcodec_find_decoder_by_name("av1");
+        if (own) {
+            codec = own;
+            v->hardware_only = true;
+        }
+    }
+#endif
     if (!codec)
         return "no decoder for this video in this build";
     v->dec = avcodec_alloc_context3(codec);
@@ -1015,8 +1033,12 @@ static const char *start_decoder(bsv_video *v, int hardware, int *code)
     v->dec->pkt_timebase = v->stream_time_base;
     v->dec->opaque = v;
     v->dec->thread_count = 0;
-    // Film grain is synthesised on the GPU at output resolution rather than baked in by the decoder.
-    v->dec->export_side_data |= AV_CODEC_EXPORT_DATA_FILM_GRAIN;
+    // Film grain is synthesised on the GPU at output resolution rather than baked in by the
+    // decoder. The Mac's AV1 decoder bakes it in whatever it is told: asked for the grain's
+    // description as well, the renderer would add the grain a second time (measured on a
+    // grey picture: noise of 11.6 against 8.1, which is the square root of two times it).
+    if (!v->hardware_only)
+        v->dec->export_side_data |= AV_CODEC_EXPORT_DATA_FILM_GRAIN;
     v->info.hardware = 0;
     if (hardware)
         enable_hardware(v, codec);
@@ -1243,6 +1265,22 @@ static int fall_back(bsv_video *v, int reason)
     return 0;
 }
 
+// After a seek the pictures before the one asked for are decoded only for later ones to lean
+// on. Those nothing leans on (most of the pictures between two others, in a film) are told
+// apart by the decoder before it does any work on them: leaving them out takes a seek to
+// the end of ten seconds without a keyframe from half a second to a quarter.
+static void decode_what_is_needed(bsv_video *v, const AVPacket *pkt)
+{
+    bool wanted = true;
+    if (pkt && pkt->pts != AV_NOPTS_VALUE) {
+        double length = pkt->duration > 0 ? pkt->duration * v->time_base
+                                           : v->info.fps > 0 ? 1.0 / v->info.fps : 0.04;
+        // As `produce` tells a picture that is not wanted, were it decoded.
+        wanted = pkt->pts * v->time_base - v->origin + length > v->skip_before;
+    }
+    v->dec->skip_frame = wanted ? AVDISCARD_DEFAULT : AVDISCARD_NONREF;
+}
+
 int bsv_video_send(bsv_video *v, void *avpacket)
 {
     AVPacket *pkt = avpacket;
@@ -1264,6 +1302,7 @@ int bsv_video_send(bsv_video *v, void *avpacket)
     }
     if (v->info.hardware && pkt)
         remember(v, pkt);
+    decode_what_is_needed(v, pkt);
     int ret = avcodec_send_packet(v->dec, pkt);
     av_packet_free(&pkt);
     // A damaged packet is skipped; the decoder recovers at the next keyframe.
@@ -2232,6 +2271,7 @@ struct bsv_gpu {
     pl_options opts;
     bool ignore_dovi; // show a Dolby Vision file's base layer as it is, without its RPU
     bool took_later;  // of two pictures sharing a refresh, the later one was shown last time
+    double asked_for; // the moment the last refresh was drawn for
 
     // Upscaling by a small neural network: a shader in mpv's format that doubles the picture
     // before the renderer fits it to the window. `upscaler_hook` is what the renderer is
@@ -3581,28 +3621,40 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     if (!mix.num_frames)
         return status == PL_QUEUE_EOF ? BSV_RENDER_EOF : BSV_RENDER_WAIT;
 
-    // Two pictures: the one due before this refresh begins, and the next, due `timestamps[1]`
-    // pictures after it begins. A refresh lasts `vsync_duration` pictures.
+    // Two pictures: the one due before this refresh begins, and the next. The queue gives
+    // their times in pictures, by its own count of how long one lasts.
     const struct pl_frame *whole_frame;
     uint64_t whole_signature;
     const double whole_at = 0;
-    if (mix.num_frames == 2 && mix.vsync_duration > 0 && shown_whole(params, 1.0 / mix.vsync_duration)) {
-        // The share of this refresh the later one is due for.
-        double later = 1.0 - mix.timestamps[1] / mix.vsync_duration;
-        bool next = false;
-        if (later > 0) {
-            // The one due for most of the refresh. Near half each, what was chosen the last
-            // time stands: the two taking turns would give one picture a refresh more and
-            // the next a refresh less.
-            next = later > (g->took_later ? 0.4 : 0.6);
-            g->took_later = next;
+    double pictures_a_second = pl_queue_estimate_fps(g->queue);
+    // Asked for the same moment again: the film is paused. A picture that stands is never
+    // two seen through each other.
+    bool still = pts == g->asked_for;
+    g->asked_for = pts;
+    if (mix.num_frames == 2 && pictures_a_second > 0 && vsync > 0) {
+        // In seconds of the film: how long a picture lasts, and until the next is due. The
+        // first is the queue's count over many pictures, not the distance between these
+        // two: a Matroska file gives its times in whole milliseconds, 41 here and 42 there.
+        double apart = 1.0 / pictures_a_second;
+        double until = mix.timestamps[1] / pictures_a_second;
+        if (still || shown_whole(params, apart / vsync)) {
+            // The share of this refresh the later one is due for.
+            double later = 1.0 - until / vsync;
+            bool next = false;
+            if (later > 0) {
+                // The one due for most of the refresh. Near half each, what was chosen the
+                // last time stands: the two taking turns would give one picture a refresh
+                // more and the next a refresh less.
+                next = later > (g->took_later ? 0.4 : 0.6);
+                g->took_later = next;
+            }
+            whole_frame = mix.frames[next];
+            whole_signature = mix.signatures[next];
+            mix.frames = &whole_frame;
+            mix.signatures = &whole_signature;
+            mix.timestamps = &whole_at;
+            mix.num_frames = 1;
         }
-        whole_frame = mix.frames[next];
-        whole_signature = mix.signatures[next];
-        mix.frames = &whole_frame;
-        mix.signatures = &whole_signature;
-        mix.timestamps = &whole_at;
-        mix.num_frames = 1;
     }
 
     const struct pl_frame *ref = pl_frame_mix_current(&mix);

@@ -7,6 +7,7 @@
 
 #import <CoreVideo/CoreVideo.h>
 #import <Metal/Metal.h>
+#import <VideoToolbox/VideoToolbox.h>
 
 #include <stdlib.h>
 
@@ -130,4 +131,9 @@ void bsv_vt_plane_unmap(pl_gpu gpu, struct bsv_vt_plane *plane)
     if (plane->held)
         CFRelease((CVMetalTextureRef) plane->held);
     plane->held = NULL;
+}
+
+bool bsv_vt_decodes_av1(void)
+{
+    return VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1);
 }

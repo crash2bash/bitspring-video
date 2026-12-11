@@ -56,8 +56,19 @@ Early. What works today, on the Mac:
   television, where macOS does offer those rates; the Mac's own screen. The screen is dark
   for about a second as it changes and shows pictures unevenly for a second or two more,
   while the film plays on: it is not paused for it
+- A paused picture is one picture: paused where two share a refresh, the one due for most
+  of it is shown, not the two seen through each other
 - Decoding on the platform's video decoder; where it refuses a stretch of a file that software
   reads without complaint, software takes over at the same picture and the film goes on
+- AV1 on the video decoder of a Mac that has one for it (M3 and later), with its film grain
+  put on once: FFmpeg's first AV1 decoder is dav1d, which is software only, so AV1 never
+  reached the hardware, and the hardware's pictures come with the grain already in them
+- Seeking decodes only what the picture asked for leans on: the pictures before it that
+  nothing leans on are left out by the decoder. To the end of ten seconds without a
+  keyframe in a 4K HEVC film: 0.2 s where it took 0.5
+- A GPU that misses a refresh for every picture (more than one refresh in twenty, for six
+  seconds running) is asked for less: the film goes on at "balanced", then "fast", and the
+  player says so. A hitch changes nothing, and the next film starts at what was chosen
 - On the Mac the decoder's pictures are drawn from where it leaves them: their planes are
   given to the renderer as textures over the same memory (`crates/engine/c/vt_frames.m`), not
   copied out and sent to the GPU again. A 4K HDR film keeps half the memory it did (about
