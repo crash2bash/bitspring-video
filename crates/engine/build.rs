@@ -73,6 +73,11 @@ fn main() {
         .ok();
     println!("cargo:rerun-if-env-changed=PKG_CONFIG_PATH");
 
+    if windows {
+        // The bridge makes a Direct3D device of its own to ask the driver what it can do.
+        println!("cargo:rustc-link-lib=d3d11");
+    }
+
     let mut build = cc::Build::new();
     if ncnn.is_some() {
         build.define("BSV_HAVE_RIFE", None);

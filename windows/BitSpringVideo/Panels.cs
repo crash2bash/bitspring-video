@@ -235,6 +235,17 @@ public sealed partial class MainWindow
                 yield return (L("Scaling", "Масштаб"),
                     L($"Doubled to {size} by a neural network (ArtCNN)", $"Удвоено до {size} нейросетью (ArtCNN)"));
             }
+            else if (s.Signal != null && s.Signal.DriverScaled.Length > 0)
+            {
+                var driven = s.Signal;
+                // "Asked for": a driver with its network switched off takes the request all the
+                // same and scales with its ordinary filter, and does not say which it did.
+                var size = $"{driven.ScaledWidth} × {driven.ScaledHeight}";
+                var name = DriverUpscalerName(driven.DriverScaled);
+                yield return (L("Scaling", "Масштаб"),
+                    L($"To {size} by the graphics driver, asked for {name}",
+                      $"До {size} драйвером видеокарты, запрошено {name}"));
+            }
             var neural = s.Settings.Interpolation == "neural";
             var motion = s.Signal?.InBetween switch
             {
@@ -599,7 +610,14 @@ public sealed partial class MainWindow
         var decoder = new ToggleSwitch { IsOn = settings.HardwareDecoding, OnContent = "", OffContent = "", MinWidth = 0 };
         decoder.Toggled += (_, _) => Set("hardwareDecoding", decoder.IsOn ? "1" : "0");
 
-        var upscalingNote = Text(UpscalingNote(settings.Upscaling), 11, quiet: true);
+        var driver = settings.DriverUpscaler;
+        var upscalingNote = Text(UpscalingNote(settings.Upscaling, driver), 11, quiet: true);
+        var upscalers = new List<(string, string)>
+        {
+            ("off", L("Off", "Выкл")), ("faithful", L("Faithful", "Точный")), ("restoring", L("Restoring", "С очисткой")),
+        };
+        // The graphics driver's own upscaler, only where the driver has one.
+        if (driver.Length > 0) upscalers.Add(("driver", driver == "nvidia" ? "RTX" : "Intel"));
         var picture = new List<UIElement>
         {
             peakRow, peakNote, useOwn,
@@ -609,11 +627,11 @@ public sealed partial class MainWindow
                 settings.Quality, value => Set("quality", value)),
             Text(L("Upscaling", "Апскейлинг"), quiet: true),
             Choices(
-                new[] { ("off", L("Off", "Выкл")), ("faithful", L("Faithful", "Точный")), ("restoring", L("Restoring", "С очисткой")) },
+                upscalers.ToArray(),
                 settings.Upscaling, value =>
                 {
                     Set("upscaling", value);
-                    upscalingNote.Text = UpscalingNote(value);
+                    upscalingNote.Text = UpscalingNote(value, driver);
                 }),
             upscalingNote,
         };
@@ -953,8 +971,14 @@ public sealed partial class MainWindow
     }
 
     /// <summary>One or two sentences for the upscaling preset that is on: what it does and what it is for.</summary>
-    private static string UpscalingNote(string preset) => preset switch
+    private static string UpscalingNote(string preset, string driver) => preset switch
     {
+        "driver" when driver == "nvidia" => L(
+            "RTX Video Super Resolution: the graphics card's own network takes away what compression left and scales the picture to the screen. It also has to be switched on in the NVIDIA Control Panel, under Adjust video image settings. For 8-bit SDR video up to 1440p.",
+            "RTX Video Super Resolution: нейросеть самой видеокарты убирает следы сжатия и растягивает картинку до экрана. Её нужно включить ещё и в Панели управления NVIDIA, в разделе «Регулировка параметров изображения для видео». Для 8-битного SDR-видео до 1440p."),
+        "driver" when driver == "intel" => L(
+            "Intel Video Super Resolution: the graphics card's own network takes away what compression left and scales the picture to the screen. For 8-bit SDR video up to 1440p.",
+            "Intel Video Super Resolution: нейросеть самой видеокарты убирает следы сжатия и растягивает картинку до экрана. Для 8-битного SDR-видео до 1440p."),
         "faithful" => L(
             "Faithful: a neural network doubles a picture smaller than the window and adds nothing of its own. For good sources.",
             "Точный: нейросеть удваивает картинку, которая меньше окна, и ничего не добавляет от себя. Для хороших источников."),
@@ -965,6 +989,10 @@ public sealed partial class MainWindow
             "A neural network can double a picture before it is fitted to the screen. It works when the window is at least 1.3 times the picture's size.",
             "Нейросеть может удваивать картинку перед подгонкой под экран. Работает, когда окно больше картинки хотя бы в 1,3 раза."),
     };
+
+    /// <summary>What the maker of a graphics card calls its driver's upscaler.</summary>
+    private static string DriverUpscalerName(string maker) =>
+        maker == "nvidia" ? "RTX Video Super Resolution" : "Intel Video Super Resolution";
 
     /// <summary>The same for the way frames in between are made.</summary>
     private static string MotionNote(string preset) => preset switch

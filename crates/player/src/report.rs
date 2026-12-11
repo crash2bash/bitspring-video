@@ -259,10 +259,15 @@ pub fn signal_path(
     } else {
         "software decode"
     };
-    let upscaled = if stats.upscaled {
-        "; doubled by the neural upscaler"
-    } else {
-        ""
+    let upscaled = match stats.driver_scaled {
+        // Asked for, not known to have run: a driver with its network switched off takes the
+        // request and scales with its ordinary filter.
+        Some((by, w, h)) => format!(
+            "; scaled to {w}x{h} by the graphics driver, asked for {}",
+            by.name()
+        ),
+        None if stats.upscaled => "; doubled by the neural upscaler".to_string(),
+        None => String::new(),
     };
     let fields = if stats.interlaced {
         "; interlaced, its fields made whole"

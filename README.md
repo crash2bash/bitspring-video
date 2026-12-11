@@ -102,6 +102,10 @@ Early. What works today, on the Mac:
   switched on in settings: a picture smaller than the window is doubled before it is fitted
   there, either as it is or with what compression left taken away. The signal panel says when
   it is at work. Tried on SDR and HDR10 at 1080p
+- On Windows, a third way to upscale where the graphics card is NVIDIA's or Intel's: the
+  driver's own network (RTX Video Super Resolution, Intel Video Super Resolution), which
+  scales the picture straight to the window. Built, and not yet tried on a graphics card:
+  see below
 - Frames in between, off until switched on in settings: a video at up to 30 pictures a second
   gets one made between every two (25 become 50). Two ways to choose from: the system's
   (VideoToolbox, the Mac only; 8-bit pictures up to 1920x1080, about 15 ms each), and a
@@ -178,6 +182,37 @@ build machine, which has neither a graphics card nor an HDR screen: HDR output, 
 decoding and sound on Windows have not yet been judged on a real machine. It has no installer:
 each time it starts it tells Windows, for the person using it only, which files it opens and
 where it is now.
+
+Upscaling has a third way on Windows, beside ArtCNN's two: the network in the graphics driver
+itself, RTX Video Super Resolution on an NVIDIA card and Intel Video Super Resolution on an
+Intel one. It is the one the other players are measured against on poor files, because it
+takes away what compression left before it enlarges, which a shader working from a single
+frame cannot. The settings offer it only where the driver says it has it. A decoded picture
+then goes through a Direct3D 11 video processor, which scales it to the size the window
+shows it at, and libplacebo draws the result without scaling it again; the processor is
+given NV12 and asked for NV12 in the same colour space, so colour stays where it was. No
+documentation describes the request to the driver. It was taken from the players that make
+it: mpv, MPC Video Renderer, VLC and Chromium.
+
+It is asked for 8-bit SDR video up to 2560 x 1440 that is not interlaced and is shown larger
+than it is. Every other picture is scaled as before, and so is every picture once the driver
+has refused one, with a line in the log and nothing on the screen. 10-bit and HDR video do
+not go this way yet. MPC Video Renderer's history has the driver's upscaler held to 8-bit
+"due to driver limitations" in December 2024, let at 10-bit a month later unless Windows
+manages the display's colour, and working with HDR from GeForce driver 572 on (February
+2025); none of that could be checked here, and an HDR picture is not sent down a road
+nobody has watched it travel.
+
+As of 2026-12-11 none of this has run on a graphics card. What was tried: the code compiles
+for Windows, and on the build machine, which has no graphics card, a player asked for the
+driver's upscaler finds there is none, says so in its log and shows the picture scaled the
+usual way. What was not: the upscaler itself, on either maker's card. Whether its picture is
+right, whether it is better than ArtCNN's on a low-bitrate file, and what it costs are all
+still to be seen. Two things cannot be learned from inside the player at all. NVIDIA's
+network also has to be switched on in the NVIDIA Control Panel, and a driver where it is off
+takes the request and scales with its ordinary filter; so the signal panel says the driver
+was asked for it, not that it ran. And an Intel driver cannot be asked whether it has the
+network, only whether it accepts the request.
 
 On Android TV the player is at its beginning. The same core runs inside a native application
 (`android/`), and the picture takes another road than on the other systems: the device's own

@@ -18,6 +18,8 @@ pub struct Preferences {
     pub quality: String,
     /// "off", "faithful", "restoring": a neural network doubles a picture smaller than the
     /// window before it is fitted there; the second also takes away what compression left.
+    /// "driver": the graphics driver's own upscaler scales it to the window instead (Windows,
+    /// NVIDIA and Intel; anywhere else this does nothing).
     pub upscaling: String,
     /// "off", "fast", "neural": a frame is made between every two of a video at up to 30
     /// pictures a second, by the system or by a neural network.
@@ -172,7 +174,7 @@ impl Preferences {
         if !["high", "balanced", "fast"].contains(&self.quality.as_str()) {
             self.quality = "high".into();
         }
-        if !["off", "faithful", "restoring"].contains(&self.upscaling.as_str()) {
+        if !["off", "faithful", "restoring", "driver"].contains(&self.upscaling.as_str()) {
             self.upscaling = "off".into();
         }
         crate::keys::tidy(&mut self.keys);
@@ -334,6 +336,7 @@ impl Preferences {
         match self.upscaling.as_str() {
             "faithful" => Some(Upscaler::Faithful),
             "restoring" => Some(Upscaler::Restoring),
+            "driver" => Some(Upscaler::Driver),
             _ => None,
         }
     }
@@ -409,6 +412,8 @@ mod tests {
         assert_eq!(p.quality, "high");
         assert!(p.set("upscaling", "restoring"));
         assert_eq!(p.upscaler(), Some(Upscaler::Restoring));
+        assert!(p.set("upscaling", "driver"));
+        assert_eq!(p.upscaler(), Some(Upscaler::Driver));
         p.set("upscaling", "enormous");
         assert_eq!((p.upscaling.as_str(), p.upscaler()), ("off", None));
         p.set("hdrMode", "");

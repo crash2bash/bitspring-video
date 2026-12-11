@@ -282,6 +282,8 @@ struct bsv_render_stats {
     int out_bits;
 
     int upscaled;           // the picture on screen was doubled by the upscaling shader
+    int driver_scaled;      // ...or enlarged by the graphics driver: enum bsv_driver_upscaler
+    int driver_width, driver_height; // and to what size
     int interlaced;         // the picture is made of two fields, made whole before it is shown
     int new_picture;        // this call drew a picture, not only showed one drawn before
     float gpu_ms;           // what this call's work took on the GPU, as last measured
@@ -323,6 +325,24 @@ int bsv_gpu_set_options(bsv_gpu *g, int preset, const char *options);
 // file, `len` bytes) that enlarges the picture before it is fitted to the window; such a shader
 // says itself when it has anything to do. NULL: none. Returns -1 when the text is not a shader.
 int bsv_gpu_set_upscaler(bsv_gpu *g, const char *shader, size_t len);
+
+// Windows: the graphics driver's own upscaler, a network that takes away what compression
+// left before it enlarges the picture. It is reached through a Direct3D 11 video processor,
+// which scales the decoded picture to the size the window shows it at before the renderer
+// draws it; the renderer then has no scaling left to do.
+enum bsv_driver_upscaler {
+    BSV_DRIVER_NONE = 0,
+    BSV_DRIVER_NVIDIA = 1, // RTX Video Super Resolution
+    BSV_DRIVER_INTEL = 2,  // Intel Video Super Resolution
+};
+// Which of them the graphics card the renderer uses has, as far as its driver will say: an
+// NVIDIA driver answers the question, an Intel one only accepts the request or does not.
+// Makes a Direct3D device to ask, so the answer is worth keeping.
+int bsv_driver_upscaler(void);
+// Use it, or not. It takes 8-bit SDR pictures up to 2560 x 1440 that the window shows larger
+// than they are; any other picture, and every picture once the driver has refused one, is
+// scaled by the renderer as if this were off. Holds from the next picture decoded.
+void bsv_gpu_set_driver_upscaler(bsv_gpu *g, int on);
 
 // Shaders compiled in an earlier run, as bsv_gpu_cache_save gave them: with these the renderer
 // does not compile them again. Give them before the first picture. Returns how many were

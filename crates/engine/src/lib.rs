@@ -1277,27 +1277,93 @@ pub enum Quality {
     High = 2,
 }
 
-/// A neural network that doubles a picture smaller than the window before the renderer fits
-/// it there: ArtCNN (see `shaders/artcnn`), as shaders the renderer runs on the GPU.
+/// A neural network that enlarges a picture smaller than the window before the renderer
+/// fits it there.
 ///
-/// Of the network's two sizes this is the small one (C4F16). The large one (C4F32) was tried
-/// on 2026-11-25: on an M4 Max it took four seconds to compile at every start and three to
-/// four times as long for each picture, too long for 60 pictures a second at 1080p, and the
-/// two could not be told apart on the pictures compared.
+/// Two of the three are ArtCNN (see `shaders/artcnn`), as shaders the renderer runs on the
+/// GPU, which double the picture. Of that network's two sizes this is the small one (C4F16).
+/// The large one (C4F32) was tried on 2026-11-25: on an M4 Max it took four seconds to compile
+/// at every start and three to four times as long for each picture, too long for 60 pictures
+/// a second at 1080p, and the two could not be told apart on the pictures compared.
+///
+/// The third is not ours: see [`DriverUpscaler`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Upscaler {
     /// Trained on clean pictures: adds nothing of its own.
     Faithful,
     /// Trained on blurred, noisy, compressed pictures: also takes those faults away.
     Restoring,
+    /// The graphics driver's own, on Windows: it scales the picture straight to the size the
+    /// window shows it at. On other systems, and where the driver has none, this is no
+    /// upscaler at all.
+    Driver,
 }
 
 impl Upscaler {
-    fn shader(self) -> &'static str {
+    fn shader(self) -> Option<&'static str> {
         match self {
-            Upscaler::Faithful => include_str!("../shaders/artcnn/ArtCNN_C4F16.glsl"),
-            Upscaler::Restoring => include_str!("../shaders/artcnn/ArtCNN_C4F16_DS.glsl"),
+            Upscaler::Faithful => Some(include_str!("../shaders/artcnn/ArtCNN_C4F16.glsl")),
+            Upscaler::Restoring => Some(include_str!("../shaders/artcnn/ArtCNN_C4F16_DS.glsl")),
+            Upscaler::Driver => None,
         }
+    }
+}
+
+/// The upscaler a graphics driver has of its own on Windows: a network that takes away what
+/// compression left before it enlarges the picture, which the shaders above cannot do from
+/// one frame. It is asked for through a Direct3D 11 video processor.
+///
+/// It takes 8-bit SDR video up to 2560 x 1440; everything else is scaled as if it were off.
+/// Whether the network really runs cannot be learned from here: NVIDIA's has to be switched
+/// on in the NVIDIA Control Panel as well, and a driver where it is off takes the request
+/// and scales with its ordinary filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DriverUpscaler {
+    /// RTX Video Super Resolution.
+    Nvidia,
+    /// Intel Video Super Resolution.
+    Intel,
+}
+
+impl DriverUpscaler {
+    fn from_c(maker: c_int) -> Option<DriverUpscaler> {
+        match maker {
+            1 => Some(DriverUpscaler::Nvidia),
+            2 => Some(DriverUpscaler::Intel),
+            _ => None,
+        }
+    }
+
+    /// A word for it in a settings file or between programs.
+    pub fn key(self) -> &'static str {
+        match self {
+            DriverUpscaler::Nvidia => "nvidia",
+            DriverUpscaler::Intel => "intel",
+        }
+    }
+
+    /// What its maker calls it.
+    pub fn name(self) -> &'static str {
+        match self {
+            DriverUpscaler::Nvidia => "RTX Video Super Resolution",
+            DriverUpscaler::Intel => "Intel Video Super Resolution",
+        }
+    }
+}
+
+/// The upscaler this machine's graphics driver offers, if any: only on Windows, only for an
+/// NVIDIA or Intel graphics card, and only when the driver takes the request. Asked once (it
+/// makes a Direct3D device to ask) and remembered.
+pub fn driver_upscaler() -> Option<DriverUpscaler> {
+    #[cfg(windows)]
+    {
+        static FOUND: std::sync::OnceLock<Option<DriverUpscaler>> = std::sync::OnceLock::new();
+        // SAFETY: the call takes nothing and keeps nothing.
+        *FOUND.get_or_init(|| DriverUpscaler::from_c(unsafe { ffi::bsv_driver_upscaler() }))
+    }
+    #[cfg(not(windows))]
+    {
+        None
     }
 }
 
@@ -1345,6 +1411,10 @@ pub struct RenderStats {
     /// The picture on screen was doubled by the upscaler: it was on, and the picture is
     /// enough smaller than the window for it to have something to do.
     pub upscaled: bool,
+    /// The picture on screen was enlarged by the graphics driver's upscaler, and to what
+    /// width and height. The driver was asked for its network; whether it used it, the
+    /// driver does not say.
+    pub driver_scaled: Option<(DriverUpscaler, u32, u32)>,
     /// The picture is made of two fields, and was made whole before it was shown.
     pub interlaced: bool,
     /// This call drew a picture, rather than showing again one drawn before.
@@ -1537,10 +1607,19 @@ impl Gpu {
         }
     }
 
-    /// Double pictures smaller than the window with a neural network, or (`None`) leave all
-    /// scaling to the renderer's own filter. Takes effect from the next picture drawn.
+    /// Enlarge pictures smaller than the window with a neural network, or (`None`) leave all
+    /// scaling to the renderer's own filter. The shaders take effect from the next picture
+    /// drawn, the driver's upscaler from the next picture decoded.
     pub fn set_upscaler(&mut self, upscaler: Option<Upscaler>) -> Result<(), Error> {
-        let shader = upscaler.map(Upscaler::shader);
+        // SAFETY: plain call on an owned gpu.
+        #[cfg(windows)]
+        unsafe {
+            ffi::bsv_gpu_set_driver_upscaler(
+                self.ptr.as_ptr(),
+                (upscaler == Some(Upscaler::Driver)) as c_int,
+            )
+        };
+        let shader = upscaler.and_then(Upscaler::shader);
         let (text, len) = shader.map_or((std::ptr::null(), 0), |s| (s.as_ptr(), s.len()));
         // SAFETY: the text lives for the whole program; the call reads `len` bytes of it.
         match unsafe { ffi::bsv_gpu_set_upscaler(self.ptr.as_ptr(), text as *const c_char, len) } {
@@ -1783,6 +1862,13 @@ impl Gpu {
             hdr10_plus: c.src_hdr10_plus != 0,
             subtitle_shown: c.subtitle_shown != 0,
             upscaled: c.upscaled != 0,
+            driver_scaled: DriverUpscaler::from_c(c.driver_scaled).map(|by| {
+                (
+                    by,
+                    c.driver_width.max(0) as u32,
+                    c.driver_height.max(0) as u32,
+                )
+            }),
             interlaced: c.interlaced != 0,
             new_picture: c.new_picture != 0,
             gpu_ms: c.gpu_ms,

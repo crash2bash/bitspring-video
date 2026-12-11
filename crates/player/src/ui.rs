@@ -358,8 +358,11 @@ struct SettingsState {
     /// What the display itself reports.
     reported_peak: f32,
     quality: String,
-    /// "off", "faithful", "restoring".
+    /// "off", "faithful", "restoring", "driver".
     upscaling: String,
+    /// The upscaler this machine's graphics driver has, which "driver" asks for: "nvidia",
+    /// "intel", or "" when there is none and "driver" is not to be offered.
+    driver_upscaler: &'static str,
     /// "off", "fast", "neural"; and which of the last two this program can do at all.
     interpolation: String,
     interpolations: Vec<&'static str>,
@@ -501,6 +504,11 @@ struct SignalState {
     passthrough: bool,
     /// The picture on screen was doubled by the neural network before being fitted to the window.
     upscaled: bool,
+    /// Or it was enlarged by the graphics driver, which was asked for its upscaler: "nvidia",
+    /// "intel", or "" when it was not; and to what size.
+    driver_scaled: &'static str,
+    scaled_width: u32,
+    scaled_height: u32,
     /// The video is interlaced, and its fields are made whole before they are shown.
     interlaced: bool,
     /// Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
@@ -610,6 +618,7 @@ impl State {
             reported_peak,
             quality: prefs.quality.clone(),
             upscaling: prefs.upscaling.clone(),
+            driver_upscaler: bsv_engine::driver_upscaler().map_or("", |by| by.key()),
             interpolation: prefs.interpolation.clone(),
             interpolations: [
                 ("fast", bsv_engine::Interpolation::System),
@@ -780,6 +789,9 @@ impl State {
                 output_peak: stats.output_nits.1,
                 passthrough: output.passthrough && transfer != Transfer::Sdr,
                 upscaled: stats.upscaled,
+                driver_scaled: stats.driver_scaled.map_or("", |(by, _, _)| by.key()),
+                scaled_width: stats.driver_scaled.map_or(0, |(_, w, _)| w),
+                scaled_height: stats.driver_scaled.map_or(0, |(_, _, h)| h),
                 interlaced: stats.interlaced,
                 in_between: match status.in_between {
                     playback::InBetween::Off => "off",

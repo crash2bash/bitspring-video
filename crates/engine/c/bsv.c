@@ -43,6 +43,7 @@
 #include <libplacebo/utils/frame_queue.h>
 #if defined(_WIN32)
 #include <libplacebo/d3d11.h>
+#include <d3d11_1.h>
 #include <dxgi1_3.h>
 #else
 #include <libplacebo/vulkan.h>
@@ -2172,6 +2173,55 @@ struct sub_rect {
     float x0, y0, x1, y1;
 };
 
+#if defined(_WIN32)
+// A picture the graphics driver has enlarged, as the renderer is given it: one NV12 texture
+// the video processor writes into, and its two planes as textures of the renderer's.
+struct driver_picture {
+    ID3D11Texture2D *tex;
+    ID3D11VideoProcessorOutputView *view;
+    pl_tex planes[2];
+    int w, h;
+    unsigned made_for; // the processor its view belongs to: driver_scaler.generation then
+};
+
+// Pictures of one size are used over and over; so many are kept for the next one.
+#define BSV_DRIVER_SPARE 8
+// The most pictures the queue holds enlarged at one time; one more is scaled the usual way.
+#define BSV_DRIVER_LIVE 16
+
+// The graphics driver's own upscaler: see "The graphics driver's upscaler" below.
+struct driver_scaler {
+    bool wanted;  // the user chose it
+    bool refused; // the driver would not, or cannot: said once, and the usual way from then on
+    int maker;    // enum bsv_driver_upscaler, once looked for
+    ID3D11VideoDevice *device;
+    ID3D11VideoContext *context;
+    // Made for pictures of one size, and made again for another.
+    ID3D11VideoProcessorEnumerator *enumerator;
+    ID3D11VideoProcessor *processor;
+    ID3D11Texture2D *upload; // the decoded picture is written here...
+    ID3D11Texture2D *input;  // ...and copied here, where the processor reads it
+    ID3D11VideoProcessorInputView *input_view;
+    int in_w, in_h;
+    unsigned generation; // counts the processors made
+    int space; // the DXGI_COLOR_SPACE_TYPE the processor was last told, -1 for none yet
+    struct driver_picture spare[BSV_DRIVER_SPARE];
+    int spares;
+    pl_tex live[BSV_DRIVER_LIVE]; // the first plane of each picture now in the queue
+    int lives;
+};
+#endif
+
+// A decoded frame on its way through the renderer's queue.
+struct queued {
+    AVFrame *frame;
+    struct bsv_gpu *gpu;
+#if defined(_WIN32)
+    struct driver_picture enlarged; // by the graphics driver, when it was
+    bool was_enlarged;
+#endif
+};
+
 struct bsv_gpu {
 #if defined(__ANDROID__)
     struct droid_out *out; // the windows the decoder and the subtitles draw into
@@ -2182,6 +2232,8 @@ struct bsv_gpu {
 #if defined(_WIN32)
     pl_d3d11 d3d;
     IDXGISwapChain1 *composition; // our own swapchain, when drawing into an application's panel
+    struct driver_scaler driver;
+    int window_w, window_h; // the swapchain's size, in pixels
 #else
     pl_vk_inst inst;
     VkSurfaceKHR surface;
@@ -2244,6 +2296,10 @@ struct bsv_gpu {
     // none yet: see subs_override.
     unsigned sub_look_given[2];
 };
+
+#if defined(_WIN32)
+static void driver_close(bsv_gpu *g);
+#endif
 
 #if !defined(__ANDROID__)
 // ---- Upscaling ------------------------------------------------------------------------------
@@ -2899,6 +2955,10 @@ void bsv_gpu_destroy(bsv_gpu *g)
     if (g->gpu)
         pl_tex_destroy(g->gpu, &g->sub2.tex);
     pl_queue_destroy(&g->queue);
+#if defined(_WIN32)
+    if (g->gpu)
+        driver_close(g);
+#endif
     pl_renderer_destroy(&g->rr);
     pl_options_free(&g->opts);
     pl_mpv_user_shader_destroy(&g->upscaler);
@@ -3108,6 +3168,8 @@ bsv_gpu *bsv_gpu_create_composition(int width, int height, void **swapchain, cha
     g->sw = pl_d3d11_create_swapchain(g->d3d, pl_d3d11_swapchain_params(
         .swapchain = (IDXGISwapChain *) g->composition,
     ));
+    g->window_w = width > 8 ? width : 8;
+    g->window_h = height > 8 ? height : 8;
     *swapchain = g->composition;
     return finish_gpu(g, g->d3d->software ? "Direct3D 11 (software)" : "Direct3D 11", error, error_len);
 }
@@ -3130,6 +3192,11 @@ void bsv_gpu_set_scale(bsv_gpu *g, float scale)
 void bsv_gpu_resize(bsv_gpu *g, int width, int height)
 {
     pl_swapchain_resize(g->sw, &width, &height);
+#if defined(_WIN32)
+    // What the swapchain made of it: the size pictures are enlarged for.
+    g->window_w = width;
+    g->window_h = height;
+#endif
 }
 
 int bsv_gpu_set_options(bsv_gpu *g, int preset, const char *options)
@@ -3208,6 +3275,29 @@ static void place_picture(const bsv_gpu *g, const struct pl_frame *ref, struct p
     dst->y0 = cy - fh / 2, dst->y1 = cy + fh / 2;
 }
 
+// Nothing asked of the placing, and square pixels: the picture is fitted whole, in its own shape.
+static bool picture_is_plain(const bsv_gpu *g, const struct pl_frame *ref)
+{
+    return !g->shape && !g->cut && !g->fill &&
+           (ref->pixel_aspect_ratio <= 0 || fabsf(ref->pixel_aspect_ratio - 1) < 0.001f);
+}
+
+// The part of `in` that `part` is of `of`: the same part of a picture of another size.
+static struct pl_rect2df same_part(const struct pl_rect2df *part, const struct pl_rect2df *of,
+                                   const struct pl_rect2df *in)
+{
+    float ow = of->x1 - of->x0, oh = of->y1 - of->y0;
+    if (!ow || !oh || !memcmp(of, in, sizeof(*of)))
+        return *part;
+    float kx = (in->x1 - in->x0) / ow, ky = (in->y1 - in->y0) / oh;
+    return (struct pl_rect2df) {
+        .x0 = in->x0 + (part->x0 - of->x0) * kx,
+        .y0 = in->y0 + (part->y0 - of->y0) * ky,
+        .x1 = in->x0 + (part->x1 - of->x0) * kx,
+        .y1 = in->y0 + (part->y1 - of->y0) * ky,
+    };
+}
+
 void bsv_gpu_set_dolby_vision(bsv_gpu *g, int use)
 {
     g->ignore_dovi = !use;
@@ -3224,34 +3314,670 @@ void bsv_gpu_reset(bsv_gpu *g)
     pl_renderer_flush_cache(g->rr);
 }
 
+#if defined(_WIN32)
+// ---- The graphics driver's upscaler ---------------------------------------------------------
+//
+// NVIDIA's RTX Video Super Resolution and Intel's Video Super Resolution are networks inside
+// the graphics driver that take away what compression left and then enlarge the picture.
+// Neither has an interface of its own. A Direct3D 11 video processor is asked for it through
+// a private extension and then scales as it always does; nothing documents the extension but
+// the players that use it, which is where every number below comes from: mpv
+// (video/filter/vf_d3d11vpp.c), MPC Video Renderer (Source/D3D11VP.cpp), VLC
+// (modules/video_output/win32/d3d11_scaler.cpp) and Chromium (ui/gl/swap_chain_presenter.cc).
+//
+// A decoded picture is written into a texture, enlarged by the video processor to the size
+// the window shows it at, and given to the renderer in place of the decoded one, which then
+// has no scaling left to do. Both sides of the processor are NV12 in one and the same colour
+// space, as in mpv: the driver is asked to enlarge and for nothing else, and everything about
+// colour stays with the renderer, exactly as for a picture that did not go this way.
+//
+// What goes this way, and why no more than this:
+//   8-bit SDR, 4:2:0.  MPC Video Renderer sent only 8-bit video "due to driver limitations"
+//                      until 2025, sends 10-bit since unless Windows manages the display's
+//                      colour, and HDR only with GeForce drivers from 572 on. None of that
+//                      could be tried here, and a wrong HDR picture is worse than a soft one.
+//   Up to 2560 x 1440. What MPC Video Renderer offers it for.
+//   Whole frames.      Interlaced video is made whole by the renderer, which this would skip.
+//   Upright.           A picture turned on its side is turned by the renderer.
+//   Plain BT.601 or BT.709 with the colour samples where MPEG puts them: what the driver can
+//                      be told of the picture. Film grain and Dolby Vision are the renderer's.
+//   Shown larger than it is. Made smaller, it is the renderer's own filter that is the better.
+// Everything else is scaled by the renderer as before, and so is everything once the driver
+// has refused anything at all.
+//
+// Whether the driver's network really ran cannot be learned from here. NVIDIA's only works
+// when it is switched on in the NVIDIA Control Panel, and a driver that has it switched off
+// takes the request all the same and scales with its ordinary filter.
+
+DEFINE_GUID(BSV_NVIDIA_PPE_INTERFACE, 0xd43ce1b3, 0x1f4b, 0x48ac, 0xba, 0xee, 0xc3, 0xc2, 0x53, 0x75, 0xe6, 0xf7);
+DEFINE_GUID(BSV_INTEL_VPE_INTERFACE, 0xedd1d4b9, 0x8659, 0x4cbc, 0xa4, 0xd6, 0x98, 0x31, 0xa2, 0x16, 0x3a, 0xc3);
+
+// The largest picture given to it, lying or standing.
+#define BSV_DRIVER_MAX_LONG 2560
+#define BSV_DRIVER_MAX_SHORT 1440
+
+static HRESULT driver_ask_nvidia(ID3D11VideoContext *context, ID3D11VideoProcessor *processor, bool on)
+{
+    // Version 1 of the interface, method 2 (super resolution), on or off.
+    struct {
+        UINT version, method, enable;
+    } ask = { 1, 2, on ? 1 : 0 };
+    return ID3D11VideoContext_VideoProcessorSetStreamExtension(context, processor, 0, &BSV_NVIDIA_PPE_INTERFACE,
+                                                               sizeof(ask), &ask);
+}
+
+static HRESULT driver_ask_intel(ID3D11VideoContext *context, ID3D11VideoProcessor *processor, bool on)
+{
+    UINT value;
+    struct {
+        UINT function;
+        void *param;
+    } ask = { 0, &value };
+    ask.function = 0x01, value = 3; // the interface's version
+    HRESULT hr = ID3D11VideoContext_VideoProcessorSetOutputExtension(context, processor, &BSV_INTEL_VPE_INTERFACE,
+                                                                     sizeof(ask), &ask);
+    if (FAILED(hr))
+        return hr;
+    ask.function = 0x20, value = on ? 1 : 0; // its mode: work on the picture before it is scaled
+    hr = ID3D11VideoContext_VideoProcessorSetOutputExtension(context, processor, &BSV_INTEL_VPE_INTERFACE,
+                                                             sizeof(ask), &ask);
+    if (FAILED(hr))
+        return hr;
+    ask.function = 0x37, value = on ? 2 : 0; // how it scales: super resolution
+    return ID3D11VideoContext_VideoProcessorSetStreamExtension(context, processor, 0, &BSV_INTEL_VPE_INTERFACE,
+                                                               sizeof(ask), &ask);
+}
+
+// Whose graphics card the device is on: one of enum bsv_driver_upscaler, 0 for anyone else's
+// and for an NVIDIA driver older than the upscaler.
+static int driver_maker(ID3D11Device *device)
+{
+    IDXGIDevice *dxgi = NULL;
+    IDXGIAdapter *adapter = NULL;
+    int maker = BSV_DRIVER_NONE;
+    if (FAILED(ID3D11Device_QueryInterface(device, &IID_IDXGIDevice, (void **) &dxgi)))
+        return maker;
+    if (SUCCEEDED(IDXGIDevice_GetAdapter(dxgi, &adapter))) {
+        DXGI_ADAPTER_DESC desc;
+        LARGE_INTEGER version = { 0 };
+        if (SUCCEEDED(IDXGIAdapter_GetDesc(adapter, &desc))) {
+            if (desc.VendorId == 0x8086) {
+                maker = BSV_DRIVER_INTEL;
+            } else if (desc.VendorId == 0x10de &&
+                       SUCCEEDED(IDXGIAdapter_CheckInterfaceSupport(adapter, &IID_IDXGIDevice, &version))) {
+                // NVIDIA's own number is in the last two parts of the system's: 31.0.15.3179
+                // is driver 531.79. VLC asks for more than 530.00.
+                unsigned number = HIWORD(version.LowPart) * 10000u + LOWORD(version.LowPart);
+                if (number > 153000)
+                    maker = BSV_DRIVER_NVIDIA;
+            }
+        }
+        IDXGIAdapter_Release(adapter);
+    }
+    IDXGIDevice_Release(dxgi);
+    return maker;
+}
+
+// A video processor for pictures `w` by `h`, which must take NV12 and give NV12.
+static bool driver_processor(ID3D11VideoDevice *device, int w, int h, ID3D11VideoProcessorEnumerator **enumerator,
+                             ID3D11VideoProcessor **processor)
+{
+    D3D11_VIDEO_PROCESSOR_CONTENT_DESC desc = {
+        .InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE,
+        .InputWidth = (UINT) w,
+        .InputHeight = (UINT) h,
+        // The size scaled to is given with each picture and changes with the window; here it
+        // only helps the driver choose. As in MPC Video Renderer.
+        .OutputWidth = (UINT) w,
+        .OutputHeight = (UINT) h,
+        .Usage = D3D11_VIDEO_USAGE_PLAYBACK_NORMAL,
+    };
+    UINT can = 0;
+    *enumerator = NULL;
+    *processor = NULL;
+    if (FAILED(ID3D11VideoDevice_CreateVideoProcessorEnumerator(device, &desc, enumerator)))
+        return false;
+    const UINT both = D3D11_VIDEO_PROCESSOR_FORMAT_SUPPORT_INPUT | D3D11_VIDEO_PROCESSOR_FORMAT_SUPPORT_OUTPUT;
+    if (FAILED(ID3D11VideoProcessorEnumerator_CheckVideoProcessorFormat(*enumerator, DXGI_FORMAT_NV12, &can)) ||
+        (can & both) != both || FAILED(ID3D11VideoDevice_CreateVideoProcessor(device, *enumerator, 0, processor))) {
+        ID3D11VideoProcessorEnumerator_Release(*enumerator);
+        *enumerator = NULL;
+        *processor = NULL;
+        return false;
+    }
+    return true;
+}
+
+// Switch the upscaler on for a processor. NVIDIA's driver says first whether it has one;
+// Intel's cannot be asked ("detection doesn't work", in VLC's words) and is taken at its word
+// when it accepts.
+static HRESULT driver_switch_on(int maker, ID3D11VideoContext *context, ID3D11VideoProcessor *processor)
+{
+    if (maker == BSV_DRIVER_NVIDIA) {
+        UINT has = 0;
+        HRESULT hr = ID3D11VideoContext_VideoProcessorGetStreamExtension(context, processor, 0,
+                                                                         &BSV_NVIDIA_PPE_INTERFACE, sizeof(has), &has);
+        if (FAILED(hr))
+            return hr;
+        if (!has)
+            return E_NOTIMPL;
+        return driver_ask_nvidia(context, processor, true);
+    }
+    if (maker == BSV_DRIVER_INTEL)
+        return driver_ask_intel(context, processor, true);
+    return E_NOTIMPL;
+}
+
+int bsv_driver_upscaler(void)
+{
+    ID3D11Device *device = NULL;
+    ID3D11DeviceContext *context = NULL;
+    ID3D11VideoDevice *video = NULL;
+    ID3D11VideoContext *video_context = NULL;
+    ID3D11VideoProcessorEnumerator *enumerator = NULL;
+    ID3D11VideoProcessor *processor = NULL;
+    int found = BSV_DRIVER_NONE;
+    // The graphics card the renderer's own device is made on: the system's first.
+    if (FAILED(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, NULL, 0, D3D11_SDK_VERSION, &device, NULL,
+                                 &context)))
+        return found;
+    int maker = driver_maker(device);
+    if (maker && SUCCEEDED(ID3D11Device_QueryInterface(device, &IID_ID3D11VideoDevice, (void **) &video)) &&
+        SUCCEEDED(ID3D11DeviceContext_QueryInterface(context, &IID_ID3D11VideoContext, (void **) &video_context)) &&
+        driver_processor(video, 1280, 720, &enumerator, &processor) &&
+        SUCCEEDED(driver_switch_on(maker, video_context, processor)))
+        found = maker;
+    if (processor)
+        ID3D11VideoProcessor_Release(processor);
+    if (enumerator)
+        ID3D11VideoProcessorEnumerator_Release(enumerator);
+    if (video_context)
+        ID3D11VideoContext_Release(video_context);
+    if (video)
+        ID3D11VideoDevice_Release(video);
+    ID3D11DeviceContext_Release(context);
+    ID3D11Device_Release(device);
+    return found;
+}
+
+static void driver_picture_free(bsv_gpu *g, struct driver_picture *p)
+{
+    pl_tex_destroy(g->gpu, &p->planes[0]);
+    pl_tex_destroy(g->gpu, &p->planes[1]);
+    if (p->view)
+        ID3D11VideoProcessorOutputView_Release(p->view);
+    if (p->tex)
+        ID3D11Texture2D_Release(p->tex);
+    memset(p, 0, sizeof(*p));
+}
+
+// Let go of everything made for pictures of one size. Pictures still in the queue keep their
+// textures, and are freed when they leave it.
+static void driver_drop_processor(bsv_gpu *g)
+{
+    struct driver_scaler *d = &g->driver;
+    for (int i = 0; i < d->spares; i++)
+        driver_picture_free(g, &d->spare[i]);
+    d->spares = 0;
+    if (d->input_view)
+        ID3D11VideoProcessorInputView_Release(d->input_view);
+    if (d->input)
+        ID3D11Texture2D_Release(d->input);
+    if (d->upload)
+        ID3D11Texture2D_Release(d->upload);
+    if (d->processor)
+        ID3D11VideoProcessor_Release(d->processor);
+    if (d->enumerator)
+        ID3D11VideoProcessorEnumerator_Release(d->enumerator);
+    d->input_view = NULL;
+    d->input = d->upload = NULL;
+    d->processor = NULL;
+    d->enumerator = NULL;
+    d->in_w = d->in_h = 0;
+    d->generation++;
+}
+
+// Before the device goes, and after the queue has given back every picture.
+static void driver_close(bsv_gpu *g)
+{
+    struct driver_scaler *d = &g->driver;
+    driver_drop_processor(g);
+    if (d->context)
+        ID3D11VideoContext_Release(d->context);
+    if (d->device)
+        ID3D11VideoDevice_Release(d->device);
+    d->context = NULL;
+    d->device = NULL;
+}
+
+// The driver would not. Nothing is shown to the user: the picture is scaled as it was before
+// there was any of this.
+static bool driver_refuses(bsv_gpu *g, const char *what, HRESULT hr)
+{
+    struct driver_scaler *d = &g->driver;
+    if (!d->refused && FAILED(hr))
+        emitf(2, "the graphics driver's upscaler is not used (%s, 0x%08lx): the picture is scaled the usual way",
+              what, (unsigned long) hr);
+    else if (!d->refused)
+        emitf(2, "the graphics driver's upscaler is not used (%s): the picture is scaled the usual way", what);
+    d->refused = true;
+    return false;
+}
+
+void bsv_gpu_set_driver_upscaler(bsv_gpu *g, int on)
+{
+    g->driver.wanted = on != 0;
+    // Asked again, the driver is tried again.
+    g->driver.refused = false;
+}
+
+// Whether a decoded picture is one the driver is given: see the list at the top.
+static bool driver_takes(const AVFrame *f)
+{
+    if (f->format != AV_PIX_FMT_NV12 && f->format != AV_PIX_FMT_YUV420P && f->format != AV_PIX_FMT_YUVJ420P)
+        return false;
+    int longer = f->width > f->height ? f->width : f->height;
+    int shorter = f->width > f->height ? f->height : f->width;
+    if (shorter < 16 || longer > BSV_DRIVER_MAX_LONG || shorter > BSV_DRIVER_MAX_SHORT)
+        return false;
+    // NV12 has one colour sample for every two by two pixels: no odd sizes.
+    if ((f->width | f->height) & 1)
+        return false;
+    if (f->crop_left || f->crop_right || f->crop_top || f->crop_bottom)
+        return false;
+    if (f->flags & AV_FRAME_FLAG_INTERLACED)
+        return false;
+    if (f->color_trc == AVCOL_TRC_SMPTE2084 || f->color_trc == AVCOL_TRC_ARIB_STD_B67)
+        return false;
+    if (f->chroma_location != AVCHROMA_LOC_UNSPECIFIED && f->chroma_location != AVCHROMA_LOC_LEFT)
+        return false;
+    static const enum AVFrameSideDataType renderers[] = {
+        AV_FRAME_DATA_DOVI_METADATA,
+        AV_FRAME_DATA_DOVI_RPU_BUFFER,
+        AV_FRAME_DATA_FILM_GRAIN_PARAMS,
+        AV_FRAME_DATA_ICC_PROFILE,
+    };
+    for (size_t i = 0; i < sizeof(renderers) / sizeof(renderers[0]); i++) {
+        if (av_frame_get_side_data(f, renderers[i]))
+            return false;
+    }
+    return true;
+}
+
+// The device's video side, and a processor with the upscaler on for pictures `w` by `h`.
+static bool driver_ready(bsv_gpu *g, int w, int h)
+{
+    struct driver_scaler *d = &g->driver;
+    HRESULT hr;
+    if (!d->device) {
+        d->maker = g->d3d->software ? BSV_DRIVER_NONE : driver_maker(g->d3d->device);
+        if (!d->maker)
+            return driver_refuses(g, "not an NVIDIA or Intel graphics card with a driver that has one", 0);
+        ID3D11DeviceContext *context = NULL;
+        ID3D11Device_GetImmediateContext(g->d3d->device, &context);
+        hr = ID3D11DeviceContext_QueryInterface(context, &IID_ID3D11VideoContext, (void **) &d->context);
+        ID3D11DeviceContext_Release(context);
+        if (SUCCEEDED(hr))
+            hr = ID3D11Device_QueryInterface(g->d3d->device, &IID_ID3D11VideoDevice, (void **) &d->device);
+        if (FAILED(hr)) {
+            if (d->context)
+                ID3D11VideoContext_Release(d->context);
+            d->context = NULL;
+            d->device = NULL;
+            return driver_refuses(g, "the device does not process video", hr);
+        }
+    }
+    if (d->processor && d->in_w == w && d->in_h == h)
+        return true;
+
+    driver_drop_processor(g);
+    if (!driver_processor(d->device, w, h, &d->enumerator, &d->processor))
+        return driver_refuses(g, "no video processor for this picture", 0);
+    ID3D11VideoContext_VideoProcessorSetStreamFrameFormat(d->context, d->processor, 0,
+                                                          D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);
+    ID3D11VideoContext_VideoProcessorSetStreamOutputRate(d->context, d->processor, 0,
+                                                         D3D11_VIDEO_PROCESSOR_OUTPUT_RATE_NORMAL, FALSE, NULL);
+    // Whatever else the driver would do to a picture of its own accord, it is not to.
+    ID3D11VideoContext_VideoProcessorSetStreamAutoProcessingMode(d->context, d->processor, 0, FALSE);
+    hr = driver_switch_on(d->maker, d->context, d->processor);
+    if (FAILED(hr))
+        return driver_refuses(g, "the driver does not take the request", hr);
+
+    // The processor does not read a texture the CPU may write (MPC Video Renderer), so the
+    // picture is written into one and copied into another.
+    D3D11_TEXTURE2D_DESC desc = {
+        .Width = (UINT) w,
+        .Height = (UINT) h,
+        .MipLevels = 1,
+        .ArraySize = 1,
+        .Format = DXGI_FORMAT_NV12,
+        .SampleDesc = { .Count = 1 },
+        .Usage = D3D11_USAGE_DYNAMIC,
+        .BindFlags = D3D11_BIND_SHADER_RESOURCE,
+        .CPUAccessFlags = D3D11_CPU_ACCESS_WRITE,
+    };
+    hr = ID3D11Device_CreateTexture2D(g->d3d->device, &desc, NULL, &d->upload);
+    if (SUCCEEDED(hr)) {
+        desc.Usage = D3D11_USAGE_DEFAULT;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = 0;
+        hr = ID3D11Device_CreateTexture2D(g->d3d->device, &desc, NULL, &d->input);
+    }
+    if (SUCCEEDED(hr)) {
+        D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC view = { .ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D };
+        hr = ID3D11VideoDevice_CreateVideoProcessorInputView(d->device, (ID3D11Resource *) d->input, d->enumerator,
+                                                             &view, &d->input_view);
+    }
+    if (FAILED(hr)) {
+        driver_drop_processor(g);
+        return driver_refuses(g, "no textures for the video processor", hr);
+    }
+    d->in_w = w;
+    d->in_h = h;
+    d->space = -1;
+    return true;
+}
+
+// Tell the processor what the numbers in the picture mean, and to hand them back meaning the
+// same: with both sides alike it has nothing to convert.
+static void driver_colours(bsv_gpu *g, bool bt601, bool full)
+{
+    struct driver_scaler *d = &g->driver;
+    DXGI_COLOR_SPACE_TYPE space =
+        bt601 ? (full ? DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P601 : DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P601)
+              : (full ? DXGI_COLOR_SPACE_YCBCR_FULL_G22_LEFT_P709 : DXGI_COLOR_SPACE_YCBCR_STUDIO_G22_LEFT_P709);
+    if (d->space == (int) space)
+        return;
+    ID3D11VideoContext1 *context1 = NULL;
+    if (SUCCEEDED(ID3D11VideoContext_QueryInterface(d->context, &IID_ID3D11VideoContext1, (void **) &context1))) {
+        ID3D11VideoContext1_VideoProcessorSetStreamColorSpace1(context1, d->processor, 0, space);
+        ID3D11VideoContext1_VideoProcessorSetOutputColorSpace1(context1, d->processor, space);
+        ID3D11VideoContext1_Release(context1);
+    } else {
+        // Before Windows 10 there is less to say.
+        D3D11_VIDEO_PROCESSOR_COLOR_SPACE old = {
+            .YCbCr_Matrix = bt601 ? 0 : 1,
+            .Nominal_Range = full ? D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255
+                                  : D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_16_235,
+        };
+        ID3D11VideoContext_VideoProcessorSetStreamColorSpace(d->context, d->processor, 0, &old);
+        ID3D11VideoContext_VideoProcessorSetOutputColorSpace(d->context, d->processor, &old);
+    }
+    d->space = (int) space;
+}
+
+// Write the decoded picture where the processor reads it.
+static HRESULT driver_upload(bsv_gpu *g, const AVFrame *f)
+{
+    struct driver_scaler *d = &g->driver;
+    ID3D11DeviceContext *context = NULL;
+    ID3D11Device_GetImmediateContext(g->d3d->device, &context);
+    D3D11_MAPPED_SUBRESOURCE map;
+    HRESULT hr = ID3D11DeviceContext_Map(context, (ID3D11Resource *) d->upload, 0, D3D11_MAP_WRITE_DISCARD, 0, &map);
+    if (SUCCEEDED(hr)) {
+        // Brightness first, then, below it, the two colours side by side at half the size.
+        uint8_t *luma = map.pData;
+        uint8_t *chroma = luma + (size_t) map.RowPitch * f->height;
+        for (int y = 0; y < f->height; y++)
+            memcpy(luma + (size_t) map.RowPitch * y, f->data[0] + (ptrdiff_t) f->linesize[0] * y, f->width);
+        for (int y = 0; y < f->height / 2; y++) {
+            uint8_t *to = chroma + (size_t) map.RowPitch * y;
+            if (f->format == AV_PIX_FMT_NV12) {
+                memcpy(to, f->data[1] + (ptrdiff_t) f->linesize[1] * y, f->width);
+            } else {
+                const uint8_t *u = f->data[1] + (ptrdiff_t) f->linesize[1] * y;
+                const uint8_t *v = f->data[2] + (ptrdiff_t) f->linesize[2] * y;
+                for (int x = 0; x < f->width / 2; x++) {
+                    to[2 * x] = u[x];
+                    to[2 * x + 1] = v[x];
+                }
+            }
+        }
+        ID3D11DeviceContext_Unmap(context, (ID3D11Resource *) d->upload, 0);
+        ID3D11DeviceContext_CopyResource(context, (ID3D11Resource *) d->input, (ID3D11Resource *) d->upload);
+    }
+    ID3D11DeviceContext_Release(context);
+    return hr;
+}
+
+// A texture `w` by `h` for the processor to write into: one used before, or a new one.
+static bool driver_picture(bsv_gpu *g, int w, int h, struct driver_picture *out)
+{
+    struct driver_scaler *d = &g->driver;
+    for (int i = 0; i < d->spares; i++) {
+        if (d->spare[i].w == w && d->spare[i].h == h) {
+            *out = d->spare[i];
+            d->spare[i] = d->spare[--d->spares];
+            return true;
+        }
+    }
+    // None of that size: those kept are of a size the window no longer has.
+    for (int i = 0; i < d->spares; i++)
+        driver_picture_free(g, &d->spare[i]);
+    d->spares = 0;
+
+    struct driver_picture p = { .w = w, .h = h, .made_for = d->generation };
+    D3D11_TEXTURE2D_DESC desc = {
+        .Width = (UINT) w,
+        .Height = (UINT) h,
+        .MipLevels = 1,
+        .ArraySize = 1,
+        .Format = DXGI_FORMAT_NV12,
+        .SampleDesc = { .Count = 1 },
+        .Usage = D3D11_USAGE_DEFAULT,
+        .BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
+    };
+    D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC view = { .ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D };
+    HRESULT hr = ID3D11Device_CreateTexture2D(g->d3d->device, &desc, NULL, &p.tex);
+    if (SUCCEEDED(hr))
+        hr = ID3D11VideoDevice_CreateVideoProcessorOutputView(d->device, (ID3D11Resource *) p.tex, d->enumerator,
+                                                              &view, &p.view);
+    if (SUCCEEDED(hr)) {
+        // The renderer reads the one texture as two: brightness, and colour at half the size.
+        p.planes[0] = pl_d3d11_wrap(g->gpu, pl_d3d11_wrap_params(
+            .tex = (ID3D11Resource *) p.tex,
+            .fmt = DXGI_FORMAT_R8_UNORM,
+            .w = w,
+            .h = h,
+        ));
+        p.planes[1] = pl_d3d11_wrap(g->gpu, pl_d3d11_wrap_params(
+            .tex = (ID3D11Resource *) p.tex,
+            .fmt = DXGI_FORMAT_R8G8_UNORM,
+            .w = w / 2,
+            .h = h / 2,
+        ));
+    }
+    if (FAILED(hr) || !p.planes[0] || !p.planes[1]) {
+        driver_picture_free(g, &p);
+        return false;
+    }
+    *out = p;
+    return true;
+}
+
+// A picture has left the queue: its texture is kept for the next of that size.
+static void driver_give_back(bsv_gpu *g, struct driver_picture *p)
+{
+    struct driver_scaler *d = &g->driver;
+    for (int i = 0; i < d->lives; i++) {
+        if (d->live[i] == p->planes[0]) {
+            d->live[i] = d->live[--d->lives];
+            break;
+        }
+    }
+    // Its view belongs to the processor it was made for: with another it is no use.
+    if (p->made_for == d->generation && d->processor && d->spares < BSV_DRIVER_SPARE)
+        d->spare[d->spares++] = *p;
+    else
+        driver_picture_free(g, p);
+    memset(p, 0, sizeof(*p));
+}
+
+// Whether the frame is a picture the driver enlarged.
+static bool driver_made(const bsv_gpu *g, const struct pl_frame *frame)
+{
+    const struct driver_scaler *d = &g->driver;
+    for (int i = 0; i < d->lives; i++) {
+        if (d->live[i] == frame->planes[0].texture)
+            return true;
+    }
+    return false;
+}
+
+// Have the driver enlarge a decoded picture to the size the window shows it at, and describe
+// the result to the renderer. False when this picture is not one for the driver, or the
+// driver would not: the caller then gives the renderer the decoded picture as before.
+static bool driver_map(struct queued *q, struct pl_frame *out)
+{
+    bsv_gpu *g = q->gpu;
+    struct driver_scaler *d = &g->driver;
+    const AVFrame *f = q->frame;
+    if (!d->wanted || d->refused || d->lives >= BSV_DRIVER_LIVE || g->window_w <= 0 || g->window_h <= 0)
+        return false;
+    if (!driver_takes(f))
+        return false;
+
+    // What the renderer would make of the decoded picture, and where it would put it.
+    pl_frame_from_avframe(out, f);
+    bool bt601 = out->repr.sys == PL_COLOR_SYSTEM_BT_601;
+    if ((!bt601 && out->repr.sys != PL_COLOR_SYSTEM_BT_709) || out->rotation != PL_ROTATION_0 ||
+        pl_color_space_is_hdr(&out->color))
+        return false;
+    struct pl_rect2df src = out->crop;
+    struct pl_rect2df dst = { 0, 0, (float) g->window_w, (float) g->window_h };
+    if (picture_is_plain(g, out))
+        pl_rect2df_aspect_copy_rot(&dst, &out->crop, 0.0, out->rotation);
+    else
+        place_picture(g, out, &src, &dst);
+    float part_w = src.x1 - src.x0, part_h = src.y1 - src.y0;
+    float shown_w = dst.x1 - dst.x0, shown_h = dst.y1 - dst.y0;
+    if (part_w <= 0 || part_h <= 0 || shown_w <= 0 || shown_h <= 0)
+        return false;
+    // The whole picture at the scale its shown part has; even, as NV12 must be, and rounded
+    // down so that it never comes out larger than the window.
+    int w = (int) lround((double) f->width * shown_w / part_w) & ~1;
+    int h = (int) lround((double) f->height * shown_h / part_h) & ~1;
+    if (w < f->width || h < f->height || (w == f->width && h == f->height))
+        return false;
+
+    if (!driver_ready(g, f->width, f->height))
+        return false;
+    driver_colours(g, bt601, out->repr.levels == PL_COLOR_LEVELS_FULL);
+    struct driver_picture p;
+    if (!driver_picture(g, w, h, &p))
+        return driver_refuses(g, "no texture to scale into", 0);
+    HRESULT hr = driver_upload(g, f);
+    if (SUCCEEDED(hr)) {
+        RECT from = { 0, 0, f->width, f->height };
+        RECT to = { 0, 0, w, h };
+        ID3D11VideoContext_VideoProcessorSetStreamSourceRect(d->context, d->processor, 0, TRUE, &from);
+        ID3D11VideoContext_VideoProcessorSetStreamDestRect(d->context, d->processor, 0, TRUE, &to);
+        ID3D11VideoContext_VideoProcessorSetOutputTargetRect(d->context, d->processor, TRUE, &to);
+        D3D11_VIDEO_PROCESSOR_STREAM stream = { .Enable = TRUE, .pInputSurface = d->input_view };
+        hr = ID3D11VideoContext_VideoProcessorBlt(d->context, d->processor, p.view, 0, 1, &stream);
+    }
+    if (FAILED(hr)) {
+        d->spare[d->spares++] = p; // room for it: one was just taken out, or all were freed
+        return driver_refuses(g, "the video processor failed", hr);
+    }
+
+    // The same picture, larger: two planes as NV12 has them, square pixels (the scaling made
+    // them so), nothing cut away.
+    out->num_planes = 2;
+    out->planes[0] = (struct pl_plane) {
+        .texture = p.planes[0],
+        .components = 1,
+        .component_mapping = { 0 },
+    };
+    out->planes[1] = (struct pl_plane) {
+        .texture = p.planes[1],
+        .components = 2,
+        .component_mapping = { 1, 2 },
+    };
+    pl_frame_set_chroma_location(out, PL_CHROMA_LEFT);
+    out->repr.bits = (struct pl_bit_encoding) { .sample_depth = 8, .color_depth = 8 };
+    out->crop = (struct pl_rect2df) { 0, 0, (float) w, (float) h };
+    out->pixel_aspect_ratio = 1;
+    out->user_data = NULL;
+    d->live[d->lives++] = p.planes[0];
+    q->enlarged = p;
+    q->was_enlarged = true;
+    return true;
+}
+
+// A picture the driver enlarged is within a pixel of the size it is shown at, and the
+// renderer would scale it by that hair. Make where it goes (`dst`) exactly the size of what
+// is shown of it (`src`), both on whole pixels, so that the renderer copies it. `w` and `h`
+// are the picture's size. False, and nothing changed, when the two are further apart: the
+// window has changed size since the picture was enlarged, and the renderer does scale.
+static bool one_to_one(struct pl_rect2df *src, struct pl_rect2df *dst, int w, int h)
+{
+    float sw = src->x1 - src->x0, sh = src->y1 - src->y0;
+    float dw = dst->x1 - dst->x0, dh = dst->y1 - dst->y0;
+    if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0 || fabsf(sw - dw) > 1.5f || fabsf(sh - dh) > 1.5f)
+        return false;
+    float pw = fminf(roundf(sw), (float) w), ph = fminf(roundf(sh), (float) h);
+    src->x0 = fminf(fmaxf(roundf(src->x0), 0), (float) w - pw);
+    src->y0 = fminf(fmaxf(roundf(src->y0), 0), (float) h - ph);
+    src->x1 = src->x0 + pw;
+    src->y1 = src->y0 + ph;
+    dst->x0 = roundf((dst->x0 + dst->x1 - pw) / 2);
+    dst->y0 = roundf((dst->y0 + dst->y1 - ph) / 2);
+    dst->x1 = dst->x0 + pw;
+    dst->y1 = dst->y0 + ph;
+    return true;
+}
+#endif
+
 static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src, struct pl_frame *out)
 {
-    AVFrame *frame = src->frame_data;
+    struct queued *q = src->frame_data;
+#if defined(_WIN32)
+    // Enlarged by the graphics driver first, when that is on and the picture is one for it.
+    if (driver_map(q, out)) {
+        av_frame_free(&q->frame);
+        return true;
+    }
+#endif
     // Dolby Vision, HDR10+ and mastering metadata on the frame all become part of `out` here.
     bool ok = pl_map_avframe_ex(gpu, out, pl_avframe_params(
-        .frame = frame,
+        .frame = q->frame,
         .tex = tex,
     ));
-    av_frame_free(&frame); // the mapped frame holds its own reference
-    if (!ok)
+    av_frame_free(&q->frame); // the mapped frame holds its own reference
+    if (!ok) {
         emit(1, "cannot upload a video frame to the GPU");
+        free(q); // a frame that was never mapped is not unmapped either
+    }
     return ok;
 }
 
 static void unmap_frame(pl_gpu gpu, struct pl_frame *frame, const struct pl_source_frame *src)
 {
+    struct queued *q = src->frame_data;
+#if defined(_WIN32)
+    if (q->was_enlarged) {
+        driver_give_back(q->gpu, &q->enlarged);
+        memset(frame, 0, sizeof(*frame));
+        free(q);
+        return;
+    }
+#endif
     pl_unmap_avframe(gpu, frame);
+    free(q);
 }
 
 static void discard_frame(const struct pl_source_frame *src)
 {
-    AVFrame *frame = src->frame_data;
-    av_frame_free(&frame);
+    struct queued *q = src->frame_data;
+    av_frame_free(&q->frame);
+    free(q);
 }
 
 struct pull_ctx {
     bsv_pull_fn pull;
     void *user;
+    bsv_gpu *gpu;
     bool ignore_dovi;
 };
 
@@ -3267,11 +3993,19 @@ static enum pl_queue_status pull_frame(struct pl_source_frame *out, const struct
             av_frame_remove_side_data(f.avframe, AV_FRAME_DATA_DOVI_METADATA);
             av_frame_remove_side_data(f.avframe, AV_FRAME_DATA_DOVI_RPU_BUFFER);
         }
+        // The frame travels through the queue with a note of whose it is.
+        struct queued *q = calloc(1, sizeof(*q));
+        if (!q) {
+            bsv_frame_free(f.avframe);
+            return PL_QUEUE_ERR;
+        }
+        q->frame = f.avframe;
+        q->gpu = ctx->gpu;
         *out = (struct pl_source_frame) {
             .pts = f.pts,
             .duration = f.duration,
             .first_field = pl_field_from_avframe(f.avframe),
-            .frame_data = f.avframe,
+            .frame_data = q,
             .map = map_frame,
             .unmap = unmap_frame,
             .discard = discard_frame,
@@ -3372,7 +4106,7 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     memset(stats, 0, sizeof(*stats));
     const struct pl_render_params *params = &g->opts->params;
 
-    struct pull_ctx ctx = { pull, user, g->ignore_dovi };
+    struct pull_ctx ctx = { pull, user, g, g->ignore_dovi };
     struct pl_frame_mix mix = { 0 };
     enum pl_queue_status status = pl_queue_update(g->queue, &mix, pl_queue_params(
         .pts = pts,
@@ -3416,21 +4150,29 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     // are not to be changed.
     struct pl_frame cut_frames[16];
     const struct pl_frame *cut_refs[16];
-    bool plain = !g->shape && !g->cut && !g->fill &&
-                 (ref->pixel_aspect_ratio <= 0 || fabsf(ref->pixel_aspect_ratio - 1) < 0.001f);
-    if (plain) {
+    struct pl_rect2df src = ref->crop;
+    bool plain = picture_is_plain(g, ref);
+    if (plain)
         pl_rect2df_aspect_copy_rot(&out.crop, &ref->crop, 0.0, ref->rotation);
-    } else {
-        struct pl_rect2df src;
+    else
         place_picture(g, ref, &src, &out.crop);
-        if (mix.num_frames <= 16) {
-            for (int i = 0; i < mix.num_frames; i++) {
-                cut_frames[i] = *mix.frames[i];
-                cut_frames[i].crop = src;
-                cut_refs[i] = &cut_frames[i];
-            }
-            mix.frames = cut_refs;
+#if defined(_WIN32)
+    g->window_w = out.planes[0].texture->params.w;
+    g->window_h = out.planes[0].texture->params.h;
+    // A picture the graphics driver enlarged has the size it is shown at already.
+    const struct pl_tex_params *enlarged = driver_made(g, ref) ? &ref->planes[0].texture->params : NULL;
+    if (enlarged && one_to_one(&src, &out.crop, enlarged->w, enlarged->h))
+        plain = !memcmp(&src, &ref->crop, sizeof(src));
+#endif
+    if (!plain && mix.num_frames <= 16) {
+        // The same part of every frame; they are of one size, but for a moment after the
+        // window's has changed, when the driver has enlarged some for the old and some for the new.
+        for (int i = 0; i < mix.num_frames; i++) {
+            cut_frames[i] = *mix.frames[i];
+            cut_frames[i].crop = same_part(&src, &ref->crop, &mix.frames[i]->crop);
+            cut_refs[i] = &cut_frames[i];
         }
+        mix.frames = cut_refs;
     }
     stats->interlaced = ref->first_field != PL_FIELD_NONE;
 
@@ -3473,6 +4215,13 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     if (g->frame_begun)
         g->upscaled = g->frame_upscaled;
     stats->upscaled = g->upscaler && g->upscaled;
+#if defined(_WIN32)
+    if (enlarged) {
+        stats->driver_scaled = g->driver.maker;
+        stats->driver_width = enlarged->w;
+        stats->driver_height = enlarged->h;
+    }
+#endif
     stats->new_picture = g->frame_begun;
     stats->gpu_ms = g->pass_ns / 1e6f;
     if (!pl_swapchain_submit_frame(g->sw))

@@ -297,6 +297,12 @@ jobs:
           '{"quality":"fast","upscaling":"faithful"}' | Set-Content "$here\shots\settings.json"
           Photograph "9-upscaled" 60 @("$here\clip\series\Show-02.mkv", "--show", "signal")
 
+          # The same episode with the graphics driver's own upscaler asked for. This machine
+          # has no graphics card, so there is no such driver: what is checked is that the
+          # player finds that out, says so in its log, and shows the picture scaled as before.
+          '{"quality":"fast","upscaling":"driver"}' | Set-Content "$here\shots\settings.json"
+          Photograph "9-driver" 25 @("$here\clip\series\Show-02.mkv", "--show", "signal")
+
           # The same episode with frames in between asked of the neural network. This machine
           # has no graphics card to run it on: what is checked is that the player says so in
           # its signal panel and plays on, and that the network's library loads at all.
@@ -325,6 +331,13 @@ jobs:
           # A "Signal" line is written once a frame has gone through the renderer to the panel.
           if (-not (Select-String -Path "$here\shots\9-upscaled.log" -Pattern '^Signal:.*doubled by the neural upscaler' -Quiet)) {
             throw "The upscaler did not run"
+          }
+          if (-not (Select-String -Path "$here\shots\9-driver.log" -Pattern "the graphics driver's upscaler is not used" -Quiet)) {
+            throw "The graphics driver's upscaler was not asked for"
+          }
+          if (-not (Select-String -Path "$here\shots\9-driver.log" -Pattern '^Signal:' -Quiet) -or
+              (Select-String -Path "$here\shots\9-driver.log" -Pattern '^Signal:.*by the graphics driver' -Quiet)) {
+            throw "Without a driver to scale it, the picture was not scaled the usual way"
           }
           if (-not (Select-String -Path "$here\shots\2-playing.log" -Pattern '^Signal:' -Quiet)) {
             throw "No picture reached the panel"

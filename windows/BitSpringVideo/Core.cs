@@ -282,6 +282,11 @@ internal sealed class SignalInfo
     public bool Passthrough;
     /// <summary>The picture on screen was doubled by the neural network before being fitted to the window.</summary>
     public bool Upscaled;
+    /// <summary>Or it was enlarged by the graphics driver, which was asked for its upscaler: "nvidia",
+    /// "intel", or "" when it was not; and to what size.</summary>
+    public string DriverScaled = "";
+    public int ScaledWidth;
+    public int ScaledHeight;
     /// <summary>Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
     /// "unavailable" (the method does not run on this machine).</summary>
     public string InBetween = "off";
@@ -409,8 +414,12 @@ internal sealed class SettingsInfo
     public double? DisplayPeak;
     public double ReportedPeak;
     public string Quality = "high";
-    /// <summary>"off", "faithful", "restoring": a neural network doubles pictures smaller than the window.</summary>
+    /// <summary>"off", "faithful", "restoring": a neural network doubles pictures smaller than the window.
+    /// "driver": the graphics driver's own upscaler scales them to the window instead.</summary>
     public string Upscaling = "off";
+    /// <summary>The upscaler this machine's graphics driver has: "nvidia", "intel", or "" for none,
+    /// when "driver" is not offered.</summary>
+    public string DriverUpscaler = "";
     /// <summary>"off", "fast", "neural": a frame is made between every two; and which this build can do.</summary>
     public string Interpolation = "off";
     public List<string> Interpolations = new();
