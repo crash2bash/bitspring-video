@@ -427,6 +427,12 @@ static const char *droid_software_decoder(enum AVCodecID id)
     }
 }
 
+// How many of its pictures a reader lets be held at once: the one on screen, which is kept
+// to be drawn again, two that taking the latest needs for a moment, and one to spare. Each
+// more is another picture the decoder has to have memory for, and buys nothing: at 4K and 60
+// pictures a second on a Shield, four, five and six were as even as one another.
+#define DROID_READER_HOLDS 4
+
 static struct droid_video *droid_video_open(bsv_video *v, const bsv_source *s)
 {
     const char *mime = droid_mime(v->par->codec_id);
@@ -461,7 +467,7 @@ static struct droid_video *droid_video_open(bsv_video *v, const bsv_source *s)
               droid_primaries(v->par->color_primaries) == BSV_PRIM_BT709 && !v->info.dv_profile;
     if (raise && sdr && droid_can_raise() &&
         AImageReader_newWithUsage(FFMAX(v->par->width, 16), FFMAX(v->par->height, 16), AIMAGE_FORMAT_PRIVATE,
-                                  AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, 4, &shared->reader) == AMEDIA_OK) {
+                                  AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, DROID_READER_HOLDS, &shared->reader) == AMEDIA_OK) {
         ANativeWindow *into = droid_window_for(shared);
         if (into) {
             screen = window;
@@ -911,7 +917,44 @@ struct droid_out {
     int raised_misses;  // pictures in a row that never came out of the decoder's reader
     float raised_to;    // the last such picture's peak, cd/m²; 0 when the last was not one
     float raised_most;
+    // The last such picture itself, kept so that it can be drawn again when how far highlights
+    // are raised changes while the film stands still. With it its decoder, whose reader the
+    // picture belongs to, and what it was last drawn for: the most light there is, SDR's
+    // white and the knee.
+    AImage *kept;
+    struct droid_codec *kept_of;
+    float kept_for[3];
+    // What was last asked for, drawn or not, and the drawings of the kept picture that have
+    // failed since it was: each change of setting has its own few tries.
+    float asked_for[3];
+    int kept_tries;
 };
+
+// Keep `image`, of the decoder `c`, as the picture on screen; the one kept before is let go.
+// With no image, only that.
+static void droid_keep_shown(struct droid_out *o, AImage *image, struct droid_codec *c)
+{
+    if (o->kept) {
+        AImage_delete(o->kept);
+        droid_codec_unref(o->kept_of);
+    }
+    o->kept = image;
+    o->kept_of = NULL;
+    if (image) {
+        pthread_mutex_lock(&c->lock);
+        c->refs++;
+        pthread_mutex_unlock(&c->lock);
+        o->kept_of = c;
+    }
+}
+
+static void droid_kept_for(struct droid_out *o, const struct bsv_target *target)
+{
+    o->kept_for[0] = target->max_nits;
+    o->kept_for[1] = target->expand_white;
+    o->kept_for[2] = target->expand_knee;
+    o->kept_tries = 0;
+}
 
 bsv_gpu *bsv_gpu_create_android(void *video_window, void *overlay_window, char *error, int error_len)
 {
@@ -960,6 +1003,7 @@ void bsv_gpu_destroy(bsv_gpu *g)
     struct droid_out *o = g->out;
     droid_empty_line(o);
     subs_free(g);
+    droid_keep_shown(o, NULL, NULL);
     droid_gl_free(&o->gl, o->video);
     pthread_mutex_lock(&g_droid.lock);
     if (g_droid.window == o->video) {
@@ -1048,6 +1092,9 @@ void bsv_gpu_reset(bsv_gpu *g)
     o->end = 0;
     o->shown = 0;
     o->moment = -DBL_MAX;
+    // The picture on screen is not drawn again from here on, and the next may be long in
+    // coming, or never come: the decoder has its picture back.
+    droid_keep_shown(o, NULL, NULL);
 }
 
 // Copy a layer of subtitles into the window's buffer at `rect`, made larger or smaller when
@@ -1180,12 +1227,14 @@ static int droid_show_raised(struct droid_out *o, struct droid_picture *p, int64
         int drawn = !o->gl.failed && AImage_getHardwareBuffer(image, &buffer) == AMEDIA_OK && buffer &&
                     droid_gl_draw(&o->gl, o->video, buffer, &part, at_ns, target, seconds, fresh);
         droid_gl_end(&o->gl);
-        AImage_delete(image);
         if (drawn) {
+            droid_keep_shown(o, image, c);
+            droid_kept_for(o, target);
             o->raised_to = o->gl.peak;
             o->raised_most = FFMAX(target->max_nits, o->gl.peak);
             return 1;
         }
+        AImage_delete(image);
     } else if (!broken && ++o->raised_misses < 3) {
         // Late this once: the next picture takes its place.
         return 0;
@@ -1200,6 +1249,8 @@ static int droid_show_raised(struct droid_out *o, struct droid_picture *p, int64
         droid_raise_known = 0;
         emit(2, "SDR cannot be drawn as HDR on this device: it is shown as it is");
     }
+    droid_keep_shown(o, NULL, NULL);
+    o->raised_to = 0;
     droid_gl_free(&o->gl, o->video);
     pthread_mutex_lock(&c->lock);
     if (c->codec && !c->direct && AMediaCodec_setOutputSurface(c->codec, o->video) == AMEDIA_OK)
@@ -1213,6 +1264,28 @@ static int droid_show_raised(struct droid_out *o, struct droid_picture *p, int64
     if (first)
         emit(2, "the decoder will not turn to the screen either: the film has no picture until it is opened again");
     return 1;
+}
+
+// The picture on screen once more, for a film that stands still while how far its highlights
+// are raised is changed: without this the change would show only when the film went on.
+static void droid_show_kept(struct droid_out *o, const struct bsv_target *target)
+{
+    AHardwareBuffer *buffer = NULL;
+    AImageCropRect part = { 0 };
+    AImage_getCropRect(o->kept, &part);
+    // The same picture of the same scene, with no time gone by: what was settled for the
+    // scene stands, and is carried over to the new setting.
+    int drawn = AImage_getHardwareBuffer(o->kept, &buffer) == AMEDIA_OK && buffer &&
+                droid_gl_draw(&o->gl, o->video, buffer, &part, droid_now_ns(), target, 0, 0);
+    droid_gl_end(&o->gl);
+    if (drawn) {
+        o->raised_to = o->gl.peak;
+        o->raised_most = FFMAX(target->max_nits, o->gl.peak);
+    }
+    // One that did not go up is tried again, a few times: after that the change waits for
+    // the film to go on, where a drawing that fails is dealt with.
+    if (drawn || ++o->kept_tries >= 3)
+        droid_kept_for(o, target);
 }
 
 int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target *target,
@@ -1263,12 +1336,15 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         } else {
             double wait = (o->line[0].pts - pts) / speed;
             int64_t at = now + (int64_t) (FFMAX(wait, 0) * 1e9);
-            o->raised_to = 0;
+            // A raised picture that never came up leaves the one before it on screen, and
+            // what is known of that one stands.
             int up = 1;
-            if (p->look.raised && !p->owner->direct)
+            if (p->look.raised && !p->owner->direct) {
                 up = droid_show_raised(o, p, at, target, o->line[0].duration, !o->shown);
-            else
+            } else {
                 droid_show(p, at);
+                o->raised_to = 0;
+            }
             if (up) {
                 o->look = p->look;
                 o->shown = 1;
@@ -1282,6 +1358,21 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
 
     if (!o->shown)
         return o->end && !o->waiting ? BSV_RENDER_EOF : BSV_RENDER_WAIT;
+
+    const float asked[3] = { target->max_nits, target->expand_white, target->expand_knee };
+    if (memcmp(asked, o->asked_for, sizeof(asked))) {
+        memcpy(o->asked_for, asked, sizeof(asked));
+        o->kept_tries = 0;
+    }
+    // Only while time stands still: a film that is going has its next picture on the way,
+    // and the one on screen may not even be the last one handed over. And only for another
+    // strength: with raising turned off the film is opened again without it (a film that is
+    // over is not, and keeps the picture it ended on).
+    if (!running && !stats->new_picture && o->kept && o->raised_to > 0 && !o->gl.failed &&
+        target->expand_knee > 0 &&
+        (target->max_nits != o->kept_for[0] || target->expand_white != o->kept_for[1] ||
+         target->expand_knee != o->kept_for[2]))
+        droid_show_kept(o, target);
 
     stats->subtitle_shown = droid_subtitles(g, pts - g->sub_delay);
 

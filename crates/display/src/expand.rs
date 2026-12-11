@@ -110,8 +110,9 @@ pub fn scene_peak(light: &Light, white: f32, most: f32) -> f32 {
 /// therefore let follow the pictures slowly, except where the film itself changes at once.
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
-    /// The last picture, and the peak in use, as a power of two over white.
-    last: Option<(Light, f32)>,
+    /// The last picture; the peak in use, as a power of two over white; and the most there
+    /// was to raise it to then, counted the same way.
+    last: Option<(Light, f32, f32)>,
 }
 
 /// How long the peak takes to cover most of the way to a new value within a scene, seconds.
@@ -137,12 +138,22 @@ impl Scene {
             self.last = None;
             return white;
         }
+        let room = (most / white).log2();
         let wanted = (scene_peak(light, white, most) / white).log2();
         let stops = match self.last {
-            Some((before, stops))
+            Some((before, stops, room_then))
                 if (light.mean - before.mean).abs() < CUT_MEAN
                     && (light.bright - before.bright).abs() < CUT_BRIGHT =>
             {
+                // The setting or the display has changed in the middle of a scene: the peak
+                // keeps its place between white and the most there is. That is where it
+                // would have been had the setting been so all along, so the change shows at
+                // once, on a picture that stands still as well, and nothing has to settle.
+                let stops = if room_then > 0.0 {
+                    stops * room / room_then
+                } else {
+                    stops
+                };
                 let seconds = if seconds.is_finite() {
                     seconds.clamp(0.0, 0.5)
                 } else {
@@ -153,9 +164,8 @@ impl Scene {
             }
             _ => wanted,
         };
-        // The setting may have changed since the last picture.
-        let stops = stops.clamp(0.0, (most / white).log2());
-        self.last = Some((*light, stops));
+        let stops = stops.clamp(0.0, room);
+        self.last = Some((*light, stops, room));
         white * 2f32.powf(stops)
     }
 }
@@ -248,5 +258,32 @@ mod tests {
         scene.next(&DARK_WITH_A_LAMP, 0.04, 203.0, 1015.0);
         let peak = scene.next(&DARK_WITH_A_LAMP, 0.04, 203.0, 406.0);
         assert!(peak <= 406.0 + 0.5, "{peak}");
+    }
+
+    #[test]
+    fn a_change_of_setting_shows_at_once_and_keeps_the_scene() {
+        // A scene that is settling: half way between two answers.
+        let mut scene = Scene::new();
+        let glint = Light {
+            mean: 0.3,
+            bright: 0.03,
+            top: 0.0,
+        };
+        let more = Light {
+            mean: 0.32,
+            bright: 0.15,
+            top: 0.0,
+        };
+        scene.next(&glint, 0.04, WHITE, WHITE * 3.0);
+        let before = scene.next(&more, 0.04, WHITE, WHITE * 3.0);
+        // The same picture again, standing still, with more to raise to: brighter, not
+        // dimmer, and by as much as the setting grew.
+        let after = scene.next(&more, 0.0, WHITE, WHITE * 5.0);
+        assert!(after > before, "{before} -> {after}");
+        let share = |peak: f32, most: f32| (peak / WHITE).log2() / (most / WHITE).log2();
+        assert!((share(after, WHITE * 5.0) - share(before, WHITE * 3.0)).abs() < 1e-4);
+        // And back again is back where it was.
+        let back = scene.next(&more, 0.0, WHITE, WHITE * 3.0);
+        assert!((back - before).abs() < 0.01, "{before} -> {back}");
     }
 }
