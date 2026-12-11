@@ -45,8 +45,19 @@ Early. What works today, on the Mac:
   from one rate to another directly when a film of another rate follows. The change is made
   for this program alone, so the system undoes it even if the player is killed
   (`crates/display/src/modes.rs`). Only the rate changes: size, scaling and HDR stay, and a
-  mode that turns out not to run at the rate it is called by, or takes HDR away, is left
-  again and not tried twice. `--displays` says what each display would be run at; a line
+  mode that turns out not to run at the rate it is called by, takes HDR away or will not be
+  changed to is not used again, by that film or any other, while the display's other modes
+  still are: with 100 Hz gone a film at 25 frames gets 50. What the display is made to suit
+  is the pictures shown, the film's frames at the speed it is played at: film at 24 a
+  quarter faster is 30 pictures a second, and a change of speed is decided for again. A
+  display that will not go back to its own rate is not said to be back: it is asked again
+  after two seconds and then twice as long each time, the film stopped for each asking and
+  let go at once when nothing came of it. One that the system's settings have put in
+  another mode meanwhile is left as they have it for as long as the same film plays at the
+  same speed, and HDR that changed with their mode is not held against ours. A mode is
+  remembered by the system's own number for it, so one refused at one size says nothing of
+  the same rate at another (all of this has tests, with a display stood in for, and has
+  not been seen to happen). `--displays` says what each display would be run at; a line
   beginning `Refresh:` says what was done as a film plays. Seen on a 4K monitor at 120 Hz
   (PG32UCDP): a film at 50 frames sent it to 100 Hz, two refreshes a picture, and back to
   120 at the end, on leaving full screen and on quitting; a film at 23.976 left it alone,
