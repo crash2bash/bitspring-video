@@ -58,6 +58,7 @@ struct Bridge {
     machine: *mut JavaVM,
     class: jclass,
     plain_channels: jmethodID,
+    accepts: jmethodID,
     open: jmethodID,
     write: jmethodID,
     play: jmethodID,
@@ -109,6 +110,7 @@ pub unsafe fn connect(env: *mut c_void, class: *mut c_void) -> Result<(), Error>
             machine,
             class,
             plain_channels: method(c"plainChannels", c"()I")?,
+            accepts: method(c"accepts", c"(III)Z")?,
             open: method(c"open", c"(IIIZ)I")?,
             write: method(c"write", c"(ILjava/nio/ByteBuffer;II)I")?,
             play: method(c"play", c"(I)V")?,
@@ -296,6 +298,33 @@ pub fn forced() -> bool {
     unsafe {
         __system_property_get(c"debug.bsv.passthrough".as_ptr(), value.as_mut_ptr());
         CStr::from_ptr(value.as_ptr()).to_bytes() == b"force"
+    }
+}
+
+/// Whether what is connected says now that it takes `encoding` undecoded. Opens nothing, so
+/// it may be asked every few seconds: how a stream decoded because the output would not
+/// have it learns that it would now (a receiver switched on, HDMI renegotiated at last).
+pub fn accepts(encoding: Encoding, rate: u32, channels: u16) -> bool {
+    let Some((bridge, env)) = java() else {
+        return false;
+    };
+    let arguments = [
+        jvalue {
+            i: encoding as jint,
+        },
+        jvalue { i: rate as jint },
+        jvalue {
+            i: channels as jint,
+        },
+    ];
+    // SAFETY: `accepts` takes three ints and returns a boolean.
+    unsafe {
+        let Some(call) = (**env).CallStaticBooleanMethodA else {
+            return false;
+        };
+        let answer = call(env, bridge.class, bridge.accepts, arguments.as_ptr());
+        forget_exception(env);
+        answer != 0
     }
 }
 
