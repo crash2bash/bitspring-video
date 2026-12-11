@@ -117,7 +117,14 @@ Early. What works today, on the Mac:
   with the restoring network 34.49 dB and 70.0, against 34.40 and 69.0 with ArtCNN's
   restoring weights, and 34.47 and 64.6. The weights never saw those frames, but how crisply
   the networks draw (a network trained to the truth alone is nearer to it by PSNR and lower
-  by VMAF than ArtCNN's) was settled with them in view. The time is that of ArtCNN's small
+  by VMAF than ArtCNN's) was settled with them in view. Eighteen frames fetched afterwards,
+  which settled nothing (ten of Netflix's 4K clips, eight camera clips at 1080p), bore out
+  the first of the three and not the others: doubled, 40.04 dB and 96.9 against 39.90 and
+  96.1; a third larger, 44.36 dB and 98.8 against 44.86 and 98.4, with Lanczos at 45.18 and
+  95.5; the low-bitrate file, 33.32 dB and 72.9 against 33.33 and 72.0. Where a camera's
+  picture is sharp to the pixel (leaves against the sky, lettering) a network draws more
+  than was there, and ours more than ArtCNN's: on three such frames it is 1 to 4 dB behind,
+  and on most of the rest ahead. The time is that of ArtCNN's small
   network, whichever the weights: 7.2 ms a picture from 1080p to 4K, 7.9 ms to 2560x1440.
   What the network doubled is brought down with Lanczos, unless `--render` names another
   filter: the renderer's soft one for making pictures smaller gave VMAF 94.5 there, less than

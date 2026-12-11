@@ -71,6 +71,24 @@ doubled (x2) and the restoring one on a picture doubled after x264 at crf 30 (q3
 | the same as HDR10 (PQ, 10 bits, made from the SDR frames) | x2 | 42.30, 95.58 | 42.09, 94.94 | 41.46, 90.31 |
 | 4 of Big Buck Bunny (in the set `dev`) | x2 | 48.55, 97.47 | 47.64, 96.46 | 47.73, 92.67 |
 | | q30 | 39.04, 71.42 | 38.86, 70.05 | 38.91, 66.41 |
+| 18 fetched afterwards, which settled nothing | x2 | 40.04, 96.92 | 39.90, 96.06 | 38.76, 89.87 |
+| | x1.33 | 44.36, 98.76 | 44.86, 98.37 | 45.18, 95.51 |
+| | q30 | 33.32, 72.88 | 33.33, 72.04 | 33.35, 66.01 |
+
+The last three rows are the ones to go by, and they are not a clean win. The eighteen are
+ten of Netflix's 4K clips at Xiph (BoxingPractice, Dancers, DrivingPOV, RitualDance,
+RollerCoaster, SquareAndTimelapse, Tango, ToddlerFountain, TunnelFlag, WindAndNature) and
+eight camera clips at 1080p (aspen, controlled_burn, red_kayak, rush_field_cuts, snow_mnt,
+speed_bag, touchdown_pass, west_wind_easy), the middle frame of each. On the ten, which are
+4K made smaller as our training pictures were, ours is ahead by PSNR on nine when doubling.
+On the eight, which are a camera's own 1080p and sharp to the pixel, it is behind on five,
+and far behind where the picture is leaves or lettering: aspen 32.81 dB against 34.08 doubled
+and 35.75 against 39.53 a third larger (Lanczos: 33.34 and 42.76); west_wind_easy 36.75
+against 38.91 a third larger (Lanczos 43.25). The network trained to the truth alone
+(`a-clean.pt`) does the same there (36.44 and 37.10), so it is not `--crisp` but what the
+networks were trained on: every truth was a larger master made smaller, or a soft one, and
+none was a camera's picture with detail and noise at the size of a pixel. That is the next
+thing to put right: such pictures among the truths, and another set of frames to judge by.
 
 The restoring network is not for a clean picture: there it is further from the truth than
 Lanczos by PSNR (39.02 dB against 39.65 on the twenty frames), as ArtCNN's is (38.93). Both
