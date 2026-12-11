@@ -804,6 +804,9 @@ struct Shared {
     /// The output was offered one and would not have it: not offered again for this file,
     /// or every seek would stop the sound to ask.
     pass_on_refused: AtomicBool,
+    /// The refusal came from the output saying it takes no such stream, which it may say
+    /// otherwise later (see [`offer_again`]), not from its losing the stream again and again.
+    pass_on_retry: AtomicBool,
     /// An output that took the stream undecoded was lost, most likely to the television
     /// renegotiating HDMI for a new refresh rate or HDR: until this moment (in milliseconds
     /// since `began`; 0 for none) an output opened may wait for what is connected to say again
@@ -835,6 +838,7 @@ impl Shared {
             clear_speech: AtomicBool::new(false),
             pass_on: AtomicBool::new(false),
             pass_on_refused: AtomicBool::new(false),
+            pass_on_retry: AtomicBool::new(false),
             pass_on_settling_until: AtomicU64::new(0),
             reading_for: AtomicU64::new(0),
             reading_since: AtomicU64::new(0),
@@ -1033,6 +1037,10 @@ enum FromReader {
     Device(SoundSetup),
     /// The chosen output went away while playing.
     DeviceLost,
+    /// The output takes the stream undecoded again, which it would not before: the sound is
+    /// to be opened again, to hand it on. (Only Android's output hands a stream on.)
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    PassOnAgain,
     /// A font that came with a subtitle file.
     Font { name: String, data: Vec<u8> },
 }
@@ -1278,6 +1286,12 @@ impl SoundPath {
             }
         }
         shared.pass_on_refused.store(true, Ordering::Relaxed);
+        // Asked again later only when the output said it takes no such stream: one that says
+        // it does and then will not open would be opened again and again for nothing.
+        let says_no = !passable(track).into_iter().any(|encoding| {
+            bsv_audio::android::accepts(encoding, track.sample_rate, track.channels as u16)
+        });
+        shared.pass_on_retry.store(says_no, Ordering::Relaxed);
         None
     }
 
@@ -1784,6 +1798,7 @@ fn tell_if_lost(
                 "[warn] sound: the output keeps losing the stream handed on: decoded here instead"
             );
             shared.pass_on_refused.store(true, Ordering::Relaxed);
+            shared.pass_on_retry.store(false, Ordering::Relaxed);
         } else {
             let until = shared.began.elapsed() + PASS_ON_SETTLING;
             shared
@@ -1792,6 +1807,75 @@ fn tell_if_lost(
         }
     }
     let _ = news.send(FromReader::DeviceLost);
+}
+
+/// How often a stream decoded because the output would not take it undecoded asks whether
+/// it would now, and how many times in one film the sound is opened again on a yes: an
+/// output that says yes and then will not open (or loses the stream at once) is not asked
+/// for ever, each time stopping the sound.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const ASK_AGAIN: Duration = Duration::from_secs(2);
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const OFFERS_AGAIN: u32 = 3;
+
+/// While the stream is decoded here only because the output said it took no such stream, ask
+/// it now and then whether it does now (a receiver switched on late, HDMI that took longer
+/// than [`PASS_ON_SETTLING`] to settle); on a yes, have the sound opened again to hand it on.
+/// The no it said is the starting point: a yes is a change.
+/// `asked`: when it was last asked; `offered`: how often the sound was opened again so.
+#[cfg(target_os = "android")]
+fn offer_again(
+    sound: &Option<SoundPath>,
+    from: &Source,
+    asked: &mut Option<Instant>,
+    offered: &mut u32,
+    news: &Sender<FromReader>,
+    shared: &Shared,
+) {
+    let refused = shared.pass_on_refused.load(Ordering::Relaxed)
+        && shared.pass_on_retry.load(Ordering::Relaxed);
+    // Not while the silence before a track that begins after the picture is still going out:
+    // a stream handed on cannot be given that, and the picture would jump to where it begins.
+    let decoded = sound
+        .as_ref()
+        .is_some_and(|path| !path.passed_on && path.silence == 0);
+    if !refused || !decoded || *offered >= OFFERS_AGAIN {
+        *asked = None;
+        return;
+    }
+    // From the moment of the refusal: the output said no then.
+    let Some(last) = *asked else {
+        *asked = Some(Instant::now());
+        return;
+    };
+    if last.elapsed() < ASK_AGAIN {
+        return;
+    }
+    *asked = Some(Instant::now());
+    // Would it be handed on at all, the refusal aside: the user lets it, and nothing is asked
+    // of the sound that only decoding can do.
+    let allowed = shared.pass_on.load(Ordering::Relaxed)
+        && !shared.night.load(Ordering::Relaxed)
+        && (shared.speed() - 1.0).abs() < 1e-3;
+    let Some(track) = from.audio_info().filter(|_| allowed) else {
+        return;
+    };
+    let rate = track.sample_rate;
+    let Some(encoding) = passable(&track)
+        .into_iter()
+        .find(|&encoding| bsv_audio::android::accepts(encoding, rate, track.channels as u16))
+    else {
+        return;
+    };
+    eprintln!(
+        "[info] sound: the output takes {} again: handed on from here",
+        encoding.name()
+    );
+    *offered += 1;
+    *asked = None;
+    shared.pass_on_refused.store(false, Ordering::Relaxed);
+    shared.pass_on_retry.store(false, Ordering::Relaxed);
+    let _ = news.send(FromReader::PassOnAgain);
 }
 
 fn tend(
@@ -2009,6 +2093,9 @@ fn read_loop(mut source: Source, reading: Reading) {
     let mut lost_told = false;
     // Outputs for a stream handed on that were lost soon after opening, one after the other.
     let mut quick_losses = 0u32;
+    // Asking a refusing output again whether it takes the stream undecoded (see `offer_again`).
+    #[cfg(target_os = "android")]
+    let (mut pass_on_asked, mut pass_on_offered) = (None::<Instant>, 0u32);
     let mut subtitles = open_subtitles(&source, generation, &news);
     let mut subtitles2 = open_second_subtitles(&source, generation, &news);
 
@@ -2020,6 +2107,15 @@ fn read_loop(mut source: Source, reading: Reading) {
         // Sound held back while the device was full moves on with every packet read.
         tend(&mut sound, &mut outside, start, generation, &shared);
         tell_if_lost(&sound, &mut lost_told, &mut quick_losses, &news, &shared);
+        #[cfg(target_os = "android")]
+        offer_again(
+            &sound,
+            outside.as_ref().map_or(&source, |file| &file.source),
+            &mut pass_on_asked,
+            &mut pass_on_offered,
+            &news,
+            &shared,
+        );
         let command = if idle {
             // Nothing left to read of the video, but the end of the sound may still be
             // waiting, and a sound file goes on being read.
@@ -2975,6 +3071,7 @@ fn render_loop(
                     if wanted != shared.pass_on.swap(wanted, Ordering::Relaxed) {
                         // Asked for again, the output is offered the stream again.
                         shared.pass_on_refused.store(false, Ordering::Relaxed);
+                        shared.pass_on_retry.store(false, Ordering::Relaxed);
                         // The sound is opened again from here, the other way.
                         jump = Some((timeline.position(), None, None, None));
                     }
@@ -2988,10 +3085,13 @@ fn render_loop(
                     }
                 }
                 Ok(Command::SetSoundDevice(wanted)) => {
+                    // Where playback is, read before the reading thread lets go of the old
+                    // output and the clock it tells.
+                    let here = timeline.position();
                     let _ = reader_commands.send(ReaderCommand::Device(wanted));
                     // The sound starts again from here through the new output.
                     if sound.is_some() {
-                        jump = Some((timeline.position(), None, None, None));
+                        jump = Some((here, None, None, None));
                     }
                 }
                 Ok(Command::SetPicture(wanted)) => {
@@ -3348,6 +3448,7 @@ fn render_loop(
                     eprintln!("[warn] the sound output went away: playing through the system's");
                     pending.push_back(Command::SetSoundDevice(None));
                 }
+                FromReader::PassOnAgain => pending.push_back(Command::SetSoundDevice(None)),
             }
         }
         // Towards the level wanted at 6 dB a second: a change heard as a turn of the knob,

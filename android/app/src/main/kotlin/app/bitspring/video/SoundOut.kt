@@ -115,6 +115,26 @@ object SoundOut {
         else -> 48_000
     }
 
+    /** The channel counts a track is opened with, in the order tried. */
+    private fun counts(encoding: Int, channels: Int): List<Int> = when {
+        encoding == AudioFormat.ENCODING_PCM_FLOAT -> listOf(channels)
+        // A stream with Atmos is objects, not channels: it is offered as the widest bed the
+        // output takes.
+        encoding == AudioFormat.ENCODING_E_AC3_JOC -> listOf(8, 6)
+        channels in 3..5 -> listOf(6)
+        channels == 7 -> listOf(8)
+        else -> listOf(channels)
+    }
+
+    /**
+     * Whether what is connected says now that it takes this stream undecoded, in a form
+     * [open] would offer it in. Opens nothing: cheap enough to ask every few seconds.
+     */
+    @JvmStatic
+    @Synchronized
+    fun accepts(encoding: Int, sampleRate: Int, channels: Int): Boolean =
+        counts(encoding, channels).any { takes(encoding, sampleRate, it) }
+
     /**
      * Open the track. [encoding] is AudioFormat's number: ENCODING_PCM_FLOAT for decoded
      * sound, or the stream's own to hand it on undecoded, which succeeds only where what is
@@ -128,16 +148,7 @@ object SoundOut {
         track?.release()
         track = null
         val plain = encoding == AudioFormat.ENCODING_PCM_FLOAT
-        // A stream with Atmos is objects, not channels: it is offered as the widest bed the
-        // output takes.
-        val counts = when {
-            plain -> listOf(channels)
-            encoding == AudioFormat.ENCODING_E_AC3_JOC -> listOf(8, 6)
-            channels in 3..5 -> listOf(6)
-            channels == 7 -> listOf(8)
-            else -> listOf(channels)
-        }
-        for (count in counts) {
+        for (count in counts(encoding, channels)) {
             if (!plain && !force && !takes(encoding, sampleRate, count)) continue
             val made = try {
                 val wanted = format(encoding, sampleRate, count)
