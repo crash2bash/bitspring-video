@@ -1257,7 +1257,7 @@ impl App {
                     if status.stats.upscaled {
                         ", upscaled"
                     } else if status.stats.driver_scaled.is_some() {
-                        ", scaled by the graphics driver"
+                        ", scaled by the graphics driver, whose time is not in that"
                     } else {
                         ""
                     },

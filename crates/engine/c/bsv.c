@@ -3355,6 +3355,9 @@ DEFINE_GUID(BSV_INTEL_VPE_INTERFACE, 0xedd1d4b9, 0x8659, 0x4cbc, 0xa4, 0xd6, 0x9
 // The largest picture given to it, lying or standing.
 #define BSV_DRIVER_MAX_LONG 2560
 #define BSV_DRIVER_MAX_SHORT 1440
+// The most the enlarged picture may be, in windows: a picture that fills the window is
+// larger than it (a 4:3 one across a 32:9 screen, 2.7 times).
+#define BSV_DRIVER_WINDOWS 3
 
 static HRESULT driver_ask_nvidia(ID3D11VideoContext *context, ID3D11VideoProcessor *processor, bool on)
 {
@@ -3569,6 +3572,10 @@ void bsv_gpu_set_driver_upscaler(bsv_gpu *g, int on)
     g->driver.wanted = on != 0;
     // Asked again, the driver is tried again.
     g->driver.refused = false;
+    // Switched off, nothing kept for it is of use: the processor and the spare textures go
+    // now, and the pictures still in the queue free theirs as they leave it.
+    if (!on)
+        driver_drop_processor(g);
 }
 
 // Whether a decoded picture is one the driver is given: see the list at the top.
@@ -3840,6 +3847,12 @@ static bool driver_map(struct queued *q, struct pl_frame *out)
     // What the renderer would make of the decoded picture, and where it would put it.
     pl_frame_from_avframe(out, f);
     bool bt601 = out->repr.sys == PL_COLOR_SYSTEM_BT_601;
+    // A picture that does not say which primaries it has is taken by the renderer for an SD or
+    // an HD one by its size. It is about to be given a larger one: decide by the size decoded.
+    if (!out->color.primaries)
+        out->color.primaries = pl_color_primaries_guess(f->width, f->height);
+    // The shape of the whole picture, pixels that are not square counted.
+    double own_shape = (double) f->width * (out->pixel_aspect_ratio > 0 ? out->pixel_aspect_ratio : 1) / f->height;
     if ((!bt601 && out->repr.sys != PL_COLOR_SYSTEM_BT_709) || out->rotation != PL_ROTATION_0 ||
         pl_color_space_is_hdr(&out->color))
         return false;
@@ -3858,6 +3871,14 @@ static bool driver_map(struct queued *q, struct pl_frame *out)
     int w = (int) lround((double) f->width * shown_w / part_w) & ~1;
     int h = (int) lround((double) f->height * shown_h / part_h) & ~1;
     if (w < f->width || h < f->height || (w == f->width && h == f->height))
+        return false;
+    // Filling the window, or cut to a shape, the whole picture is larger than the window, and
+    // by any amount: past what the device has textures for, or several windows' worth of
+    // memory for each picture, this placing is not one for the driver. Not a refusal: the next
+    // placing may be.
+    int most = (int) g->gpu->limits.max_tex_2d_dim;
+    if (w > most || h > most ||
+        (int64_t) w * h > (int64_t) BSV_DRIVER_WINDOWS * g->window_w * g->window_h)
         return false;
 
     if (!driver_ready(g, f->width, f->height))
@@ -3881,8 +3902,10 @@ static bool driver_map(struct queued *q, struct pl_frame *out)
         return driver_refuses(g, "the video processor failed", hr);
     }
 
-    // The same picture, larger: two planes as NV12 has them, square pixels (the scaling made
-    // them so), nothing cut away.
+    // The same picture, larger: two planes as NV12 has them, nothing cut away. Its pixels
+    // are square, the scaling made them so; unless another shape was asked for, and then the
+    // picture has that shape now and its pixels say what its own is, for when the asking stops
+    // while this picture is still on screen.
     out->num_planes = 2;
     out->planes[0] = (struct pl_plane) {
         .texture = p.planes[0],
@@ -3897,7 +3920,7 @@ static bool driver_map(struct queued *q, struct pl_frame *out)
     pl_frame_set_chroma_location(out, PL_CHROMA_LEFT);
     out->repr.bits = (struct pl_bit_encoding) { .sample_depth = 8, .color_depth = 8 };
     out->crop = (struct pl_rect2df) { 0, 0, (float) w, (float) h };
-    out->pixel_aspect_ratio = 1;
+    out->pixel_aspect_ratio = g->shape > 0 ? (float) (own_shape * h / w) : 1;
     out->user_data = NULL;
     d->live[d->lives++] = p.planes[0];
     q->enlarged = p;
