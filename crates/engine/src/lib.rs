@@ -1278,17 +1278,21 @@ pub enum Quality {
 }
 
 /// A neural network that doubles a picture smaller than the window before the renderer fits
-/// it there: ArtCNN (see `shaders/artcnn`), as shaders the renderer runs on the GPU.
+/// it there, as shaders the renderer runs on the GPU (see `shaders/film`).
 ///
-/// Of the network's two sizes this is the small one (C4F16). The large one (C4F32) was tried
-/// on 2026-11-25: on an M4 Max it took four seconds to compile at every start and three to
-/// four times as long for each picture, too long for 60 pictures a second at 1080p, and the
-/// two could not be told apart on the pictures compared.
+/// The network has the size and shape of ArtCNN's small one (C4F16), whose own weights the
+/// player used until 2026-12-11 (`shaders/artcnn`); these weights are ours, trained on film
+/// where ArtCNN's are trained on drawings (`scripts/upscale-train`). The large one (C4F32)
+/// was tried on 2026-11-25: on an M4 Max it took four seconds to compile at every start and
+/// three to four times as long for each picture, too long for 60 pictures a second at 1080p,
+/// and the two could not be told apart on the pictures compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Upscaler {
-    /// Trained on clean pictures: adds nothing of its own.
+    /// Trained on film frames made smaller by one scaler or another: as near to the master
+    /// as it can tell.
     Faithful,
-    /// Trained on blurred, noisy, compressed pictures: also takes those faults away.
+    /// Trained on the same frames after x264, x265 and SVT-AV1 went over them: also takes
+    /// what an encoder left away.
     Restoring,
 }
 
@@ -1298,10 +1302,10 @@ impl Upscaler {
             // A zero after each: with messages at their fullest the renderer prints the text it
             // was given as far as the next zero, which without this lay well past its end.
             Upscaler::Faithful => {
-                concat!(include_str!("../shaders/artcnn/ArtCNN_C4F16.glsl"), "\0")
+                concat!(include_str!("../shaders/film/Film_C4F16.glsl"), "\0")
             }
             Upscaler::Restoring => {
-                concat!(include_str!("../shaders/artcnn/ArtCNN_C4F16_DS.glsl"), "\0")
+                concat!(include_str!("../shaders/film/Film_C4F16_Restoring.glsl"), "\0")
             }
         }
     }

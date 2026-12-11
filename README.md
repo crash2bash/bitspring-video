@@ -98,25 +98,38 @@ Early. What works today, on the Mac:
 - The picture's brightness, contrast and saturation, in the settings, from −100 to +100 each,
   with a way back to the picture as made; applied by libplacebo as it draws, to SDR and HDR
   alike, at once and while paused
-- Upscaling by a small neural network ([ArtCNN](https://github.com/Artoriuz/ArtCNN)), on from
-  the start on the Mac and off until switched on in settings on Windows (where its shaders
-  take twenty seconds to compile the first time, and it has not been judged on a real
-  graphics card): a picture smaller than the window is doubled before it is fitted
-  there, either as it is or with what compression left taken away. The signal panel says when
-  it is at work. Tried on SDR and HDR10 at 1080p. Measured with `scripts/upscale-check.sh` on
-  twenty film frames, by VMAF (an M4 Max, 2026-12-11): a picture doubled (540p back to 1080p,
-  as 1080p is on a 4K screen) 94.6 against 89.9 for Lanczos, and 1080p to 4K takes 7.5 ms a
-  picture; a picture made a third larger (as 1080p is on a 2560x1440 or a laptop's screen),
-  where the doubled picture is brought down again, 97.8 against 95.2; a low-bitrate file
-  (x264, crf 30) 69.0 with the restoring network against 64.6. What the network doubled is
-  brought down with Lanczos, unless `--render` names another filter: the renderer's soft one
-  for making pictures smaller gave 94.0 there, less than no network at all. HDR10's signal
-  gains what SDR does. A graphics card that does not keep up with the network (refreshes
-  missed three seconds on end) goes on without it for that video, and the panel says so; if
-  that proves no smoother, the network was not what held it up, and comes back. The network
-  was chosen again that day against some twenty other ways (ArtCNN's larger and newer ones,
-  CuNNy, Anime4K, RAVU, the Mac's own scaler in VideoToolbox): none gave a better picture
-  for its time on film, and those four to six times heavier gave the same one
+- Upscaling by a small neural network of the player's own, on from the start on the Mac and
+  off until switched on in settings on Windows (where its shaders take twenty seconds to
+  compile the first time, and it has not been judged on a real graphics card): a picture
+  smaller than the window is doubled before it is fitted there, either as it is or with what
+  compression left taken away. The signal panel says when it is at work. The network has the
+  size and shape of [ArtCNN](https://github.com/Artoriuz/ArtCNN)'s small one (C4F16: twelve
+  thousand numbers, at work on luma alone) and is run as that one is; its weights are ours,
+  trained on film where ArtCNN's are trained on drawings (`scripts/upscale-train`: frames of
+  Tears of Steel and Sintel and of six clips in the public domain, made smaller twelve ways
+  and, for the restoring network, put through x264, x265 and SVT-AV1). Measured with
+  `scripts/upscale-check.sh` on twenty frames of other films, as PSNR of luma and VMAF (an
+  M4 Max, 2026-12-11): a picture doubled (540p back to 1080p, as 1080p is on a 4K screen)
+  40.41 dB and 95.6, against 40.11 and 94.6 with ArtCNN's weights and 39.65 and 89.9 for
+  Lanczos; a picture made a third larger (as 1080p is on a
+  2560x1440 or a laptop's screen), where the doubled picture is brought down again, 44.82 dB
+  and 98.2, against 44.60 and 97.8, and 44.53 and 95.2; a low-bitrate file (x264, crf 30)
+  with the restoring network 34.49 dB and 70.0, against 34.40 and 69.0 with ArtCNN's
+  restoring weights, and 34.47 and 64.6. The weights never saw those frames, but how crisply
+  the networks draw (a network trained to the truth alone is nearer to it by PSNR and lower
+  by VMAF than ArtCNN's) was settled with them in view. The time is that of ArtCNN's small
+  network, whichever the weights: 7.2 ms a picture from 1080p to 4K, 7.9 ms to 2560x1440.
+  What the network doubled is brought down with Lanczos, unless `--render` names another
+  filter: the renderer's soft one for making pictures smaller gave VMAF 94.5 there, less than
+  no network at all. The same frames as HDR10 (10 bits, PQ, made from the SDR ones) gain
+  what SDR does: 42.30 dB against 42.09 with ArtCNN's weights and 41.46 for Lanczos. Played
+  on the Mac in SDR at 540p; HDR10 was played with ArtCNN's weights, not yet with ours. A
+  graphics card that does not keep up with the network (refreshes missed three seconds on
+  end) goes on without it for that video, and the panel says so; if that proves no smoother,
+  the network was not what held it up, and comes back. ArtCNN's small network was chosen
+  that day against some twenty other ways (ArtCNN's larger and newer ones, CuNNy, Anime4K,
+  RAVU, the Mac's own scaler in VideoToolbox): none gave a better picture for its time on
+  film, and those four to six times heavier gave the same one
 - Frames in between, off until switched on in settings: a video at up to 30 pictures a second
   gets one made between every two (25 become 50). Two ways to choose from: the system's
   (VideoToolbox, the Mac only; 8-bit pictures up to 1920x1080, about 15 ms each), and a
@@ -367,8 +380,14 @@ the signal panel offers the choice, and it is remembered.
 - `crates/display`: what the display can do (EDID parser, macOS and Windows queries) and the
   policy that picks the output signal. Pure Rust, tested.
 - `crates/engine`: decoding (FFmpeg) and rendering (libplacebo over Vulkan; MoltenVK on the Mac).
-  A small C bridge in `c/`, a safe Rust API on top. `shaders/artcnn` holds the upscaler's
-  shaders as they are in ArtCNN at commit 0837e53, with its licence (MIT) beside them; `rife`
+  A small C bridge in `c/`, a safe Rust API on top. `shaders/film` holds the upscaler's two
+  shaders. Their weights are ours, under the player's licence, made by `scripts/upscale-train`
+  from frames of Tears of Steel ((CC) Blender Foundation | mango.blender.org) and Sintel
+  (© copyright Blender Foundation | durian.blender.org), both under Creative Commons
+  Attribution 3.0, and of six clips in the public domain; the network's shape and the
+  shaders' code are ArtCNN's (MIT), whose notice each file carries. `shaders/artcnn` holds
+  ArtCNN's own two as they are at commit 0837e53, with its licence beside them: the player
+  used them until 2026-12-11, and `scripts/upscale-check.sh` holds ours against them. `rife`
   holds the model that makes frames in between and the one layer of it ncnn lacks (MIT).
 - `crates/audio`: sound output and the playback clock. On Android that is the system's
   AudioTrack (`src/android.rs`), held for it by the application's `SoundOut`.
@@ -396,7 +415,8 @@ the signal panel offers the choice, and it is remembered.
   television's side makes on an address before it connects.
 - `scripts/`: builds the application bundle and gathers its libraries; `sync-check.sh` records
   the player's window with its sound and measures how far a flash is from its beep;
-  `upscale-check.sh` measures what the upscaling network gives over the renderer's filters.
+  `upscale-check.sh` measures what the upscaling network gives over the renderer's filters
+  and over ArtCNN's weights, and `upscale-train/` is what trained it, with a README of its own.
   `scripts/android/` builds the libraries, the core and the application for Android.
 - `assets/icon/`: the app's icon and the script that draws it; and the script that draws the
   pictures for video files and playlists, one for each format with the format's name on it. A file wears one

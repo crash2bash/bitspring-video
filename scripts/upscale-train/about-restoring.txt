@@ -1,0 +1,11 @@
+BitSpring Video's upscaler for film, the restoring one: luma doubled, and what an encoder
+did to it on the way taken out, as far as a network of this size can.
+
+The weights are BitSpring Video's own, under the MIT licence at the top of its repository.
+They were trained by scripts/upscale-train on 2026-12-11 on frames of Tears of Steel,
+(CC) Blender Foundation | mango.blender.org, and of Sintel, (c) copyright Blender Foundation |
+durian.blender.org, both under the Creative Commons Attribution 3.0 licence, and on six clips
+that are in the public domain.
+
+The network's shape and the code of this shader are those of ArtCNN C4F16
+(https://github.com/Artoriuz/ArtCNN), whose notice follows.

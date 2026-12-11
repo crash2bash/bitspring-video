@@ -233,7 +233,7 @@ public sealed partial class MainWindow
             {
                 var size = $"{v.Width * 2} × {v.Height * 2}";
                 yield return (L("Scaling", "Масштаб"),
-                    L($"Doubled to {size} by a neural network (ArtCNN)", $"Удвоено до {size} нейросетью (ArtCNN)"));
+                    L($"Doubled to {size} by a neural network", $"Удвоено до {size} нейросетью"));
             }
             else if (s.Signal?.UpscalingSlow == true)
             {

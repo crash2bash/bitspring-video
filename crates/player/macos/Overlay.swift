@@ -772,7 +772,7 @@ private struct SignalPanel: View {
                 let size = "\(v.width * 2) × \(v.height * 2)"
                 out.append((
                     L("Scaling", "Масштаб"),
-                    L("Doubled to \(size) by a neural network (ArtCNN)", "Удвоено до \(size) нейросетью (ArtCNN)")))
+                    L("Doubled to \(size) by a neural network", "Удвоено до \(size) нейросетью")))
             } else if status.signal?.upscalingSlow == true {
                 out.append((
                     L("Scaling", "Масштаб"),

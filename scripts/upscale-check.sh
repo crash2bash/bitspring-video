@@ -16,19 +16,23 @@
 #           was done before 2026-12-11, with the presets' filter for making a picture smaller
 #   x2 q30  as x2, through x264 at crf 30: a low-bitrate file
 #
-# and for each: Lanczos, the renderer's best filter (ewa_lanczossharp), and the two networks
-# of the settings. The last column is not of those pictures but of the real thing: what one
-# picture takes on the GPU from 1920x1080 to 3840x2160 (x2) or to 2560x1440 (x1.33).
+# and for each: Lanczos, the renderer's best filter (ewa_lanczossharp), the two networks of
+# the settings (crates/engine/shaders/film, trained by scripts/upscale-train), and ArtCNN's
+# two, which the player used until 2026-12-11 and ours are held against. The last column is
+# not of those pictures but of the real thing: what one picture takes on the GPU from
+# 1920x1080 to 3840x2160 (x2) or to 2560x1440 (x1.33).
 #
 # FRAMES: first frames of https://media.xiph.org/video/derf/y4m/ (crowd_run_1080p50.y4m and
-# the like, or Netflix_*_4096x2160_*.y4m), frames of https://media.xiph.org/tearsofsteel/tearsofsteel-1080-png/.
+# the like, or Netflix_*_4096x2160_*.y4m). Not frames of Tears of Steel or Sintel: our networks
+# were trained on those films, and a picture a network has seen says nothing of the next one.
 #   ffmpeg -i https://media.xiph.org/video/derf/y4m/crowd_run_1080p50.y4m -frames:v 1 crowd_run.png
 #
 # Needs ffmpeg with libx264 and libvmaf, and libplacebo and Vulkan through pkg-config.
 set -euo pipefail
-[ $# -gt 0 ] || { sed -n '2,27p' "$0"; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,30p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
-shaders=$here/../crates/engine/shaders/artcnn
+film=$here/../crates/engine/shaders/film
+artcnn=$here/../crates/engine/shaders/artcnn
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cc -O2 "$here/upscale-check/upbench.c" $(pkg-config --cflags --libs libplacebo vulkan) -o "$work/upbench"
@@ -50,14 +54,16 @@ compare() {
 
 # way <name>: the renderer's arguments for it, in `args`. As the player does it
 # (bsv_gpu_render), what the network doubled is brought down with Lanczos.
-ways=("Lanczos" "ewa_lanczossharp" "net" "net, soft down" "net, restoring")
+ways=("Lanczos" "ewa_lanczossharp" "net" "net, soft down" "net, restoring" "ArtCNN" "ArtCNN, restoring")
 way() {
   case $1 in
-    "Lanczos")          args=(--preset default) ;;
-    "ewa_lanczossharp") args=(--preset high) ;;
-    "net")              args=(--shader "$shaders/ArtCNN_C4F16.glsl" --opts downscaler=lanczos) ;;
-    "net, soft down")   args=(--shader "$shaders/ArtCNN_C4F16.glsl" --opts downscaler=hermite) ;;
-    "net, restoring")   args=(--shader "$shaders/ArtCNN_C4F16_DS.glsl" --opts downscaler=lanczos) ;;
+    "Lanczos")           args=(--preset default) ;;
+    "ewa_lanczossharp")  args=(--preset high) ;;
+    "net")               args=(--shader "$film/Film_C4F16.glsl" --opts downscaler=lanczos) ;;
+    "net, soft down")    args=(--shader "$film/Film_C4F16.glsl" --opts downscaler=hermite) ;;
+    "net, restoring")    args=(--shader "$film/Film_C4F16_Restoring.glsl" --opts downscaler=lanczos) ;;
+    "ArtCNN")            args=(--shader "$artcnn/ArtCNN_C4F16.glsl" --opts downscaler=lanczos) ;;
+    "ArtCNN, restoring") args=(--shader "$artcnn/ArtCNN_C4F16_DS.glsl" --opts downscaler=lanczos) ;;
   esac
 }
 burst() { awk '{ for (i = 1; i < NF; i++) if ($i == "burst") print $(i + 1) }'; }
