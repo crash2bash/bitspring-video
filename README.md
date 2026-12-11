@@ -522,7 +522,8 @@ The first downloads the libraries' sources from their own releases, checks each 
 sum written in the script, and builds them as static libraries for 64-bit and 32-bit ARM
 (televisions mostly run 32-bit programs). FFmpeg is built without its GPL parts and without
 encoders. Everything is kept under `target/android`, or under `$BSV_ANDROID_HOME` when that is
-set. The application is built for Android 9 and later.
+set; the folder can be moved afterwards, or its disk renamed, as the libraries are read as
+lying where they are found. The application is built for Android 9 and later.
 
 `scripts/android/try.sh <file on the device>` builds, installs on whatever `adb` sees, plays
 the file and prints what the player logged (`adb logcat -s BitSpringVideo`).
