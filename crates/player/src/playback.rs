@@ -2720,6 +2720,9 @@ fn render_loop(
     let mut failures = 0u32;
     // The time the last picture was drawn for.
     let mut drawn_for = f64::MIN;
+    // That time goes on by one refresh of the display at a time, steered by the clock.
+    #[cfg(not(target_os = "android"))]
+    let mut pacer = crate::pace::Pacer::default();
     // When the sound belonging to the last picture is over.
     let mut over_at: Option<Instant> = None;
     let mut result = Ok(());
@@ -3259,7 +3262,18 @@ fn render_loop(
         // earlier time than the last one, which the queue of frames could not go back to.
         let ahead = gpu.frames_in_line() as f64 * vsync;
         // In the film's own time, which runs `speed` times as fast as the display's.
-        let moment = (timeline.position() + ahead * speed).max(drawn_for);
+        let due = timeline.position() + ahead * speed;
+        // The clock is read at an uneven moment of each refresh: left as read, it sends a
+        // film's frame to the screen for four refreshes and the next for six. On Android
+        // the system times each picture itself.
+        #[cfg(not(target_os = "android"))]
+        let due = if timeline.held {
+            pacer.reset();
+            due
+        } else {
+            pacer.moment(due, vsync * speed)
+        };
+        let moment = due.max(drawn_for);
         let asked = Instant::now();
         // There each picture is given the moment it is due at, which depends on the speed.
         #[cfg(target_os = "android")]
@@ -3301,8 +3315,15 @@ fn render_loop(
                     thread::sleep(Duration::from_millis(30));
                 }
             }
-            Ok((RenderStatus::Waiting, _)) => thread::sleep(Duration::from_millis(2)),
+            Ok((RenderStatus::Waiting, _)) => {
+                // No refresh went by: the next time asked for is not a step from this one.
+                #[cfg(not(target_os = "android"))]
+                pacer.reset();
+                thread::sleep(Duration::from_millis(2));
+            }
             Ok((RenderStatus::Ended, s)) => {
+                #[cfg(not(target_os = "android"))]
+                pacer.reset();
                 if s.output_transfer.is_some() {
                     stats = s;
                 }
@@ -3315,6 +3336,8 @@ fn render_loop(
                 thread::sleep(Duration::from_millis(if ended { 30 } else { 2 }));
             }
             Err(e) => {
+                #[cfg(not(target_os = "android"))]
+                pacer.reset();
                 failures += 1;
                 if failures > 30 {
                     result = Err(e);

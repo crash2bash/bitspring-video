@@ -26,8 +26,21 @@ Early. What works today, on the Mac:
 - The picture follows the sound device's clock, so sound is never stretched or dropped to keep
   sync, and is drawn for the moment it will be seen rather than the moment it is drawn. Measured
   on the Mac (`scripts/sync-check.sh`): a flash within a display refresh or two of its beep
+- Each picture has its refreshes of the display to itself wherever a whole number of them
+  fits one (film at 24 or 23.976 on 120 Hz, 30 and 60 on 60 or 120, 120 on 120): the time
+  pictures are drawn for goes on by exactly one refresh at a time and the sound's clock only
+  steers it (`crates/player/src/pace.rs`). Measured on a 120 Hz display: of 669 pictures of a
+  4K film at 24 frames, 663 were on screen for five refreshes each and the rest stood in for
+  six refreshes the GPU missed, where before 491 of 548 were; 1071 of 1071 at 120 frames had
+  their one refresh. Where no whole number fits (24 on 60 Hz, 25 or 50 on 120) two
+  neighbours are still mixed for the refresh they share, each counting for the time it is due
 - Decoding on the platform's video decoder; where it refuses a stretch of a file that software
   reads without complaint, software takes over at the same picture and the film goes on
+- On the Mac the decoder's pictures are drawn from where it leaves them: their planes are
+  given to the renderer as textures over the same memory (`crates/engine/c/vt_frames.m`), not
+  copied out and sent to the GPU again. A 4K HDR film keeps half the memory it did (about
+  620 MB instead of 1250) and the pictures on screen are the same to the last bit. Should a
+  graphics device draw them wrong, `BSV_COPY_PICTURES=1` goes back to copying
 - Subtitles: text (SRT, ASS/SSA with its own styles and the fonts inside the file, WebVTT, MP4
   text) drawn by libass at the display's resolution; picture subtitles (Blu-ray PGS, DVD). In
   HDR, subtitle white sits at SDR white, not at the display's peak

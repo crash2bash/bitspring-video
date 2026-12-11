@@ -5,6 +5,8 @@ fn main() {
     println!("cargo:rerun-if-changed=c/bsv.h");
     println!("cargo:rerun-if-changed=c/between.h");
     println!("cargo:rerun-if-changed=c/between_vt.m");
+    println!("cargo:rerun-if-changed=c/vt_frames.m");
+    println!("cargo:rerun-if-changed=c/vt_frames.h");
     println!("cargo:rerun-if-changed=c/between_rife.cpp");
     println!("cargo:rerun-if-changed=rife");
     println!("cargo:rustc-check-cfg=cfg(bsv_rife)");
@@ -99,10 +101,12 @@ fn main() {
     }
     build.compile("bsv");
 
-    // The system's maker of frames in between is Objective-C, built apart from the C.
+    // The system's maker of frames in between is Objective-C, built apart from the C; so is
+    // the handing of the video decoder's pictures to the renderer as Metal textures.
     if apple {
         let mut objc = cc::Build::new();
         objc.file("c/between_vt.m")
+            .file("c/vt_frames.m")
             .include("c")
             .flag("-fobjc-arc")
             .warnings(true)
@@ -117,7 +121,13 @@ fn main() {
             }
         }
         objc.compile("bsv_between_vt");
-        for framework in ["VideoToolbox", "CoreVideo", "CoreMedia", "Foundation"] {
+        for framework in [
+            "VideoToolbox",
+            "CoreVideo",
+            "CoreMedia",
+            "Foundation",
+            "Metal",
+        ] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
     }
