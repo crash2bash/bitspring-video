@@ -23,6 +23,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 #[cfg(target_os = "android")]
 pub mod android;
+mod stall;
 #[cfg(target_os = "android")]
 pub use android::{AudioOutput, Encoding, devices};
 

@@ -1085,6 +1085,8 @@ struct SoundPath {
     units_bytes: usize,
     /// Where a packet without a time of its own belongs: after the one before it.
     next_pts: f64,
+    /// When the output was opened.
+    opened: Instant,
 }
 
 /// One packet of a stream handed on undecoded.
@@ -1220,6 +1222,7 @@ impl SoundPath {
             units_held: 0.0,
             units_bytes: 0,
             next_pts: 0.0,
+            opened: Instant::now(),
         })
     }
 
@@ -1344,7 +1347,9 @@ impl SoundPath {
             let room = self.units_held <= SOUND_WAITING
                 && self.units.len() <= UNITS_WAITING
                 && self.units_bytes <= UNITS_BYTES_WAITING;
-            if room || shared.stale(generation) {
+            // An output that has gone will make no room: the reading thread goes back to say
+            // so, and the sound is opened again.
+            if room || shared.stale(generation) || self.output.lost() {
                 return Ok(());
             }
             thread::sleep(Duration::from_millis(2));
@@ -1507,7 +1512,8 @@ fn queue(
     waiting.extend(data);
     loop {
         settle(output, silence, waiting);
-        if waiting.len() <= limit {
+        // An output that has gone will make no room: see `SoundPath::feed`.
+        if waiting.len() <= limit || output.lost() {
             return true;
         }
         if shared.stale(generation) {
@@ -1699,6 +1705,50 @@ fn take_sound(
 /// file next to the video when there is one. That file is read as fast as its sound is
 /// played, whatever the video's packets are doing: the picture follows the sound's clock, so
 /// the sound may never wait for the picture.
+/// An output for a stream handed on undecoded that is lost this soon after it was opened has
+/// hardly played it; when that happens [`QUICK_LOSSES`] times in a row, the stream is decoded
+/// here instead, for the rest of the film.
+const QUICK_LOSS: Duration = Duration::from_secs(15);
+const QUICK_LOSSES: u32 = 2;
+
+/// Tell the player, once for each output, that the sound's output has gone (or stopped taking
+/// sound), so that it opens the sound again. Asked wherever the reading thread waits as well
+/// as between reads: while the clock stands still for want of sound, the reading thread waits
+/// for room for the video, and that never comes.
+fn tell_if_lost(
+    sound: &Option<SoundPath>,
+    told: &mut bool,
+    quick_losses: &mut u32,
+    news: &Sender<FromReader>,
+    shared: &Shared,
+) {
+    let Some(path) = sound.as_ref().filter(|path| !*told && path.output.lost()) else {
+        // One that has played a while ends a run of quick losses, whatever replaces it later.
+        if sound
+            .as_ref()
+            .is_some_and(|path| path.passed_on && path.opened.elapsed() >= QUICK_LOSS)
+        {
+            *quick_losses = 0;
+        }
+        return;
+    };
+    *told = true;
+    if path.passed_on {
+        if path.opened.elapsed() < QUICK_LOSS {
+            *quick_losses += 1;
+        } else {
+            *quick_losses = 0;
+        }
+        if *quick_losses >= QUICK_LOSSES {
+            eprintln!(
+                "[warn] sound: the output keeps losing the stream handed on: decoded here instead"
+            );
+            shared.pass_on_refused.store(true, Ordering::Relaxed);
+        }
+    }
+    let _ = news.send(FromReader::DeviceLost);
+}
+
 fn tend(
     sound: &mut Option<SoundPath>,
     outside: &mut Option<Outside>,
@@ -1912,6 +1962,8 @@ fn read_loop(mut source: Source, reading: Reading) {
     let mut idle = false; // at the end of the file, or after an error: wait for a seek
     // The output's going away has been told: once for each device.
     let mut lost_told = false;
+    // Outputs for a stream handed on that were lost soon after opening, one after the other.
+    let mut quick_losses = 0u32;
     let mut subtitles = open_subtitles(&source, generation, &news);
     let mut subtitles2 = open_second_subtitles(&source, generation, &news);
 
@@ -1922,10 +1974,7 @@ fn read_loop(mut source: Source, reading: Reading) {
         shared.read_out.store(idle, Ordering::Relaxed);
         // Sound held back while the device was full moves on with every packet read.
         tend(&mut sound, &mut outside, start, generation, &shared);
-        if !lost_told && sound.as_ref().is_some_and(|path| path.output.lost()) {
-            let _ = news.send(FromReader::DeviceLost);
-            lost_told = true;
-        }
+        tell_if_lost(&sound, &mut lost_told, &mut quick_losses, &news, &shared);
         let command = if idle {
             // Nothing left to read of the video, but the end of the sound may still be
             // waiting, and a sound file goes on being read.
@@ -2155,7 +2204,8 @@ fn read_loop(mut source: Source, reading: Reading) {
         let failed = match shared.timed(|| source.read()) {
             Ok(Read::Video(packet)) => {
                 video.push(packet, generation, &shared, || {
-                    tend(&mut sound, &mut outside, start, generation, &shared)
+                    tend(&mut sound, &mut outside, start, generation, &shared);
+                    tell_if_lost(&sound, &mut lost_told, &mut quick_losses, &news, &shared);
                 });
                 None
             }
