@@ -42,7 +42,7 @@ use bsv_engine::{
 };
 
 /// A rendering quality by the name the settings know it by.
-fn quality_name(quality: Quality) -> &'static str {
+pub fn quality_name(quality: Quality) -> &'static str {
     match quality {
         Quality::High => "high",
         Quality::Balanced => "balanced",

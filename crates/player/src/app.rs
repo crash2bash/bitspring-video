@@ -756,6 +756,11 @@ impl Running {
     fn set_preference(&mut self, key: &str, value: &str) {
         self.saved.set(key, value);
         if !self.prefs.set(key, value) {
+            // The quality chosen once more is asked for once more: a film drawn at less,
+            // since the GPU fell behind, goes back to what was chosen.
+            if key == "quality" {
+                self.send(Command::SetQuality(self.quality));
+            }
             return;
         }
         if key == "soundDevice" {
@@ -1407,12 +1412,18 @@ impl App {
             Some((since, from, speed)) => {
                 let drift = (status.position - from) - since.elapsed().as_secs_f64() * speed;
                 println!(
-                    "Clock:   {:.3} s, {:+.1} ms against the system clock, {} pictures a second, each takes the GPU {:.1} ms, {} refreshes missed{}{}{}{}",
+                    "Clock:   {:.3} s, {:+.1} ms against the system clock, {} pictures a second, each takes the GPU {:.1} ms, {} refreshes missed{}{}{}{}{}",
                     status.position,
                     drift * 1000.0,
                     status.pictures,
                     status.picture_gpu_ms,
                     status.late,
+                    match status.eased {
+                        Some(quality) => {
+                            format!(", drawn at \"{}\"", playback::quality_name(quality))
+                        }
+                        None => String::new(),
+                    },
                     if status.stats.upscaled {
                         ", upscaled"
                     } else {

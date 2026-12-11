@@ -90,6 +90,12 @@ private struct SettingsPanel: View {
                         onSelect: { model.set("quality", $0) })
                         .frame(width: 236)
                 }
+                if let now = settings.qualityNow {
+                    Text(qualityNote(now))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.quiet)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 row(L("Upscaling", "Апскейлинг")) {
                     Choice(
                         options: [
@@ -478,6 +484,14 @@ private struct SettingsPanel: View {
     }
 
     /// One or two sentences for the preset that is on: what it does and what it is for.
+    /// Said while the film playing is drawn at less than was chosen.
+    private func qualityNote(_ now: String) -> String {
+        let name = now == "fast" ? L("Fast", "Быстрая") : L("Balanced", "Средняя")
+        return L(
+            "This film is drawn at “\(name)”: the GPU kept missing refreshes of the display. Choosing again draws it as chosen; the next film starts that way anyway.",
+            "Этот фильм идёт на «\(name)»: видеокарта не успевала за обновлениями экрана. Выберите заново, чтобы вернуть выбранное; следующий фильм и так начнётся с него.")
+    }
+
     private var upscalingNote: String {
         switch settings.upscaling {
         case "faithful":

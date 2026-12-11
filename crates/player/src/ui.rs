@@ -358,6 +358,9 @@ struct SettingsState {
     /// What the display itself reports.
     reported_peak: f32,
     quality: String,
+    /// What the film playing is drawn at, when that is less than `quality`: the GPU kept
+    /// missing refreshes of the display at what was asked for.
+    quality_now: Option<&'static str>,
     /// "off", "faithful", "restoring".
     upscaling: String,
     /// "off", "fast", "neural"; and which of the last two this program can do at all.
@@ -607,10 +610,11 @@ impl State {
             devices,
             sharing,
         } = view;
-        let settings = SettingsState {
+        let mut settings = SettingsState {
             display_peak: prefs.display_peak,
             reported_peak,
             quality: prefs.quality.clone(),
+            quality_now: None,
             upscaling: prefs.upscaling.clone(),
             interpolation: prefs.interpolation.clone(),
             interpolations: [
@@ -734,6 +738,8 @@ impl State {
                 sharing,
             };
         };
+        // Said in the settings beside what was chosen, for as long as this film plays so.
+        settings.quality_now = status.eased.map(playback::quality_name);
 
         let video = status.info.as_ref().map(|info| VideoState {
             codec: info.codec.clone(),

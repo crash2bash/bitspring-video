@@ -88,7 +88,9 @@ Early. What works today, on the Mac:
   keyframe in a 4K HEVC film: 0.2 s where it took 0.5
 - A GPU that misses a refresh for every picture (more than one refresh in twenty, for six
   seconds running) is asked for less: the film goes on at "balanced", then "fast", and the
-  player says so. A hitch changes nothing, and the next film starts at what was chosen
+  player says so, in its report and, on the Mac, in the settings beside the quality chosen.
+  A hitch changes nothing, the next film starts at what was chosen, and choosing it once
+  more there brings this film back to it
 - On the Mac the decoder's pictures are drawn from where it leaves them: their planes are
   given to the renderer as textures over the same memory (`crates/engine/c/vt_frames.m`), not
   copied out and sent to the GPU again. A 4K HDR film keeps half the memory it did (about
