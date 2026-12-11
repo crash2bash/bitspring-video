@@ -54,8 +54,14 @@ Early. What works today, on the Mac:
   macOS offers only its whole rates (the mode it calls 24 Hz was measured at 24.000), so
   there film at 23.976 still gets its sixth refresh every forty seconds. Not yet seen: a
   television, where macOS does offer those rates; the Mac's own screen. The screen is dark
-  for about a second as it changes and shows pictures unevenly for a second or two more,
-  while the film plays on: it is not paused for it
+  for a second or so as it changes, and the film waits for it: a film that is playing is
+  paused, picture and sound, just before the change, and plays on two seconds after the
+  system has made it (0.8 s there), 2.8 s in all, from the picture it stopped at. That goes
+  for the way back too, when the window leaves full screen as the film plays. A film that
+  was paused already stays paused, and one paused by hand during the wait stays so as
+  well; to the interface a film that waits is playing. The two seconds are a guess at how
+  long a display stays dark, which the Mac cannot be asked: right for that monitor, perhaps
+  short for a television
 - A paused picture is one picture: paused where two share a refresh, the one due for most
   of it is shown, not the two seen through each other
 - Decoding on the platform's video decoder; where it refuses a stretch of a file that software

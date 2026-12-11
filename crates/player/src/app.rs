@@ -27,7 +27,7 @@ use crate::launch::Settings;
 use crate::playback::{self, Command, Opened, Options, Picture, Player};
 use crate::prefs::{self, Preferences};
 use crate::queue::{Arrived, Queue};
-use crate::refresh::{Matching, Wanted};
+use crate::refresh::{Held, Matching, Wanted};
 use crate::report;
 use crate::sidecars;
 use crate::steps;
@@ -42,6 +42,9 @@ const INTERFACE_REFRESH: Duration = Duration::from_millis(100);
 /// How long the window has to have filled the screen before the display's rate is changed
 /// for the film: the system is still moving the window there until then.
 const FULL_SCREEN_SETTLED: Duration = Duration::from_millis(1200);
+/// How long the player is given to pause before the display is changed regardless: a few
+/// pictures' time.
+const PAUSED_WITHIN: Duration = Duration::from_millis(250);
 
 /// One file being played.
 struct Session {
@@ -125,6 +128,8 @@ struct Running {
     full_screen_since: Option<Instant>,
     /// The display was just changed: it is to be asked about again at once.
     display_stale: bool,
+    /// The film is paused while the display changes its rate.
+    held_for_display: Option<Held>,
 }
 
 /// How many files played lately the empty window lists.
@@ -359,6 +364,7 @@ impl Running {
         self.sleep.opened();
         // The old session must be gone before a new renderer takes the layer.
         self.session = None;
+        self.held_for_display = None;
         self.recent = None;
         self.error = None;
         // The last file's final frame is still on the layer: keep it out of sight until this
@@ -571,6 +577,9 @@ impl Running {
                     .map(|t| t.language.clone())
                     .unwrap_or_default();
             }
+            // A film held while the display changes its rate looks as if it played, and
+            // would play on by itself: asked to pause, it is left paused as it is.
+            Command::TogglePause if self.held_for_display.take().is_some() => return,
             // Kept for the files after this one, until the player is closed.
             Command::SetSpeed(speed) => {
                 self.speed = speed.clamp(playback::MIN_SPEED, playback::MAX_SPEED);
@@ -630,14 +639,72 @@ impl Running {
     /// Keep the display's refresh rate in step with the film, or put it back.
     fn match_refresh(&mut self) {
         let wanted = self.rate_wanted();
-        let player = self.session.as_ref().map(|s| &s.player);
-        let mut before = || player.into_iter().for_each(Player::display_changing);
-        let said = self.matching.tick(wanted, &self.display, &mut before);
+        let said = {
+            let mut before = Self::hold(&self.session, &mut self.held_for_display);
+            self.matching.tick(wanted, &self.display, &mut before)
+        };
         for line in &said {
             println!("Refresh: {line}");
         }
         // The renderer paces itself by the display's rate: tell it the new one at once.
         self.display_stale |= !said.is_empty();
+        self.release();
+    }
+
+    /// What is done just before the display changes its rate: the player is told, and a
+    /// film that is playing is paused. The screen is dark while it changes, and a film
+    /// that played on would be heard and not seen, and would then hurry its pictures to
+    /// catch up with the sound. One that is paused already is left as it is, to stay so
+    /// afterwards.
+    fn hold<'a>(session: &'a Option<Session>, held: &'a mut Option<Held>) -> impl FnMut() + 'a {
+        move || {
+            let Some(session) = session else { return };
+            session.player.display_changing();
+            // Changing again while held for the last change: the wait starts over.
+            if let Some(held) = held {
+                held.changing();
+                return;
+            }
+            let status = session.player.status();
+            if status.paused || status.ended || status.error.is_some() {
+                return;
+            }
+            session.player.send(Command::TogglePause);
+            *held = Some(Held::new(Instant::now()));
+            // Not on with the change until the film stands still: the player hears of the
+            // pause between two pictures, and a picture caught by the change is not over
+            // until the display is back, the sound playing on meanwhile (0.7 s of it, as
+            // measured).
+            let asked = Instant::now();
+            while !session.player.status().paused && asked.elapsed() < PAUSED_WITHIN {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+
+    /// Let a film held for the display play on, once the display has had its time to come
+    /// back. If it has been set playing by hand meanwhile, that stands.
+    fn release(&mut self) {
+        let Some(held) = &mut self.held_for_display else {
+            return;
+        };
+        let Some(session) = &self.session else {
+            self.held_for_display = None;
+            return;
+        };
+        let Some(waited) = held.plays_on(Instant::now()) else {
+            return;
+        };
+        let status = session.player.status();
+        if status.paused {
+            session.player.send(Command::TogglePause);
+        }
+        println!(
+            "Refresh: the film waited {:.1} s for the display (position {:.3} s)",
+            waited.as_secs_f64(),
+            status.position
+        );
+        self.held_for_display = None;
     }
 
     /// The display as the user has it, whatever plays: the window is closing.
@@ -1021,7 +1088,8 @@ impl Running {
                 session.player.send(Command::SetFade(sleep.fade));
                 self.sent_fade = sleep.fade;
             }
-            if sleep.pause {
+            // A film held for the display is paused already: it is left so.
+            if sleep.pause && self.held_for_display.take().is_none() {
                 session.player.send(Command::TogglePause);
                 let line = "Sleep:   the time is up: paused".to_string();
                 println!("{line}");
@@ -1046,6 +1114,7 @@ impl Running {
                         .filter(|_| self.prefs.level_loudness),
                     level_measuring: self.prefs.level_loudness && session.leveller.measuring(),
                     sleep: self.sleep.state(status.position, length),
+                    held_for_display: self.held_for_display.is_some(),
                 }),
                 display: &shown,
                 reported_peak: self.display.luminance.peak_nits,
@@ -1197,6 +1266,7 @@ impl App {
             matching: Matching::default(),
             full_screen_since: None,
             display_stale: false,
+            held_for_display: None,
             saved,
             prefs,
             preferences_path: self.settings.preferences.clone(),
@@ -1357,9 +1427,11 @@ impl App {
         }
         let changed = without_live_state(&display) != without_live_state(&r.display);
         r.display = display;
-        let player = r.session.as_ref().map(|s| &s.player);
-        let mut before = || player.into_iter().for_each(Player::display_changing);
-        if let Some(line) = r.matching.check(&r.display, &mut before) {
+        let undone = {
+            let mut before = Running::hold(&r.session, &mut r.held_for_display);
+            r.matching.check(&r.display, &mut before)
+        };
+        if let Some(line) = undone {
             println!("Refresh: {line}");
             r.display_stale = true;
         }

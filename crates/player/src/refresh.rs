@@ -288,6 +288,45 @@ pub fn describe_display(id: u64) -> Option<String> {
     Some(describe(switch.usual(), switch.rates()))
 }
 
+/// How long after the display has changed its rate a film held for it plays on. The system
+/// says the change is made after 0.8 s, and pictures then go out one to a refresh at once
+/// (measured on a 4K monitor); what cannot be measured is how long the display itself
+/// stays dark over it, which for a monitor is a second or so and for a television more.
+pub const PLAYS_ON_AFTER: Duration = Duration::from_secs(2);
+
+/// A film paused while the display changes its rate: the screen is dark meanwhile, and a
+/// film that played on would be heard and not seen.
+#[derive(Debug)]
+pub struct Held {
+    since: Instant,
+    /// Since when the display has been at its new rate, once it is known to be.
+    back: Option<Instant>,
+}
+
+impl Held {
+    /// The film was paused at `now`, and the display is about to change.
+    pub fn new(now: Instant) -> Self {
+        Self {
+            since: now,
+            back: None,
+        }
+    }
+
+    /// The display is about to change again, the film still held: the wait starts over.
+    pub fn changing(&mut self) {
+        self.back = None;
+    }
+
+    /// Asked each time round once the change has been asked for (the system makes it
+    /// before it answers, so the first asking is when the display took its new rate):
+    /// how long the film has waited, once it may play on.
+    pub fn plays_on(&mut self, now: Instant) -> Option<Duration> {
+        let back = *self.back.get_or_insert(now);
+        (now.saturating_duration_since(back) >= PLAYS_ON_AFTER)
+            .then(|| now.saturating_duration_since(self.since))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,6 +364,36 @@ mod tests {
         assert!(text.contains("59.94 Hz for 29.97 and 59.94 pictures a second\n"));
         assert!(text.contains("as it is for 30 and 60\n"));
         assert!(!text.contains("no rate"));
+    }
+
+    #[test]
+    fn a_held_film_plays_on_when_the_display_has_had_its_time() {
+        let paused = Instant::now();
+        let mut held = Held::new(paused);
+        // The change itself took 0.8 s; the wait is counted from its end.
+        let changed = paused + Duration::from_millis(800);
+        assert_eq!(held.plays_on(changed), None);
+        assert_eq!(held.plays_on(changed + PLAYS_ON_AFTER / 2), None);
+        assert_eq!(
+            held.plays_on(changed + PLAYS_ON_AFTER),
+            Some(Duration::from_millis(800) + PLAYS_ON_AFTER)
+        );
+    }
+
+    #[test]
+    fn a_display_changed_again_is_waited_for_again() {
+        let paused = Instant::now();
+        let mut held = Held::new(paused);
+        assert_eq!(held.plays_on(paused), None);
+        // Out of full screen a second later: the display goes back, the film still held.
+        held.changing();
+        let again = paused + Duration::from_secs(1);
+        assert_eq!(held.plays_on(again), None);
+        assert_eq!(held.plays_on(paused + PLAYS_ON_AFTER), None);
+        assert_eq!(
+            held.plays_on(again + PLAYS_ON_AFTER),
+            Some(Duration::from_secs(1) + PLAYS_ON_AFTER)
+        );
     }
 
     #[test]
