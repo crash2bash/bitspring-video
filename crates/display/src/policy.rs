@@ -171,12 +171,35 @@ pub fn plan(display: &Display, source: &Source, mode: HdrMode) -> Output {
 /// system is already sending HDR.
 pub fn plan_with(display: &Display, source: &Source, mode: HdrMode, auto_hdr: AutoHdr) -> Output {
     let output = plan(display, source, mode);
-    if source.is_hdr()
-        || auto_hdr == AutoHdr::Off
-        || mode == HdrMode::Sdr
-        || display.hdr != HdrStatus::Active
-    {
+    let Some(white) = sdr_white_to_raise(display, mode, auto_hdr).filter(|_| !source.is_hdr())
+    else {
         return output;
+    };
+    let lum = display.luminance;
+    Output {
+        signal: Signal::Hdr10,
+        peak_nits: (white * auto_hdr.most()).min(lum.peak_nits),
+        min_nits: lum.min_nits,
+        // The display is not left to map this: there is no metadata of the source's to send.
+        passthrough: false,
+        expand: Some(Expand {
+            white_nits: white,
+            knee: expand::KNEE,
+        }),
+        advice: output.advice,
+    }
+}
+
+/// Whether an SDR video would be raised on this display with these settings: asked before a
+/// video is opened, where how it is decoded depends on the answer.
+pub fn raises_sdr(display: &Display, mode: HdrMode, auto_hdr: AutoHdr) -> bool {
+    sdr_white_to_raise(display, mode, auto_hdr).is_some()
+}
+
+/// Where SDR white is put when SDR is raised on this display, cd/m²; `None` when it is not.
+fn sdr_white_to_raise(display: &Display, mode: HdrMode, auto_hdr: AutoHdr) -> Option<f32> {
+    if auto_hdr == AutoHdr::Off || mode == HdrMode::Sdr || display.hdr != HdrStatus::Active {
+        return None;
     }
     // Where the system puts SDR white on this display, so that the picture below the knee
     // is as bright as it would have been.
@@ -190,22 +213,7 @@ pub fn plan_with(display: &Display, source: &Source, mode: HdrMode, auto_hdr: Au
         // 203 read 1.000 of the system's white, and a grey ramp sat where it does as SDR).
         _ => expand::WHITE,
     };
-    let lum = display.luminance;
-    if lum.peak_nits < white * expand::LEAST_ROOM {
-        return output;
-    }
-    Output {
-        signal: Signal::Hdr10,
-        peak_nits: (white * auto_hdr.most()).min(lum.peak_nits),
-        min_nits: lum.min_nits,
-        // The display is not left to map this: there is no metadata of the source's to send.
-        passthrough: false,
-        expand: Some(Expand {
-            white_nits: white,
-            knee: expand::KNEE,
-        }),
-        advice: output.advice,
-    }
+    (display.luminance.peak_nits >= white * expand::LEAST_ROOM).then_some(white)
 }
 
 #[cfg(test)]
@@ -362,7 +370,10 @@ mod tests {
         }
         // The display has too little above white.
         let dim = display(HdrStatus::Active, true, 280.0, LuminanceSource::Edid);
-        assert_eq!(plan_with(&dim, &BLURAY, HdrMode::Auto, AutoHdr::Vivid).expand, None);
+        assert_eq!(
+            plan_with(&dim, &BLURAY, HdrMode::Auto, AutoHdr::Vivid).expand,
+            None
+        );
     }
 
     #[test]

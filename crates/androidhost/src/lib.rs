@@ -23,7 +23,7 @@ use bitspring_video::skips::{self, Skips};
 use bitspring_video::steps;
 use bitspring_video::stream;
 use bitspring_video::ui::{self, PictureChange, Playing, Request, State, View};
-use bsv_display::policy::HdrMode;
+use bsv_display::policy::{self, HdrMode, SourceTransfer};
 use bsv_display::{Display, HdrStatus, Luminance, LuminanceSource, OsReport};
 use bsv_engine::LogLevel;
 use jni_sys::{JNIEnv, jboolean, jclass, jfloat, jint, jlong, jobject, jstring};
@@ -146,6 +146,17 @@ pub struct Host {
     /// sent Dolby Vision.
     display: Display,
     dolby_vision_shown: bool,
+    /// The film that is open had its decoder opened for SDR to be raised: see `reroute`.
+    raising: bool,
+    /// A film being opened again where it was: its place, seconds, and whether it was paused.
+    pick_up: Option<(f64, bool)>,
+    /// The display takes HDR10, which is what raised SDR is sent as (Dolby Vision alone
+    /// would not do).
+    takes_hdr10: bool,
+    /// Subtitle and sound files given to the film that is open, to be given again when it
+    /// is opened again where it was.
+    attached_subtitles: Vec<String>,
+    attached_sounds: Vec<String>,
     error: Option<String>,
     saved: Preferences,
     prefs: Preferences,
@@ -218,6 +229,11 @@ impl Host {
             sounds_to_add: Vec::new(),
             display,
             dolby_vision_shown: false,
+            raising: false,
+            pick_up: None,
+            takes_hdr10: false,
+            attached_subtitles: Vec::new(),
+            attached_sounds: Vec::new(),
             error: None,
             volume: saved.volume,
             muted: false,
@@ -330,9 +346,11 @@ impl Host {
         if others.is_empty() {
             if self.session.is_some() {
                 for file in subtitles {
+                    self.attached_subtitles.push(file.clone());
                     self.send(Command::AddSubtitles(file));
                 }
                 for file in sounds {
+                    self.attached_sounds.push(file.clone());
                     self.send(Command::AddSound(file));
                 }
             } else if !subtitles.is_empty() {
@@ -398,6 +416,7 @@ impl Host {
     }
 
     fn play(&mut self, path: &str) {
+        let pick_up = self.pick_up.take();
         // Without a window there is nowhere for the decoder to draw: the file waits for one.
         let Some((video, overlay)) = self.windows.as_ref().map(Windows::pointers) else {
             self.close();
@@ -407,6 +426,14 @@ impl Host {
         self.waiting = None;
         self.sleep.opened();
         self.close();
+        // Said before the film's decoder is opened: SDR that is to be raised is decoded into
+        // a texture of ours, everything else straight to the screen.
+        self.raising = self.wants_raise();
+        bsv_engine::set_raise(self.raising);
+        if pick_up.is_none() {
+            self.attached_subtitles.clear();
+            self.attached_sounds.clear();
+        }
         self.recent = None;
         self.error = None;
         // A film on the person's computer, served to this television (see `share` in the
@@ -439,7 +466,9 @@ impl Host {
                 (file_name, recalled)
             }
         };
-        if let Some(from) = recalled.start {
+        // Opened again where it was, it is not a film come back to: nothing is said of it.
+        let resumed = recalled.start.filter(|_| pick_up.is_none());
+        if let Some(from) = resumed {
             say(&format!("Resume:  from {}", report::clock(from)));
         }
         let options = Options {
@@ -457,7 +486,7 @@ impl Host {
             shader_cache: Some(Preferences::shader_cache(&self.preferences_path)),
             interpolation: self.prefs.interpolation(),
             renderer_options: String::new(),
-            start: recalled.start.unwrap_or(0.0),
+            start: pick_up.map(|(at, _)| at).or(recalled.start).unwrap_or(0.0),
             sound: self.sound,
             audio_delay: self.prefs.audio_delay_ms as f64 / 1000.0,
             speed: self.speed,
@@ -487,10 +516,15 @@ impl Host {
         let player = unsafe {
             Player::start_in_windows(video, overlay, self.size, self.shown_display(), options)
         };
+        if pick_up.is_some_and(|(_, paused)| paused) {
+            player.send(Command::TogglePause);
+        }
         for file in self.subtitles_to_add.drain(..) {
+            self.attached_subtitles.push(file.clone());
             player.send(Command::AddSubtitles(file));
         }
         for file in self.sounds_to_add.drain(..) {
+            self.attached_sounds.push(file.clone());
             player.send(Command::AddSound(file));
         }
         self.session = Some(Session {
@@ -500,7 +534,7 @@ impl Host {
             logged_media: String::new(),
             logged_signal: String::new(),
             logged_sound: String::new(),
-            resume_note: recalled.start.map(ResumeNote::new),
+            resume_note: resumed.map(ResumeNote::new),
             // What is read over the network is played and no more: it is not listened to
             // beforehand for its openings or its loudness, which would mean reading it twice.
             skips: Skips::new(
@@ -538,6 +572,7 @@ impl Host {
                 self.send(Command::SetInterpolation(self.prefs.interpolation()));
             }
             "dolbyVision" => self.send(Command::SetDolbyVision(self.prefs.dolby_vision)),
+            // How far is taken up by the film as it plays; whether at all, by `reroute`.
             "autoHdr" => self.send(Command::SetAutoHdr(self.prefs.auto_hdr())),
             "nightMode" => self.send(Command::SetNight(self.prefs.night_mode)),
             "clearSpeech" => self.send(Command::SetClearSpeech(self.prefs.clear_speech)),
@@ -709,8 +744,54 @@ impl Host {
         }
     }
 
+    /// Which way a film's pictures go, straight to the screen or through a texture of ours to
+    /// have SDR's highlights raised, was settled when its decoder was opened. Where a setting
+    /// or the display has since changed the answer, the film is opened again: at the very
+    /// place it was, and paused if it was.
+    fn reroute(&mut self) {
+        let raise = self.wants_raise();
+        if raise == self.raising {
+            return;
+        }
+        let Some(session) = &self.session else {
+            return;
+        };
+        let status = session.player.status();
+        // What it is is not known until it is open; asked again then.
+        let Some(info) = &status.info else {
+            return;
+        };
+        // HDR goes to the screen either way.
+        if info.dolby_vision.is_some()
+            || matches!(info.transfer, SourceTransfer::Pq | SourceTransfer::Hlg)
+        {
+            self.raising = raise;
+            return;
+        }
+        // A film that is over is left as it lies: should it be gone back into, this is
+        // asked again.
+        if status.ended {
+            return;
+        }
+        let path = session.path.clone();
+        self.pick_up = Some((status.position, status.paused));
+        // What was given to it goes with it.
+        self.subtitles_to_add = std::mem::take(&mut self.attached_subtitles);
+        self.sounds_to_add = std::mem::take(&mut self.attached_sounds);
+        self.play(&path);
+    }
+
+    /// Whether an SDR film is to have its highlights raised now: the settings and the display
+    /// say so, the display takes HDR10, and this device can draw it.
+    fn wants_raise(&self) -> bool {
+        self.takes_hdr10
+            && policy::raises_sdr(&self.shown_display(), self.mode, self.prefs.auto_hdr())
+            && bsv_engine::can_raise()
+    }
+
     /// Bring everything up to date and describe it for the interface.
     fn refresh(&mut self) {
+        self.reroute();
         // A folder or a playlist that was opened has been read.
         match self.queue.poll(|list| self.memory.list_left_at(list)) {
             Arrived::Play(file) => self.play(&file.to_string_lossy()),
@@ -774,9 +855,15 @@ impl Host {
                     && status.stats.output_transfer.is_some()
                 {
                     // Nothing is mapped here: the device's decoder has the picture from end
-                    // to end, and what is worth saying is as what it took it.
-                    let _ = output;
-                    let how = if status.stats.dolby_vision {
+                    // to end, and what is worth saying is as what it took it. But for SDR
+                    // with its highlights raised, which is drawn here and sent as HDR.
+                    let raised = format!(
+                        "SDR sent as HDR10, highlights raised to {:.0} cd/m² at most",
+                        output.peak_nits
+                    );
+                    let how = if status.stats.expanded {
+                        raised.as_str()
+                    } else if status.stats.dolby_vision {
                         "decoded by the device as Dolby Vision"
                     } else if info.dolby_vision.is_some() {
                         "the layer under Dolby Vision, handed to the display as it is"
@@ -1124,6 +1211,7 @@ pub unsafe extern "system" fn Java_app_bitspring_video_Core_setDisplay(
         host.scale = scale;
         host.send(Command::SubtitleLift(host.subtitle_lift()));
     }
+    host.takes_hdr10 = hdr & (2 | 8) != 0;
     host.set_display(display, hdr & 1 != 0);
 }
 

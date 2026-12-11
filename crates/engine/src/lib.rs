@@ -1424,6 +1424,8 @@ fn target_to_c(output: &Output) -> ffi::bsv_target {
             passthrough: 0,
             expand_knee: 0.0,
             expand_white: 0.0,
+            expand_judge: None,
+            expand_judge_user: std::ptr::null_mut(),
         },
         Signal::Hdr10 => ffi::bsv_target {
             primaries: 3,
@@ -1433,8 +1435,32 @@ fn target_to_c(output: &Output) -> ffi::bsv_target {
             passthrough: output.passthrough as c_int,
             expand_knee: output.expand.map_or(0.0, |e| e.knee),
             expand_white: output.expand.map_or(0.0, |e| e.white_nits),
+            expand_judge: None,
+            expand_judge_user: std::ptr::null_mut(),
         },
     }
+}
+
+/// What [`Gpu::render`] asks of its caller where a picture's levels are only read as it is
+/// drawn: the peak, cd/m², for a picture like this one, shown for so many seconds, the first
+/// since a start or a seek or not.
+pub type Judge<'a> = &'a mut dyn FnMut(&Light, f64, bool) -> f32;
+
+extern "C" fn judge_trampoline(
+    user: *mut c_void,
+    light: *const ffi::bsv_light,
+    seconds: f64,
+    fresh: c_int,
+) -> f32 {
+    // SAFETY: `user` is the `&mut Judge` that `Gpu::render` passed for this call only, and
+    // `light` is valid for the call.
+    let (judge, light) = unsafe { (&mut *(user as *mut Judge), &*light) };
+    let light = Light {
+        mean: light.mean,
+        bright: light.bright,
+        top: light.top,
+    };
+    judge(&light, seconds, fresh != 0)
 }
 
 extern "C" fn pull_trampoline(user: *mut c_void, out: *mut ffi::bsv_frame) -> c_int {
@@ -1787,14 +1813,20 @@ impl Gpu {
     /// Show the picture for time `pts` and wait for the display's next refresh.
     ///
     /// `pull` is called, possibly several times, whenever the queue wants more frames.
+    /// `judge` is asked for the peak of each SDR picture raised to HDR where that cannot be
+    /// settled as the frame is pulled (Android: see [`Frame::light`]); elsewhere it is not
+    /// called.
     pub fn render(
         &mut self,
         pts: f64,
         vsync: f64,
         output: &Output,
         mut pull: &mut dyn FnMut() -> Pull,
+        mut judge: Judge,
     ) -> Result<(RenderStatus, RenderStats), Error> {
-        let target = target_to_c(output);
+        let mut target = target_to_c(output);
+        target.expand_judge = Some(judge_trampoline);
+        target.expand_judge_user = &mut judge as *mut Judge as *mut c_void;
         let mut c = ffi::bsv_render_stats::default();
         let user = &mut pull as *mut &mut dyn FnMut() -> Pull as *mut c_void;
         // SAFETY: every pointer is valid for the duration of the call, and `pull` is only
@@ -1850,6 +1882,28 @@ impl Drop for Gpu {
 /// Android: whether the display takes Dolby Vision, as the system reports it. Without it a
 /// Dolby Vision file is decoded as the plain layer underneath (HDR10, for most). Holds for
 /// video decoders opened afterwards.
+/// Android: SDR is to be shown as HDR with its highlights raised. Holds for video decoders
+/// opened afterwards: such a video's pictures are drawn by the engine, not by the decoder.
+#[cfg(target_os = "android")]
+pub fn set_raise(raise: bool) {
+    // SAFETY: sets a flag behind a lock.
+    unsafe { ffi::bsv_android_set_raise(raise as c_int) };
+}
+
+/// Android: whether this device can show SDR as HDR at all. No longer, either, once drawing
+/// has failed in the middle of a film: a film opened for it is then to be opened again.
+#[cfg(target_os = "android")]
+pub fn can_raise() -> bool {
+    // SAFETY: asks the system what it can do, once, and reads a flag.
+    unsafe { ffi::bsv_android_can_raise() != 0 }
+}
+
+/// The curve as the table a shader is given: see `bsv_expand_gains`.
+pub fn expand_gains(gains: &mut [f32], white: f32, knee: f32, peak: f32) {
+    // SAFETY: the table is ours for the call, and as long as it says.
+    unsafe { ffi::bsv_expand_gains(gains.as_mut_ptr(), gains.len() as c_int, white, knee, peak) }
+}
+
 #[cfg(target_os = "android")]
 pub fn set_display_dolby_vision(shown: bool) {
     // SAFETY: sets a flag behind a lock.
@@ -1858,7 +1912,26 @@ pub fn set_display_dolby_vision(shown: bool) {
 
 #[cfg(test)]
 mod expand_tests {
-    use super::expand_nits;
+    use super::{expand_gains, expand_nits};
+
+    /// The table a shader draws with says what the curve says.
+    #[test]
+    fn the_table_is_the_curve() {
+        let mut gains = [0.0f32; 256];
+        expand_gains(&mut gains, WHITE, KNEE, 600.0);
+        // The knee is at half of white's light, which is 84% of the way along the table:
+        // nothing is changed below it.
+        assert!(gains[..210].iter().all(|g| (g - 1.0).abs() < 1e-6));
+        assert!((gains[255] - 600.0 / WHITE).abs() < 0.01, "{}", gains[255]);
+        assert!(gains.windows(2).all(|w| w[1] >= w[0] - 1e-6));
+        // An entry says what the curve says of the light it stands for.
+        let u = 240.0f32 / 255.0;
+        let nits = WHITE * u.powi(4);
+        assert!((gains[240] - expand_nits(nits, WHITE, KNEE, 600.0) / nits).abs() < 1e-4);
+        // With nowhere to go, nothing moves.
+        expand_gains(&mut gains, WHITE, KNEE, WHITE);
+        assert!(gains.iter().all(|g| (g - 1.0).abs() < 1e-6));
+    }
 
     const WHITE: f32 = 203.0;
     const KNEE: f32 = 0.75;

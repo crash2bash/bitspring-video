@@ -26,9 +26,22 @@ struct bsv_light {
 // whose levels can be read here (it lives in a decoder's memory, or is not luma and chroma).
 int bsv_frame_light(const void *avframe, struct bsv_light *out);
 
+// The same from levels already read out of a picture: `count` of them, `step` bytes apart,
+// 0 black to 255 white.
+void bsv_light_of_levels(const unsigned char *levels, int count, int step, struct bsv_light *out);
+
 // The curve itself, in cd/m²: `nits` of a picture whose white is `white`, with highlights from
 // the level `knee` up raised so that white becomes `peak`. Below the knee, `nits` unchanged.
 float bsv_expand_nits(float nits, float white, float knee, float peak);
+
+// The curve as a table for a shader that cannot be given a function: `gains[i]` is by how much
+// light of `white * u⁴` cd/m² is multiplied, `u` being `i / (count - 1)`: one throughout the
+// lower part, `peak / white` at the end. (The fourth power puts as many entries in the dark
+// as the eye wants there, and its root is two square roots, which a shader does cheaply.)
+void bsv_expand_gains(float *gains, int count, float white, float knee, float peak);
+
+// PQ (SMPTE ST 2084): the signal level, 0 to 1, of light of `nits` cd/m².
+float bsv_pq_from_nits(float nits);
 
 #ifdef __cplusplus
 }

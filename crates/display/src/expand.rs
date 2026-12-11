@@ -143,7 +143,11 @@ impl Scene {
                 if (light.mean - before.mean).abs() < CUT_MEAN
                     && (light.bright - before.bright).abs() < CUT_BRIGHT =>
             {
-                let seconds = if seconds.is_finite() { seconds.clamp(0.0, 0.5) } else { 0.04 };
+                let seconds = if seconds.is_finite() {
+                    seconds.clamp(0.0, 0.5)
+                } else {
+                    0.04
+                };
                 let step = 1.0 - (-seconds / SETTLE).exp() as f32;
                 stops + (wanted - stops) * step
             }

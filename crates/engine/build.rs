@@ -22,6 +22,7 @@ fn main() {
     let android = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android");
     let apple = std::env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("apple");
     println!("cargo:rerun-if-changed=c/bsv_android.inc");
+    println!("cargo:rerun-if-changed=c/bsv_android_raise.inc");
     let mut libraries = vec!["libass"];
     if !android {
         // On Android the device's own decoder draws the picture: no renderer of ours.
@@ -62,7 +63,14 @@ fn main() {
             std::env::set_var("PKG_CONFIG_ALLOW_CROSS", "1");
             std::env::set_var("PKG_CONFIG_ALL_STATIC", "1");
         }
-        for system in ["mediandk", "android", "log"] {
+        for system in [
+            "mediandk",
+            "android",
+            "log",
+            "nativewindow",
+            "EGL",
+            "GLESv3",
+        ] {
             println!("cargo:rustc-link-lib={system}");
         }
     }

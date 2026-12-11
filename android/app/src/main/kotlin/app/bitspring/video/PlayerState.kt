@@ -49,7 +49,15 @@ data class PlayerState(
         val hardware: Boolean,
     )
 
-    data class Signal(val dolbyVision: Boolean, val hdr10Plus: Boolean, val outputTransfer: String)
+    data class Signal(
+        val dolbyVision: Boolean,
+        val hdr10Plus: Boolean,
+        val outputTransfer: String,
+        /** The picture is SDR shown as HDR, its highlights raised: to [expandNow] cd/m² in this scene, of [outputPeak] at most. */
+        val expanded: Boolean = false,
+        val expandNow: Double = 0.0,
+        val outputPeak: Double = 0.0,
+    )
 
     data class Sound(
         val codec: String,
@@ -101,6 +109,8 @@ data class PlayerState(
         val levelLoudness: Boolean = true,
         val skipSegments: String = "button",
         val dolbyVision: Boolean = true,
+        /** "off", "subtle", "standard", "vivid": SDR shown as HDR, its highlights raised. */
+        val autoHdr: String = "off",
     )
 
     data class QueueItem(val label: String, val progress: Double?)
@@ -175,6 +185,9 @@ data class PlayerState(
                         dolbyVision = it.optBoolean("dolbyVision"),
                         hdr10Plus = it.optBoolean("hdr10Plus"),
                         outputTransfer = it.optString("outputTransfer"),
+                        expanded = it.optBoolean("expanded"),
+                        expandNow = it.optDouble("expandNow", 0.0),
+                        outputPeak = it.optDouble("outputPeak", 0.0),
                     )
                 },
                 sound = s.optJSONObject("sound")?.let {
@@ -220,6 +233,7 @@ data class PlayerState(
                         levelLoudness = it.optBoolean("levelLoudness", true),
                         skipSegments = it.optString("skipSegments", "button"),
                         dolbyVision = it.optBoolean("dolbyVision", true),
+                        autoHdr = it.optString("autoHdr", "off"),
                     )
                 } ?: Settings(),
                 queue = queue?.optJSONArray("items").each { QueueItem(it.optString("label"), it.number("progress")) },
@@ -250,14 +264,14 @@ fun PlayerState.Video.peak(): Double = maxCll ?: masteringMax ?: if (transfer ==
  * since fitting it to the panel is then the television's own doing and nothing was changed
  * on the way (what a television says of its own brightness is often a round figure besides).
  * Changed is what the device has to convert first: an HDR picture for a television that
- * takes none, and a Dolby Vision one wanted as Dolby Vision that can only be shown as the
- * plain HDR underneath. [Model.treatment] says the same of a film before it is played.
+ * takes none, a Dolby Vision one wanted as Dolby Vision that can only be shown as the
+ * plain HDR underneath, and an SDR one whose highlights are raised. [Model.treatment] says the same of a film before it is played.
  */
 fun PlayerState.pictureTreatment(): Treatment? {
     val video = video ?: return null
     val signal = signal ?: return null
     val hdr = video.transfer != "SDR" || video.dolbyVision != null
-    if (!hdr) return Treatment.AsMade
+    if (!hdr) return if (signal.expanded) Treatment.Changed else Treatment.AsMade
     if (display.hdr == "unsupported") return Treatment.Changed
     val fellBack = video.dolbyVision != null && settings.dolbyVision && !signal.dolbyVision
     return if (fellBack) Treatment.Changed else Treatment.AsMade

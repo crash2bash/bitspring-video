@@ -2711,6 +2711,8 @@ fn render_loop(
     // For SDR shown as HDR: how far each picture's highlights go, steady within a scene.
     let mut scene = Scene::new();
     let mut scene_generation = 0u64;
+    // The same where a picture's levels are read only as it is drawn (Android).
+    let mut scene_as_drawn = Scene::new();
     let mut generation = 0u64;
     let mut paused = false;
     let mut ended = false;
@@ -3297,7 +3299,16 @@ fn render_loop(
         // There each picture is given the moment it is due at, which depends on the speed.
         #[cfg(target_os = "android")]
         gpu.set_speed(speed);
-        match gpu.render(moment, vsync * speed, &output, &mut pull) {
+        let mut judge = |light: &bsv_engine::Light, seconds: f64, fresh: bool| -> f32 {
+            let Some(expand) = output.expand else {
+                return 0.0;
+            };
+            if fresh {
+                scene_as_drawn.reset();
+            }
+            scene_as_drawn.next(light, seconds, expand.white_nits, output.peak_nits)
+        };
+        match gpu.render(moment, vsync * speed, &output, &mut pull, &mut judge) {
             Ok((RenderStatus::Shown, s)) => {
                 failures = 0;
                 stats = s;

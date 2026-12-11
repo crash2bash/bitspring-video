@@ -58,6 +58,20 @@ float bsv_expand_nits(float nits, float white, float knee, float peak)
     return nits_from_pq(expand_pq(x, xk, pq_from_nits(white), pq_from_nits(peak)));
 }
 
+void bsv_expand_gains(float *gains, int count, float white, float knee, float peak)
+{
+    for (int i = 0; i < count; i++) {
+        float u = (float) i / (float) (count > 1 ? count - 1 : 1);
+        float nits = white * u * u * u * u;
+        gains[i] = nits > 0 ? bsv_expand_nits(nits, white, knee, peak) / nits : 1.0f;
+    }
+}
+
+float bsv_pq_from_nits(float nits)
+{
+    return pq_from_nits(nits);
+}
+
 #if !defined(__ANDROID__)
 #include <libplacebo/colorspace.h>
 #include <libplacebo/tone_mapping.h>
@@ -163,4 +177,20 @@ int bsv_frame_light(const void *avframe, struct bsv_light *out)
     out->bright = bright / all;
     out->top = top / all;
     return 1;
+}
+
+void bsv_light_of_levels(const unsigned char *levels, int count, int step, struct bsv_light *out)
+{
+    double sum = 0;
+    int bright = 0, top = 0;
+    for (int i = 0; i < count; i++) {
+        float level = levels[(ptrdiff_t) i * step] / 255.0f;
+        sum += level;
+        bright += level >= BSV_EXPAND_KNEE;
+        top += level >= 0.95f;
+    }
+    float all = count > 0 ? (float) count : 1.0f;
+    out->mean = (float) (sum / all);
+    out->bright = bright / all;
+    out->top = top / all;
 }

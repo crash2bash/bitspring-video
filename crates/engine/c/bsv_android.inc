@@ -8,6 +8,9 @@
 //
 // Subtitles are drawn by the same code as everywhere else, into a second, see-through window
 // that the application keeps above the first.
+//
+// One kind of picture does pass through our hands: SDR that is to be shown as HDR with its
+// highlights raised (bsv_android_raise.inc).
 
 #include <android/native_window.h>
 #include <media/NdkMediaCodec.h>
@@ -26,12 +29,20 @@ static struct {
     ANativeWindow *window;    // where the decoder draws; held by a reference of its own
     int dolby_vision;         // decode Dolby Vision as such, when the file is and the device can
     int display_dolby_vision; // the display takes Dolby Vision
-} g_droid = { PTHREAD_MUTEX_INITIALIZER, NULL, 1, 0 };
+    int raise;                // SDR is to be shown as HDR, its highlights raised
+} g_droid = { PTHREAD_MUTEX_INITIALIZER, NULL, 1, 0, 0 };
 
 void bsv_android_set_display(int dolby_vision)
 {
     pthread_mutex_lock(&g_droid.lock);
     g_droid.display_dolby_vision = dolby_vision != 0;
+    pthread_mutex_unlock(&g_droid.lock);
+}
+
+void bsv_android_set_raise(int raise)
+{
+    pthread_mutex_lock(&g_droid.lock);
+    g_droid.raise = raise != 0;
     pthread_mutex_unlock(&g_droid.lock);
 }
 
@@ -41,6 +52,8 @@ static int64_t droid_now_ns(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (int64_t) t.tv_sec * 1000000000 + t.tv_nsec;
 }
+
+#include "bsv_android_raise.inc"
 
 // ---- Pictures --------------------------------------------------------------------------------
 //
@@ -55,6 +68,7 @@ struct droid_look {
     float max_nits, min_nits; // mastering range
     float max_cll;
     int dolby_vision;         // decoded as Dolby Vision by the device
+    int raised;               // SDR on its way to being drawn as HDR: the decoder draws into a reader
     int bits;
     double aspect;            // width over height, as shown
     double fps;
@@ -67,6 +81,10 @@ struct droid_codec {
     AMediaCodec *codec;
     int serial; // goes up at each flush: buffers from before it are not ours to give back
     int refs;
+    // For SDR raised to HDR: where the decoder draws in place of the window, and from where
+    // each picture is taken to be drawn by us. Set when the decoder is opened, or never.
+    AImageReader *reader;
+    int direct; // raising could not be set up on this device: the decoder draws into the window after all
 };
 
 struct droid_picture {
@@ -86,9 +104,29 @@ static void droid_codec_unref(struct droid_codec *c)
     int left = --c->refs;
     pthread_mutex_unlock(&c->lock);
     if (!left) {
+        if (c->reader)
+            AImageReader_delete(c->reader);
         pthread_mutex_destroy(&c->lock);
         free(c);
     }
+}
+
+// Where a decoder that shares `c` draws: the reader, for SDR that is raised, or the window.
+// Held by a reference the caller gives back; NULL when there is no window yet.
+static ANativeWindow *droid_window_for(const struct droid_codec *c)
+{
+    ANativeWindow *window = NULL;
+    if (c->reader && !c->direct) {
+        if (AImageReader_getWindow(c->reader, &window) != AMEDIA_OK)
+            window = NULL;
+    } else {
+        pthread_mutex_lock(&g_droid.lock);
+        window = g_droid.window;
+        pthread_mutex_unlock(&g_droid.lock);
+    }
+    if (window)
+        ANativeWindow_acquire(window);
+    return window;
 }
 
 // Put the picture on screen at `at_ns` on the system's monotonic clock, or, with a negative
@@ -395,11 +433,14 @@ static struct droid_video *droid_video_open(bsv_video *v, const bsv_source *s)
     if (!mime)
         return NULL;
 
+    // The screen's window, kept aside while the decoder is tried with a reader's.
+    ANativeWindow *screen = NULL;
     pthread_mutex_lock(&g_droid.lock);
     ANativeWindow *window = g_droid.window;
     if (window)
         ANativeWindow_acquire(window);
     int dolby = g_droid.dolby_vision && g_droid.display_dolby_vision;
+    int raise = g_droid.raise;
     pthread_mutex_unlock(&g_droid.lock);
     if (!window)
         return NULL;
@@ -411,6 +452,25 @@ static struct droid_video *droid_video_open(bsv_video *v, const bsv_source *s)
     pthread_mutex_init(&shared->lock, NULL);
     shared->refs = 1;
     d->shared = shared;
+
+    // SDR that is to be raised is drawn by us, so its decoder draws into a reader. Anything
+    // already HDR, and anything Dolby Vision, goes to the window as ever. So does what is in
+    // wider colours than BT.709's: the drawing here takes those for granted, SDR seldom has
+    // others, and a file that says BT.2020 and no more may well be HDR that has lost its label.
+    int sdr = droid_transfer(v->par->color_trc) != BSV_TRC_PQ && droid_transfer(v->par->color_trc) != BSV_TRC_HLG &&
+              droid_primaries(v->par->color_primaries) == BSV_PRIM_BT709 && !v->info.dv_profile;
+    if (raise && sdr && droid_can_raise() &&
+        AImageReader_newWithUsage(FFMAX(v->par->width, 16), FFMAX(v->par->height, 16), AIMAGE_FORMAT_PRIVATE,
+                                  AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, 4, &shared->reader) == AMEDIA_OK) {
+        ANativeWindow *into = droid_window_for(shared);
+        if (into) {
+            screen = window;
+            window = into;
+        } else {
+            AImageReader_delete(shared->reader);
+            shared->reader = NULL;
+        }
+    }
 
     // H.264 and HEVC lie in MP4 and Matroska with a length before each unit; the decoder wants
     // start codes, and the parameter sets in the same form. A stream that has them already
@@ -447,7 +507,21 @@ static struct droid_video *droid_video_open(bsv_video *v, const bsv_source *s)
             emit(2, "this Dolby Vision file has no plain layer underneath (profile 5): without the device's "
                     "Dolby Vision decoder its colours will be wrong");
         shared->codec = droid_start(v, mime, NULL, parameters, parameters_len, 0, window);
+        if (!shared->codec && screen) {
+            // The decoder will not draw into a reader: straight to the screen then, as SDR,
+            // which is better than no picture.
+            emit(2, "the decoder does not draw into a texture: SDR is shown as it is");
+            ANativeWindow_release(window);
+            window = screen;
+            screen = NULL;
+            AImageReader_delete(shared->reader);
+            shared->reader = NULL;
+            shared->codec = droid_start(v, mime, NULL, parameters, parameters_len, 0, window);
+        }
     }
+    if (screen)
+        ANativeWindow_release(screen);
+    screen = NULL;
     ANativeWindow_release(window);
     window = NULL;
     if (!shared->codec)
@@ -464,7 +538,8 @@ static struct droid_video *droid_video_open(bsv_video *v, const bsv_source *s)
     if (d->look.dolby_vision)
         emitf(3, "decoder: %s, as Dolby Vision profile %d", d->name, v->info.dv_profile);
     else
-        emitf(3, "decoder: %s (%s)", d->name, mime);
+        emitf(3, "decoder: %s (%s)%s", d->name, mime, shared->reader ? ", into a texture: SDR is drawn as HDR" : "");
+    d->look.raised = shared->reader != NULL;
 
     const struct bsv_media_info *info = &v->info;
     d->look.primaries = droid_primaries(info->primaries);
@@ -482,6 +557,8 @@ static struct droid_video *droid_video_open(bsv_video *v, const bsv_source *s)
     return d;
 
 fail:
+    if (screen)
+        ANativeWindow_release(screen);
     if (window)
         ANativeWindow_release(window);
     if (d) {
@@ -492,6 +569,8 @@ fail:
     if (shared) {
         if (shared->codec)
             AMediaCodec_delete(shared->codec);
+        if (shared->reader)
+            AImageReader_delete(shared->reader);
         pthread_mutex_destroy(&shared->lock);
         free(shared);
     }
@@ -610,11 +689,7 @@ static int droid_replace(bsv_video *v)
     d->replaced = 1;
     const char *software = droid_software_decoder(v->par->codec_id);
     const char *mime = droid_mime(v->par->codec_id);
-    pthread_mutex_lock(&g_droid.lock);
-    ANativeWindow *window = g_droid.window;
-    if (window)
-        ANativeWindow_acquire(window);
-    pthread_mutex_unlock(&g_droid.lock);
+    ANativeWindow *window = droid_window_for(c);
     if (!software || !mime || !window || droid_is_software(d->name)) {
         emitf(1, "%s took %d packets and gave no picture", d->name, d->kept_len + d->pending_len);
         if (window)
@@ -832,6 +907,10 @@ struct droid_out {
     unsigned drawn_serial[2];
     struct sub_rect drawn_rect[2];
     int said_software;
+    struct droid_gl gl; // for SDR raised to HDR, made when the first such picture comes
+    int raised_misses;  // pictures in a row that never came out of the decoder's reader
+    float raised_to;    // the last such picture's peak, cd/m²; 0 when the last was not one
+    float raised_most;
 };
 
 bsv_gpu *bsv_gpu_create_android(void *video_window, void *overlay_window, char *error, int error_len)
@@ -881,6 +960,7 @@ void bsv_gpu_destroy(bsv_gpu *g)
     struct droid_out *o = g->out;
     droid_empty_line(o);
     subs_free(g);
+    droid_gl_free(&o->gl, o->video);
     pthread_mutex_lock(&g_droid.lock);
     if (g_droid.window == o->video) {
         ANativeWindow_release(g_droid.window);
@@ -1064,6 +1144,77 @@ static int droid_subtitles(bsv_gpu *g, double pts)
     return on[0] || on[1];
 }
 
+// An SDR picture that is to be raised: out of the decoder into its reader, from there drawn
+// into the window, to be on screen at `at_ns`. Returns whether a picture went up; one that
+// did not is lost, and the next is to be shown in its place.
+static int droid_show_raised(struct droid_out *o, struct droid_picture *p, int64_t at_ns,
+                              const struct bsv_target *target, double seconds, int fresh)
+{
+    struct droid_codec *c = p->owner;
+    int sent = 0;
+    pthread_mutex_lock(&c->lock);
+    if (!p->released && c->codec && p->serial == c->serial)
+        sent = AMediaCodec_releaseOutputBuffer(c->codec, p->index, true) == AMEDIA_OK;
+    p->released = 1;
+    pthread_mutex_unlock(&c->lock);
+    if (!sent)
+        return 0;
+    // The picture arrives in the reader a moment after the decoder is told to let it go.
+    AImage *image = NULL;
+    int broken = 0;
+    for (int tries = 0; tries < 200 && !image && !broken; tries++) {
+        media_status_t got = AImageReader_acquireLatestImage(c->reader, &image);
+        if (got == AMEDIA_OK && image)
+            break;
+        image = NULL;
+        if (got != AMEDIA_OK && got != AMEDIA_IMGREADER_NO_BUFFER_AVAILABLE)
+            broken = 1;
+        else
+            usleep(500);
+    }
+    if (image) {
+        o->raised_misses = 0;
+        AHardwareBuffer *buffer = NULL;
+        AImageCropRect part = { 0 };
+        AImage_getCropRect(image, &part);
+        int drawn = !o->gl.failed && AImage_getHardwareBuffer(image, &buffer) == AMEDIA_OK && buffer &&
+                    droid_gl_draw(&o->gl, o->video, buffer, &part, at_ns, target, seconds, fresh);
+        droid_gl_end(&o->gl);
+        AImage_delete(image);
+        if (drawn) {
+            o->raised_to = o->gl.peak;
+            o->raised_most = FFMAX(target->max_nits, o->gl.peak);
+            return 1;
+        }
+    } else if (!broken && ++o->raised_misses < 3) {
+        // Late this once: the next picture takes its place.
+        return 0;
+    }
+    // This device cannot draw it after all, or its decoder's pictures do not come out of the
+    // reader: the window is given to the decoder, and the picture is SDR as it would have
+    // been. No film is tried again: the application, which sees that in
+    // bsv_android_can_raise, opens this one anew, straight to the screen.
+    int first = !o->gl.failed;
+    if (first) {
+        o->gl.failed = 1;
+        droid_raise_known = 0;
+        emit(2, "SDR cannot be drawn as HDR on this device: it is shown as it is");
+    }
+    droid_gl_free(&o->gl, o->video);
+    pthread_mutex_lock(&c->lock);
+    if (c->codec && !c->direct && AMediaCodec_setOutputSurface(c->codec, o->video) == AMEDIA_OK)
+        c->direct = 1;
+    int direct = c->direct;
+    pthread_mutex_unlock(&c->lock);
+    if (direct)
+        return 0;
+    // Nor will the decoder turn to the screen. Time is let go on, so that the film is not
+    // held where it is; the application opens it again, and it goes to the screen from the start.
+    if (first)
+        emit(2, "the decoder will not turn to the screen either: the film has no picture until it is opened again");
+    return 1;
+}
+
 int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target *target,
                    bsv_pull_fn pull, void *user, struct bsv_render_stats *stats)
 {
@@ -1111,10 +1262,18 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
             droid_show(p, -1);
         } else {
             double wait = (o->line[0].pts - pts) / speed;
-            droid_show(p, now + (int64_t) (FFMAX(wait, 0) * 1e9));
-            o->look = p->look;
-            o->shown = 1;
-            stats->new_picture = 1;
+            int64_t at = now + (int64_t) (FFMAX(wait, 0) * 1e9);
+            o->raised_to = 0;
+            int up = 1;
+            if (p->look.raised && !p->owner->direct)
+                up = droid_show_raised(o, p, at, target, o->line[0].duration, !o->shown);
+            else
+                droid_show(p, at);
+            if (up) {
+                o->look = p->look;
+                o->shown = 1;
+                stats->new_picture = 1;
+            }
         }
         av_frame_free(&o->line[0].frame);
         o->waiting--;
@@ -1136,6 +1295,17 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     stats->src_dolby_vision = o->look.dolby_vision;
     stats->out_bits = o->look.bits;
     stats->fps = o->look.fps;
+    if (o->raised_to > 0) {
+        // Ours: SDR laid out in BT.2020 PQ, its white raised to `raised_to` in this picture.
+        stats->out_primaries = BSV_PRIM_BT2020;
+        stats->out_transfer = BSV_TRC_PQ;
+        stats->out_max_nits = o->raised_most;
+        stats->out_min_nits = 0;
+        stats->src_max_nits = 0;
+        stats->out_bits = o->gl.bits;
+        stats->expanded = target->expand_knee > 0;
+        stats->expand_nits = o->raised_to;
+    }
 
     // Not a wait for the display, which shows each picture at its own moment: only a pause
     // before asking again.
