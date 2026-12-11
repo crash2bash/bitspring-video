@@ -33,6 +33,7 @@ use bsv_display::policy::{HdrMode, Output, plan};
 
 use crate::language;
 use crate::sidecars::{self, Sidecar};
+use crate::strain::Verdict;
 use bsv_engine::{
     Adjustment, AudioDecoder, AudioInfo, Between, Chapter, Decoded, Frame, Gpu, Home,
     Interpolation, Interpolator, Loopback, MediaInfo, Packet, Pull, Quality, Read, RenderStats,
@@ -283,6 +284,9 @@ pub struct Status {
     /// Refreshes of the display that came and went while a picture was still being drawn,
     /// since the start: the GPU is not keeping up.
     pub late: u64,
+    /// The upscaling network was switched off for this file: with it the GPU went on missing
+    /// refreshes (see `strain`).
+    pub upscaling_slow: bool,
     /// A stream is waiting for data that has not been downloaded yet: to open, to show the
     /// first picture after a seek, or to go on from where the picture ran dry. Playback is
     /// neither paused nor failed, and goes on by itself when the data arrives.
@@ -2717,6 +2721,14 @@ fn render_loop(
     let mut gpu_peak = (Instant::now(), 0f32, 0f32);
     let mut pictures = (0u32, 0u32);
     let mut late = 0u64;
+    // Whether the GPU keeps up with the upscaling network, and the refreshes missed up to
+    // the second before this one.
+    let mut strain = crate::strain::Strain::default();
+    // The network the user chose, whatever `strain` has done with it since.
+    let mut upscaler = options.upscaler;
+    // The second being counted had a pause or a wait for data in it.
+    let mut held = false;
+    let mut late_before = 0u64;
     let mut failures = 0u32;
     // The time the last picture was drawn for.
     let mut drawn_for = f64::MIN;
@@ -2942,10 +2954,13 @@ fn render_loop(
                         .interpolation
                         .store(method.map_or(0, |i| i as u8), Ordering::Relaxed);
                 }
-                Ok(Command::SetUpscaler(upscaler)) => {
+                Ok(Command::SetUpscaler(chosen)) => {
+                    upscaler = chosen;
                     if let Err(e) = gpu.set_upscaler(upscaler) {
                         eprintln!("[warn] {e}");
                     }
+                    strain.reset();
+                    late_before = late;
                 }
                 Ok(Command::SetAudioDelay(seconds)) => timeline.audio_delay = seconds,
                 Ok(Command::SetSpeed(wanted)) => {
@@ -3276,6 +3291,8 @@ fn render_loop(
                         late += (refreshes - 0.7) as u64;
                     }
                 }
+                // A second with a pause or a wait for data in it says nothing of the GPU.
+                held |= paused || waiting_for_picture || ran_dry;
                 if s.new_picture {
                     gpu_peak.2 = gpu_peak.2.max(s.gpu_ms);
                     pictures.1 += 1;
@@ -3283,6 +3300,34 @@ fn render_loop(
                 if gpu_peak.0.elapsed() >= Duration::from_secs(1) {
                     gpu_peak = (Instant::now(), gpu_peak.2, 0.0);
                     pictures = (pictures.1, 0);
+                    // A GPU that does not keep up with the upscaling network goes on without
+                    // it: the film scaled the usual way, and smooth. Unless that is no
+                    // smoother, and the network gets its place back. Only whole seconds of
+                    // playing say anything.
+                    let verdict = if std::mem::take(&mut held) {
+                        Verdict::Stay
+                    } else {
+                        strain.second(late - late_before, s.upscaled)
+                    };
+                    let change = match verdict {
+                        Verdict::Stay => None,
+                        Verdict::Off => {
+                            eprintln!(
+                                "[warn] the graphics card does not seem to keep up with the upscaling network: trying this video without it"
+                            );
+                            Some(None)
+                        }
+                        Verdict::BackOn => {
+                            eprintln!(
+                                "[info] refreshes are missed without the upscaling network as well: it is back"
+                            );
+                            Some(upscaler)
+                        }
+                    };
+                    if let Some(Err(e)) = change.map(|to| gpu.set_upscaler(to)) {
+                        eprintln!("[warn] {e}");
+                    }
+                    late_before = late;
                     // Not left for the end of the file: Direct3D takes twenty seconds over
                     // the upscaler's shaders, and a player closed in a hurry would take them
                     // again the next time.
@@ -3360,6 +3405,7 @@ fn render_loop(
         s.pictures = pictures.0;
         s.picture_gpu_ms = gpu_peak.1;
         s.late = late;
+        s.upscaling_slow = strain.given_up();
         s.waiting = ran_dry || (waiting_for_picture && read_waiting);
         if s.info.as_ref() != Some(&info) {
             s.info = Some(info.clone());

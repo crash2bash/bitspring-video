@@ -29,6 +29,7 @@ pub mod sidecars;
 pub mod skips;
 pub mod sleep;
 pub mod steps;
+pub mod strain;
 pub mod stream;
 #[cfg(any(target_os = "macos", windows))]
 pub mod surface;

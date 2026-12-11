@@ -42,6 +42,8 @@ struct SignalInfo: Codable, Equatable {
     var passthrough: Bool
     /// The picture on screen was doubled by the neural network before being fitted to the window.
     var upscaled: Bool
+    /// The network was switched off for this video: the graphics card did not keep up with it.
+    var upscalingSlow: Bool
     /// The video is interlaced; its fields are made whole before they are shown.
     var interlaced: Bool
     /// Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),

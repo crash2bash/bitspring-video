@@ -235,6 +235,12 @@ public sealed partial class MainWindow
                 yield return (L("Scaling", "Масштаб"),
                     L($"Doubled to {size} by a neural network (ArtCNN)", $"Удвоено до {size} нейросетью (ArtCNN)"));
             }
+            else if (s.Signal?.UpscalingSlow == true)
+            {
+                yield return (L("Scaling", "Масштаб"),
+                    L("Without the neural network for this video: the graphics card did not keep up with it",
+                      "Без нейросети для этого видео: видеокарта за ней не успевала"));
+            }
             var neural = s.Settings.Interpolation == "neural";
             var motion = s.Signal?.InBetween switch
             {

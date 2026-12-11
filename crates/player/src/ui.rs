@@ -501,6 +501,8 @@ struct SignalState {
     passthrough: bool,
     /// The picture on screen was doubled by the neural network before being fitted to the window.
     upscaled: bool,
+    /// The network was switched off for this video: the graphics card did not keep up with it.
+    upscaling_slow: bool,
     /// The video is interlaced, and its fields are made whole before they are shown.
     interlaced: bool,
     /// Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
@@ -780,6 +782,7 @@ impl State {
                 output_peak: stats.output_nits.1,
                 passthrough: output.passthrough && transfer != Transfer::Sdr,
                 upscaled: stats.upscaled,
+                upscaling_slow: status.upscaling_slow,
                 interlaced: stats.interlaced,
                 in_between: match status.in_between {
                     playback::InBetween::Off => "off",

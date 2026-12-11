@@ -1295,8 +1295,14 @@ pub enum Upscaler {
 impl Upscaler {
     fn shader(self) -> &'static str {
         match self {
-            Upscaler::Faithful => include_str!("../shaders/artcnn/ArtCNN_C4F16.glsl"),
-            Upscaler::Restoring => include_str!("../shaders/artcnn/ArtCNN_C4F16_DS.glsl"),
+            // A zero after each: with messages at their fullest the renderer prints the text it
+            // was given as far as the next zero, which without this lay well past its end.
+            Upscaler::Faithful => {
+                concat!(include_str!("../shaders/artcnn/ArtCNN_C4F16.glsl"), "\0")
+            }
+            Upscaler::Restoring => {
+                concat!(include_str!("../shaders/artcnn/ArtCNN_C4F16_DS.glsl"), "\0")
+            }
         }
     }
 }
@@ -1541,7 +1547,8 @@ impl Gpu {
     /// scaling to the renderer's own filter. Takes effect from the next picture drawn.
     pub fn set_upscaler(&mut self, upscaler: Option<Upscaler>) -> Result<(), Error> {
         let shader = upscaler.map(Upscaler::shader);
-        let (text, len) = shader.map_or((std::ptr::null(), 0), |s| (s.as_ptr(), s.len()));
+        // The length is the shader's own, without the zero that follows it.
+        let (text, len) = shader.map_or((std::ptr::null(), 0), |s| (s.as_ptr(), s.len() - 1));
         // SAFETY: the text lives for the whole program; the call reads `len` bytes of it.
         match unsafe { ffi::bsv_gpu_set_upscaler(self.ptr.as_ptr(), text as *const c_char, len) } {
             0 => Ok(()),

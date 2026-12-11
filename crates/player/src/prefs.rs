@@ -18,6 +18,7 @@ pub struct Preferences {
     pub quality: String,
     /// "off", "faithful", "restoring": a neural network doubles a picture smaller than the
     /// window before it is fitted there; the second also takes away what compression left.
+    /// See [`Preferences::UPSCALING`] for what it is until chosen.
     pub upscaling: String,
     /// "off", "fast", "neural": a frame is made between every two of a video at up to 30
     /// pictures a second, by the system or by a neural network.
@@ -88,7 +89,7 @@ impl Default for Preferences {
             hdr_mode: "auto".into(),
             display_peak: None,
             quality: "high".into(),
-            upscaling: "off".into(),
+            upscaling: Preferences::UPSCALING.into(),
             interpolation: "off".into(),
             hardware_decoding: true,
             dolby_vision: true,
@@ -173,7 +174,7 @@ impl Preferences {
             self.quality = "high".into();
         }
         if !["off", "faithful", "restoring"].contains(&self.upscaling.as_str()) {
-            self.upscaling = "off".into();
+            self.upscaling = Preferences::UPSCALING.into();
         }
         crate::keys::tidy(&mut self.keys);
         if !["button", "auto", "off"].contains(&self.skip_segments.as_str()) {
@@ -330,6 +331,17 @@ impl Preferences {
         }
     }
 
+    /// Upscaling until the user chooses. On the Mac the network is on, adding nothing of its
+    /// own: there it was measured (README), its shaders compile in a quarter of a second, and
+    /// a graphics card that does not keep up with it goes on without it (`strain`). On
+    /// Windows it stays off: Direct3D takes twenty seconds over its shaders the first time,
+    /// with the picture standing still, and it has not been judged on a real graphics card.
+    pub const UPSCALING: &'static str = if cfg!(target_os = "macos") {
+        "faithful"
+    } else {
+        "off"
+    };
+
     pub fn upscaler(&self) -> Option<Upscaler> {
         match self.upscaling.as_str() {
             "faithful" => Some(Upscaler::Faithful),
@@ -410,7 +422,17 @@ mod tests {
         assert!(p.set("upscaling", "restoring"));
         assert_eq!(p.upscaler(), Some(Upscaler::Restoring));
         p.set("upscaling", "enormous");
-        assert_eq!((p.upscaling.as_str(), p.upscaler()), ("off", None));
+        assert_eq!(p.upscaling, Preferences::UPSCALING);
+        assert_eq!(p.upscaler(), Preferences::default().upscaler());
+        // Until chosen: the network on the Mac, adding nothing of its own; off elsewhere.
+        let wanted = if cfg!(target_os = "macos") {
+            Some(Upscaler::Faithful)
+        } else {
+            None
+        };
+        assert_eq!(Preferences::default().upscaler(), wanted);
+        p.set("upscaling", "off");
+        assert_eq!(p.upscaler(), None);
         p.set("hdrMode", "");
         assert_eq!(p.hdr_mode, "auto");
         assert!(!p.set("noSuchThing", "1"));

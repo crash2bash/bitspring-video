@@ -773,6 +773,11 @@ private struct SignalPanel: View {
                 out.append((
                     L("Scaling", "Масштаб"),
                     L("Doubled to \(size) by a neural network (ArtCNN)", "Удвоено до \(size) нейросетью (ArtCNN)")))
+            } else if status.signal?.upscalingSlow == true {
+                out.append((
+                    L("Scaling", "Масштаб"),
+                    L("Without the neural network for this video: the graphics card did not keep up with it",
+                      "Без нейросети для этого видео: видеокарта за ней не успевала")))
             }
             if let motion = motionRow(fps: v.fps) {
                 out.append((L("Motion", "Движение"), motion))

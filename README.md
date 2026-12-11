@@ -98,10 +98,25 @@ Early. What works today, on the Mac:
 - The picture's brightness, contrast and saturation, in the settings, from −100 to +100 each,
   with a way back to the picture as made; applied by libplacebo as it draws, to SDR and HDR
   alike, at once and while paused
-- Upscaling by a small neural network ([ArtCNN](https://github.com/Artoriuz/ArtCNN)), off until
-  switched on in settings: a picture smaller than the window is doubled before it is fitted
+- Upscaling by a small neural network ([ArtCNN](https://github.com/Artoriuz/ArtCNN)), on from
+  the start on the Mac and off until switched on in settings on Windows (where its shaders
+  take twenty seconds to compile the first time, and it has not been judged on a real
+  graphics card): a picture smaller than the window is doubled before it is fitted
   there, either as it is or with what compression left taken away. The signal panel says when
-  it is at work. Tried on SDR and HDR10 at 1080p
+  it is at work. Tried on SDR and HDR10 at 1080p. Measured with `scripts/upscale-check.sh` on
+  twenty film frames, by VMAF (an M4 Max, 2026-12-11): a picture doubled (540p back to 1080p,
+  as 1080p is on a 4K screen) 94.6 against 89.9 for Lanczos, and 1080p to 4K takes 7.5 ms a
+  picture; a picture made a third larger (as 1080p is on a 2560x1440 or a laptop's screen),
+  where the doubled picture is brought down again, 97.8 against 95.2; a low-bitrate file
+  (x264, crf 30) 69.0 with the restoring network against 64.6. What the network doubled is
+  brought down with Lanczos, unless `--render` names another filter: the renderer's soft one
+  for making pictures smaller gave 94.0 there, less than no network at all. HDR10's signal
+  gains what SDR does. A graphics card that does not keep up with the network (refreshes
+  missed three seconds on end) goes on without it for that video, and the panel says so; if
+  that proves no smoother, the network was not what held it up, and comes back. The network
+  was chosen again that day against some twenty other ways (ArtCNN's larger and newer ones,
+  CuNNy, Anime4K, RAVU, the Mac's own scaler in VideoToolbox): none gave a better picture
+  for its time on film, and those four to six times heavier gave the same one
 - Frames in between, off until switched on in settings: a video at up to 30 pictures a second
   gets one made between every two (25 become 50). Two ways to choose from: the system's
   (VideoToolbox, the Mac only; 8-bit pictures up to 1920x1080, about 15 ms each), and a
@@ -380,7 +395,8 @@ the signal panel offers the choice, and it is remembered.
   playing it, for the frames a television shows. `crates/engine/src/home.rs` is the check a
   television's side makes on an address before it connects.
 - `scripts/`: builds the application bundle and gathers its libraries; `sync-check.sh` records
-  the player's window with its sound and measures how far a flash is from its beep.
+  the player's window with its sound and measures how far a flash is from its beep;
+  `upscale-check.sh` measures what the upscaling network gives over the renderer's filters.
   `scripts/android/` builds the libraries, the core and the application for Android.
 - `assets/icon/`: the app's icon and the script that draws it; and the script that draws the
   pictures for video files and playlists, one for each format with the format's name on it. A file wears one

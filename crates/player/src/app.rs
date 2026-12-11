@@ -1256,6 +1256,8 @@ impl App {
                     status.late,
                     if status.stats.upscaled {
                         ", upscaled"
+                    } else if status.upscaling_slow {
+                        ", upscaling given up: the GPU does not keep up"
                     } else {
                         ""
                     },
