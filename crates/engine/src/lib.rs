@@ -265,6 +265,11 @@ pub enum Interpolation {
     System = 1,
     /// RIFE, a neural network run on the GPU.
     Neural = 2,
+    /// No frames are made. The movement from each picture to the next is found (by the
+    /// system, on the Mac) and left with the picture, and the renderer draws from it the
+    /// picture of whatever moment each refresh of the display falls on: see
+    /// [`Interpolator::note`] and [`Gpu::set_motion`]. Pictures of any size and depth.
+    Motion = 3,
 }
 
 impl Interpolation {
@@ -290,6 +295,17 @@ pub enum Between {
     /// The two are of different shots: nothing belongs between them.
     Cut,
     /// Not a kind of picture this maker takes.
+    Unsuited,
+}
+
+/// What came of showing a picture to the finder of movement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Noted {
+    /// The movement from the picture before was found, and travels with this picture.
+    Found,
+    /// There is none to find: a first picture, another shot, or movement beyond following.
+    Nothing,
+    /// Not a kind of picture this maker reads.
     Unsuited,
 }
 
@@ -352,6 +368,32 @@ impl Interpolator {
             (0, _) => Ok(Between::Cut),
             (-2, _) => Ok(Between::Unsuited),
             _ => Err(Error("the frame in between could not be made".into())),
+        }
+    }
+}
+
+impl Interpolator {
+    /// For [`Interpolation::Motion`]: take the next picture of the video, in order and
+    /// before it goes to a [`Gpu`]. `fresh` says it does not follow the picture given
+    /// before (the first, or the one after a seek or a gap).
+    pub fn note(&mut self, frame: &mut Frame, fresh: bool) -> Result<Noted, Error> {
+        let mut astray = 0.0;
+        // SAFETY: the frame is alive and ours alone for the call, which leaves a note on it.
+        let result = unsafe {
+            ffi::bsv_between_note(
+                self.ptr.as_ptr(),
+                frame.ptr.as_ptr(),
+                fresh as c_int,
+                &mut astray,
+            )
+        };
+        match result {
+            1 => Ok(Noted::Found),
+            0 => Ok(Noted::Nothing),
+            -2 => Ok(Noted::Unsuited),
+            _ => Err(Error(
+                "the movement between two pictures could not be found".into(),
+            )),
         }
     }
 }
@@ -1349,6 +1391,8 @@ pub struct RenderStats {
     pub interlaced: bool,
     /// This call drew a picture, rather than showing again one drawn before.
     pub new_picture: bool,
+    /// The picture drawn is of a moment between two of the video's own.
+    pub between: bool,
     /// What this call's work took on the GPU, in milliseconds, as the GPU last timed it.
     pub gpu_ms: f32,
     /// The surface the system actually gave us.
@@ -1729,6 +1773,41 @@ impl Gpu {
         };
     }
 
+    /// Draw, for a refresh of the display that falls between two pictures, the picture of
+    /// that moment, where the pictures carry the movement between them
+    /// ([`Interpolator::note`]). `curve` says, at even steps of the way from one picture to
+    /// the next (first 0, last 1), how far along that way the picture drawn is; empty for
+    /// exactly as far as time has passed.
+    pub fn set_motion(&mut self, on: bool, curve: &[f32]) {
+        // SAFETY: plain call on an owned gpu; the curve is copied during it.
+        unsafe {
+            ffi::bsv_gpu_set_motion(
+                self.ptr.as_ptr(),
+                on as c_int,
+                if curve.len() >= 2 {
+                    curve.as_ptr()
+                } else {
+                    std::ptr::null()
+                },
+                curve.len() as c_int,
+            )
+        };
+    }
+
+    /// Whether this renderer can draw the pictures between two at all.
+    pub fn motion_draws(&self) -> bool {
+        // SAFETY: plain question of an owned gpu.
+        unsafe { ffi::bsv_gpu_motion_draws(self.ptr.as_ptr()) != 0 }
+    }
+
+    /// Where the pictures between two are drawn ([`Gpu::set_motion`]): one anew at every
+    /// `every`-th refresh of the display only, standing for the ones between. For a
+    /// graphics card that has no time for one at each; 1 as it begins.
+    pub fn set_motion_every(&mut self, every: u32) {
+        // SAFETY: plain call on an owned gpu.
+        unsafe { ffi::bsv_gpu_set_motion_every(self.ptr.as_ptr(), every.max(1) as c_int) };
+    }
+
     pub fn set_dolby_vision(&mut self, apply: bool) {
         // SAFETY: plain call on an owned gpu.
         unsafe { ffi::bsv_gpu_set_dolby_vision(self.ptr.as_ptr(), apply as c_int) };
@@ -1785,6 +1864,7 @@ impl Gpu {
             upscaled: c.upscaled != 0,
             interlaced: c.interlaced != 0,
             new_picture: c.new_picture != 0,
+            between: c.between != 0,
             gpu_ms: c.gpu_ms,
             output_primaries: primaries_from_c(c.out_primaries),
             output_transfer: transfer_from_c(c.out_transfer),

@@ -363,6 +363,8 @@ struct SettingsState {
     /// "off", "fast", "neural"; and which of the last two this program can do at all.
     interpolation: String,
     interpolations: Vec<&'static str>,
+    /// For "smooth": how far the pictures drawn between two follow the movement, 0 to 1.
+    smoothness: f32,
     hardware_decoding: bool,
     /// The display run at a multiple of the film's rate in full screen.
     match_refresh: bool,
@@ -508,6 +510,9 @@ struct SignalState {
     /// Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
     /// "unavailable" (the method does not run on this machine).
     in_between: &'static str,
+    /// Where the pictures between two are drawn from the movement between them ("smooth"):
+    /// at every which refresh of the display one is drawn anew. 1 for each.
+    in_between_every: u32,
 }
 
 #[derive(Serialize)]
@@ -617,6 +622,7 @@ impl State {
             upscaling: prefs.upscaling.clone(),
             interpolation: prefs.interpolation.clone(),
             interpolations: [
+                ("smooth", bsv_engine::Interpolation::Motion),
                 ("fast", bsv_engine::Interpolation::System),
                 ("neural", bsv_engine::Interpolation::Neural),
             ]
@@ -624,6 +630,7 @@ impl State {
             .filter(|(_, method)| method.built())
             .map(|(name, _)| name)
             .collect(),
+            smoothness: prefs.smoothness,
             hardware_decoding: prefs.hardware_decoding,
             match_refresh: prefs.match_refresh,
             dolby_vision: prefs.dolby_vision,
@@ -795,6 +802,7 @@ impl State {
                     playback::InBetween::TooSlow => "slow",
                     playback::InBetween::Unavailable => "unavailable",
                 },
+                in_between_every: status.movement_every.max(1),
             }),
             _ => None,
         };

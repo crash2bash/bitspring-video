@@ -123,6 +123,43 @@ bool bsv_vt_plane_map(bsv_vt *vt, pl_gpu gpu, void *pixel_buffer, int plane, pl_
     }
 }
 
+bool bsv_vt_field_map(bsv_vt *vt, pl_gpu gpu, void *pixel_buffer, struct bsv_vt_plane *out)
+{
+    CVPixelBufferRef buffer = pixel_buffer;
+    *out = (struct bsv_vt_plane) { 0 };
+    if (!vt || !buffer || !CVPixelBufferGetIOSurface(buffer) || CVPixelBufferIsPlanar(buffer)
+        || CVPixelBufferGetPixelFormatType(buffer) != kCVPixelFormatType_TwoComponent16Half)
+        return false;
+    // Read between its points, as the drawing does.
+    pl_fmt format = pl_find_fmt(gpu, PL_FMT_FLOAT, 2, 16, 16, PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_LINEAR);
+    size_t width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer);
+    if (!format || !width || !height || CVPixelBufferGetBytesPerRow(buffer) < width * 4)
+        return false;
+    @autoreleasepool {
+        CVMetalTextureRef held = NULL;
+        if (CVMetalTextureCacheCreateTextureFromImage(kCFAllocatorDefault, vt->cache, buffer, NULL,
+                                                      MTLPixelFormatRG16Float, width, height, 0, &held)
+                != kCVReturnSuccess || !held)
+            return false;
+        id<MTLTexture> texture = CVMetalTextureGetTexture(held);
+        pl_tex tex = texture ? pl_tex_create(gpu, pl_tex_params(
+            .w = (int) width,
+            .h = (int) height,
+            .format = format,
+            .sampleable = true,
+            .import_handle = PL_HANDLE_MTL_TEX,
+            .shared_mem = { .handle = { .handle = (__bridge void *) texture } },
+        )) : NULL;
+        if (!tex) {
+            CFRelease(held);
+            return false;
+        }
+        out->tex = tex;
+        out->held = held;
+        return true;
+    }
+}
+
 void bsv_vt_plane_unmap(pl_gpu gpu, struct bsv_vt_plane *plane)
 {
     // The renderer lets go of the image once the drawing that reads it is done; until then

@@ -54,6 +54,7 @@
 
 #include "bsv.h"
 #include "between.h"
+#include "motion.h"
 #if defined(__APPLE__)
 #include "vt_frames.h"
 #endif
@@ -1607,6 +1608,10 @@ int bsv_between_built(int method)
     if (method == BSV_BETWEEN_NEURAL)
         return 1;
 #endif
+#if defined(__APPLE__)
+    if (method == BSV_BETWEEN_MOTION)
+        return 1;
+#endif
     return 0;
 }
 
@@ -1628,6 +1633,11 @@ bsv_between *bsv_between_open(int method, int width, int height, const char *par
 #if defined(BSV_HAVE_RIFE)
     case BSV_BETWEEN_NEURAL:
         m->maker = bsv_between_rife_open(width, height, param, model, model_len, error, error_len);
+        break;
+#endif
+#if defined(__APPLE__)
+    case BSV_BETWEEN_MOTION:
+        m->maker = bsv_motion_vt_open(error, error_len);
         break;
 #endif
     default:
@@ -1652,7 +1662,27 @@ void bsv_between_close(bsv_between *m)
     if (m->method == BSV_BETWEEN_NEURAL)
         bsv_between_rife_close(m->maker);
 #endif
+#if defined(__APPLE__)
+    if (m->method == BSV_BETWEEN_MOTION)
+        bsv_motion_vt_close(m->maker);
+#endif
     free(m);
+}
+
+int bsv_between_note(bsv_between *m, void *avframe, int fresh, float *astray)
+{
+    *astray = 0;
+#if defined(__APPLE__)
+    if (m->method == BSV_BETWEEN_MOTION && avframe) {
+        int result = bsv_motion_vt_note(m->maker, avframe, fresh != 0, astray);
+        emitf(4, "movement: at %lld, astray %.2f%s", (long long) ((AVFrame *) avframe)->pts, *astray,
+              result == BSV_MOTION_FOUND ? "" : fresh ? " (a fresh picture)" : " (nothing drawn between)");
+        return result == BSV_MOTION_FOUND ? BSV_BETWEEN_MADE
+             : result == BSV_MOTION_NONE ? BSV_BETWEEN_NONE
+             : result == BSV_MOTION_UNSUITED ? BSV_BETWEEN_UNSUITED : BSV_BETWEEN_FAILED;
+    }
+#endif
+    return BSV_BETWEEN_FAILED;
 }
 
 // How unlike two pictures are, from every eighth point of their brightness: the mean
@@ -1698,6 +1728,8 @@ int bsv_between_make(bsv_between *m, void *avframe_a, void *avframe_b, void **ou
 
 static int between_make(bsv_between *m, const AVFrame *a, const AVFrame *b, void **out, float *moved, float *relit)
 {
+    if (m->method == BSV_BETWEEN_MOTION)
+        return BSV_BETWEEN_FAILED; // that maker makes no frames: see bsv_between_note
     bool known = (a->format == AV_PIX_FMT_NV12 || a->format == AV_PIX_FMT_YUV420P) && b->format == a->format;
     if (!known || a->color_range == AVCOL_RANGE_JPEG || a->width != m->width || a->height != m->height
         || b->width != m->width || b->height != m->height)
@@ -2242,6 +2274,36 @@ struct sub_rect {
     float x0, y0, x1, y1;
 };
 
+#if !defined(__ANDROID__)
+// Pictures of moments between two of the video's: see motion_draw.inc.
+struct queued;
+#define BSV_MAPPED 32
+#define MOTION_STEPS 16
+
+struct motion_draw {
+    bool on;
+    float curve[MOTION_STEPS + 1]; // the moment drawn for the true moment, at even steps
+    pl_dispatch dp;
+    pl_tex moved, share;
+    pl_tex planes[4];
+    bool failed; // the drawing does not run on this graphics card; said once
+    bool said;
+    int unread;  // fields that could not be put before the renderer, one after another
+    uint64_t ns; // what the drawing took of the GPU, for the refresh being drawn
+    // A picture is drawn anew at every `every`-th refresh only, and stands for the ones
+    // between (bsv_gpu_set_motion_every). `held` says what stands: nothing, a picture drawn
+    // here, or one of the film's own, known by `held_serial`. `since` counts the refreshes.
+    int every, since;
+    enum { MOTION_HELD_NONE, MOTION_HELD_MADE, MOTION_HELD_WHOLE } held;
+    uint64_t held_signature, held_serial;
+    // For scripts/motion-check.sh: a folder the first plane of every picture drawn half-way
+    // between two is written to, named by the time of the later of the two as its frame
+    // has it; and the last written, by that picture's number.
+    const char *check;
+    uint64_t checked;
+};
+#endif
+
 struct bsv_gpu {
 #if defined(__ANDROID__)
     struct droid_out *out; // the windows the decoder and the subtitles draw into
@@ -2269,6 +2331,10 @@ struct bsv_gpu {
     pl_renderer rr;
     pl_queue queue;
     pl_options opts;
+    // Pictures of moments between two of the video's (motion_draw.inc), and the pictures the
+    // renderer holds mapped just now, which carry what those are drawn from.
+    struct motion_draw motion;
+    struct queued *mapped[BSV_MAPPED];
     bool ignore_dovi; // show a Dolby Vision file's base layer as it is, without its RPU
     bool took_later;  // of two pictures sharing a refresh, the later one was shown last time
     double asked_for; // the moment the last refresh was drawn for
@@ -2322,6 +2388,10 @@ struct bsv_gpu {
     // none yet: see subs_override.
     unsigned sub_look_given[2];
 };
+
+#if !defined(__ANDROID__)
+static void motion_close(bsv_gpu *g);
+#endif
 
 #if !defined(__ANDROID__)
 // ---- Upscaling ------------------------------------------------------------------------------
@@ -2981,6 +3051,7 @@ void bsv_gpu_destroy(bsv_gpu *g)
 #if defined(__APPLE__)
     bsv_vt_close(g->vt);
 #endif
+    motion_close(g);
     pl_renderer_destroy(&g->rr);
     pl_options_free(&g->opts);
     pl_mpv_user_shader_destroy(&g->upscaler);
@@ -3035,6 +3106,8 @@ static bsv_gpu *finish_gpu(bsv_gpu *g, const char *api, char *error, int error_l
     pl_gpu_set_cache(g->gpu, g->cache);
     g->rr = pl_renderer_create(g->log, g->gpu);
     g->queue = pl_queue_create(g->gpu);
+    bsv_gpu_set_motion(g, 0, NULL, 0);
+    g->motion.every = 1;
     g->opts = pl_options_alloc(g->log);
     if (!g->rr || !g->queue || !g->opts) {
         set_error(error, error_len, "cannot create the renderer", 0);
@@ -3314,6 +3387,8 @@ void bsv_gpu_reset(bsv_gpu *g)
 {
     pl_queue_reset(g->queue);
     pl_renderer_flush_cache(g->rr);
+    // What stood for the last refresh is of the place the film was at.
+    g->motion.held = MOTION_HELD_NONE;
 }
 
 // A frame waiting in the renderer's queue, and what was made of it when its turn came.
@@ -3322,8 +3397,65 @@ struct queued {
     bsv_gpu *g;
 #if defined(__APPLE__)
     struct vt_mapped *vt; // a picture drawn from where the video decoder left it
+    struct bsv_vt_plane held[2]; // what keeps the fields' textures
 #endif
+    // While mapped: the movement found from the picture before to this one (motion.h), its
+    // two fields as textures, and the texture of the picture's first plane, by which the
+    // renderer's frame is known for this one.
+    AVBufferRef *tag;
+    pl_tex fields[2];
+    pl_tex key;
 };
+
+#include "motion_draw.inc"
+
+// A picture has been mapped: note it, with the movement it carries. `tag` is ours to keep.
+static void mapped_add(struct queued *q, AVBufferRef *tag, const struct pl_frame *out)
+{
+    bsv_gpu *g = q->g;
+    q->tag = tag;
+    q->key = out->num_planes > 0 ? out->planes[0].texture : NULL;
+    const struct bsv_motion_tag *found = motion_tag(tag);
+#if defined(__APPLE__)
+    if (found && found->from && g->motion.on && g->vt) {
+        if (bsv_vt_field_map(g->vt, g->gpu, found->forward, &q->held[0])
+            && bsv_vt_field_map(g->vt, g->gpu, found->backward, &q->held[1])) {
+            q->fields[0] = q->held[0].tex;
+            q->fields[1] = q->held[1].tex;
+            g->motion.unread = 0;
+        } else {
+            bsv_vt_plane_unmap(g->gpu, &q->held[0]);
+            // One after another: the fields do not come before this graphics card at all.
+            if (++g->motion.unread >= 8 && !g->motion.failed) {
+                g->motion.failed = true;
+                emit(2, "the movement between two pictures cannot be read on this graphics card: pictures are shown as they are");
+            }
+        }
+    }
+#else
+    (void) found;
+#endif
+    for (int i = 0; i < BSV_MAPPED; i++) {
+        if (!g->mapped[i]) {
+            g->mapped[i] = q;
+            return;
+        }
+    }
+}
+
+static void mapped_remove(pl_gpu gpu, struct queued *q)
+{
+    bsv_gpu *g = q->g;
+    for (int i = 0; i < BSV_MAPPED; i++)
+        if (g->mapped[i] == q)
+            g->mapped[i] = NULL;
+#if defined(__APPLE__)
+    bsv_vt_plane_unmap(gpu, &q->held[0]);
+    bsv_vt_plane_unmap(gpu, &q->held[1]);
+#endif
+    q->fields[0] = q->fields[1] = NULL;
+    av_buffer_unref(&q->tag);
+}
 
 #if defined(__APPLE__)
 struct vt_mapped {
@@ -3393,6 +3525,7 @@ static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src
     struct queued *q = src->frame_data;
     AVFrame *frame = q->frame;
     q->frame = NULL;
+    AVBufferRef *tag = motion_tag(frame->opaque_ref) ? av_buffer_ref(frame->opaque_ref) : NULL;
 #if defined(__APPLE__)
     if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
         q->vt = vt_map(q->g, frame, out);
@@ -3401,8 +3534,10 @@ static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src
             emit(3, q->vt ? "pictures are drawn from the video decoder's own memory: none is copied"
                           : "pictures are copied out of the video decoder's memory to be drawn");
         }
-        if (q->vt)
+        if (q->vt) {
+            mapped_add(q, tag, out);
             return true;
+        }
         // Not a picture that can be drawn from where it lies: copied out, as on other systems.
         frame = copied_out(frame);
     }
@@ -3415,7 +3550,10 @@ static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src
     av_frame_free(&frame); // the mapped frame holds its own reference
     if (!ok) {
         emit(1, "cannot upload a video frame to the GPU");
+        av_buffer_unref(&tag);
         av_free(q); // a frame that could not be mapped is not asked about again
+    } else {
+        mapped_add(q, tag, out);
     }
     return ok;
 }
@@ -3423,6 +3561,7 @@ static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src
 static void unmap_frame(pl_gpu gpu, struct pl_frame *frame, const struct pl_source_frame *src)
 {
     struct queued *q = src->frame_data;
+    mapped_remove(gpu, q);
 #if defined(__APPLE__)
     if (q->vt) {
         vt_unmap(gpu, q->vt);
@@ -3598,7 +3737,8 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     struct pl_frame_mix mix = { 0 };
     enum pl_queue_status status = pl_queue_update(g->queue, &mix, pl_queue_params(
         .pts = pts,
-        .radius = pl_frame_mix_radius(params),
+        // Both neighbours of the moment are wanted when the picture between them is drawn.
+        .radius = g->motion.on ? fmax(pl_frame_mix_radius(params), 1.0) : pl_frame_mix_radius(params),
         .vsync_duration = vsync,
         // The time asked for is the sound's, and is to be taken as given. Left at its default
         // the queue moves that time onto a frame's own whenever the two come within a
@@ -3620,6 +3760,105 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         return BSV_RENDER_ERROR;
     if (!mix.num_frames)
         return status == PL_QUEUE_EOF ? BSV_RENDER_EOF : BSV_RENDER_WAIT;
+
+    // A refresh between two pictures that carry the movement between them gets the picture
+    // of its own moment, drawn here; the renderer is then given that one picture.
+    struct pl_frame made;
+    const struct pl_frame *made_frame = &made;
+    uint64_t made_signature;
+    const double made_at = 0;
+    bool between = false;
+    // A film that stands shows a picture of its own, not one drawn: what passes in movement
+    // does not always bear being looked at.
+    g->motion.ns = 0;
+    if (g->motion.on && mix.num_frames >= 2) {
+        const bool standing = pts == g->asked_for;
+        if (g->motion.dp)
+            pl_dispatch_reset_frame(g->motion.dp);
+        int pair = -1;
+        for (int i = 0; i + 1 < mix.num_frames; i++) {
+            if (!(mix.timestamps[i] <= 0 && mix.timestamps[i + 1] > 0))
+                continue;
+            pair = i;
+            if (standing)
+                break;
+            // The two fields of an interlaced picture come as two pictures with one
+            // picture's planes: shown each at its own time, as without any of this.
+            if (mix.frames[i]->first_field != PL_FIELD_NONE || mix.frames[i + 1]->first_field != PL_FIELD_NONE) {
+                g->motion.held = MOTION_HELD_NONE;
+                break;
+            }
+            // Where the GPU has no time to draw one for every refresh, the last one stands
+            // for as many refreshes as it was said to: each for as long as the others, so
+            // that what moves moves evenly.
+            if (g->motion.every > 1 && g->motion.held && g->motion.since + 1 < g->motion.every) {
+                if (g->motion.held == MOTION_HELD_MADE && motion_fits(g, mix.frames[i])) {
+                    made = *mix.frames[i];
+                    for (int p = 0; p < made.num_planes; p++)
+                        made.planes[p].texture = g->motion.planes[p];
+                    made_signature = g->motion.held_signature;
+                    between = true;
+                } else if (g->motion.held == MOTION_HELD_WHOLE) {
+                    for (int j = 0; j < mix.num_frames && !between; j++) {
+                        const struct queued *q = motion_mapped(g, mix.frames[j]);
+                        const struct bsv_motion_tag *tag = q ? motion_tag(q->tag) : NULL;
+                        if (tag && tag->serial == g->motion.held_serial) {
+                            made_frame = mix.frames[j];
+                            made_signature = mix.signatures[j];
+                            between = true;
+                        }
+                    }
+                }
+                if (between) {
+                    g->motion.since++;
+                    break;
+                }
+            }
+            g->motion.held = MOTION_HELD_NONE;
+            g->motion.since = 0;
+            // How far this refresh is from the first of the two towards the second.
+            double t = -mix.timestamps[i] / (mix.timestamps[i + 1] - mix.timestamps[i]);
+            float moment = g->motion.check ? 0.5f : motion_moment(g, t);
+            // Within a fiftieth of a picture, the picture itself: nothing is drawn anew.
+            const struct pl_frame *whole = moment < 0.02f ? mix.frames[i] : moment > 0.98f ? mix.frames[i + 1] : NULL;
+            const struct queued *qa = motion_mapped(g, mix.frames[i]), *qb = motion_mapped(g, mix.frames[i + 1]);
+            const struct bsv_motion_tag *ta = qa ? motion_tag(qa->tag) : NULL, *tb = qb ? motion_tag(qb->tag) : NULL;
+            bool carried = ta && tb && tb->from && tb->from == ta->serial;
+            if (whole && carried) {
+                made_frame = whole;
+                made_signature = mix.signatures[whole == mix.frames[i] ? i : i + 1];
+                between = true;
+                g->motion.held = MOTION_HELD_WHOLE;
+                g->motion.held_serial = whole == mix.frames[i] ? ta->serial : tb->serial;
+            } else if (!whole && motion_draw(g, mix.frames[i], mix.frames[i + 1], moment, &made)) {
+                // A picture of its own to the renderer: not to be taken for the one it was drawn from.
+                made_signature = mix.signatures[i] * 0x9E3779B97F4A7C15ull + (uint64_t) (moment * 65536.0f) + 1;
+                between = true;
+                stats->between = 1;
+                g->motion.held = MOTION_HELD_MADE;
+                g->motion.held_signature = made_signature;
+                if (g->motion.check && tb && tb->serial != g->motion.checked) {
+                    g->motion.checked = tb->serial;
+                    motion_check(g, tb->pts);
+                }
+            }
+            break;
+        }
+        if (between) {
+            mix.frames = &made_frame;
+            mix.signatures = &made_signature;
+            mix.timestamps = &made_at;
+            mix.num_frames = 1;
+        } else if (pair >= 0 && mix.num_frames > 2 && pl_frame_mix_radius(params) < 1.0) {
+            // Nothing to draw from: the two neighbours alone, as when none of this is on.
+            // (More were asked of the queue than the settings' own mixing reaches for; one
+            // that reaches further keeps all it was given.)
+            mix.frames += pair;
+            mix.signatures += pair;
+            mix.timestamps += pair;
+            mix.num_frames = 2;
+        }
+    }
 
     // Two pictures: the one due before this refresh begins, and the next. The queue gives
     // their times in pictures, by its own count of how long one lasts.
@@ -3739,7 +3978,7 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         g->upscaled = g->frame_upscaled;
     stats->upscaled = g->upscaler && g->upscaled;
     stats->new_picture = g->frame_begun;
-    stats->gpu_ms = g->pass_ns / 1e6f;
+    stats->gpu_ms = (g->pass_ns + g->motion.ns) / 1e6f;
     if (!pl_swapchain_submit_frame(g->sw))
         ok = false;
     pl_swapchain_swap_buffers(g->sw);

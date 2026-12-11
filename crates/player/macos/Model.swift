@@ -47,6 +47,8 @@ struct SignalInfo: Codable, Equatable {
     /// Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
     /// "unavailable" (the method does not run on this machine).
     var inBetween: String
+    /// For "smooth": at every which refresh of the display a picture is drawn anew.
+    var inBetweenEvery: Int
 }
 
 struct SoundInfo: Codable, Equatable {
@@ -123,6 +125,8 @@ struct SettingsInfo: Codable, Equatable {
     /// "off", "fast", "neural": a frame is made between every two; and which this build can do.
     var interpolation: String
     var interpolations: [String]
+    /// For "smooth": how far the pictures drawn between two follow the movement, 0 to 1.
+    var smoothness: Double
     var hardwareDecoding: Bool
     /// In full screen the display runs at a whole multiple of the film's frame rate.
     var matchRefresh: Bool
@@ -173,7 +177,7 @@ struct SettingsInfo: Codable, Equatable {
     }
 
     static let standard = SettingsInfo(
-        displayPeak: nil, reportedPeak: 0, quality: "high", upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, matchRefresh: false, dolbyVision: true,
+        displayPeak: nil, reportedPeak: 0, quality: "high", upscaling: "off", interpolation: "off", interpolations: [], smoothness: 1, hardwareDecoding: true, matchRefresh: false, dolbyVision: true,
         subtitleScale: 1,
         subtitleNits: 203, subtitleColor: "white", subtitleBackground: "outline", subtitleHeight: 0, subtitleInBars: true,
         pictureBrightness: 0, pictureContrast: 0, pictureSaturation: 0, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,

@@ -721,6 +721,28 @@ private struct SignalPanel: View {
     /// What is being done about frames in between, when anything was asked.
     private func motionRow(fps: Double) -> String? {
         let neural = status.settings.interpolation == "neural"
+        if status.settings.interpolation == "smooth" {
+            switch status.signal?.inBetween {
+            case "on":
+                let every = status.signal?.inBetweenEvery ?? 1
+                return every > 1
+                    ? L("Movement smoothed: a picture drawn at every \(every). refresh of the display, all this Mac has time for",
+                        "Движение сглажено: кадр рисуется на каждое \(every)-е обновление экрана, чаще этот Mac не успевает")
+                    : L("Movement smoothed: a picture drawn for every refresh of the display",
+                        "Движение сглажено: кадр рисуется на каждое обновление экрана")
+            case "unsuited":
+                return L("Movement not smoothed: not for this video (interlaced, more than 60 fps, or a kind of picture not read)",
+                         "Движение не сглажено: не для этого видео (чересстрочное, больше 60 кадр/с или неподдерживаемый вид картинки)")
+            case "slow":
+                return L("Movement no longer smoothed: this Mac cannot draw the pictures in time",
+                         "Сглаживание движения отключено: этот Mac не успевает рисовать кадры")
+            case "unavailable":
+                return L("Movement not smoothed: the pictures cannot be drawn on this Mac",
+                         "Движение не сглажено: на этом Mac такие кадры нарисовать нельзя")
+            default:
+                return nil
+            }
+        }
         switch status.signal?.inBetween {
         case "on":
             let doubled = fps > 0 ? ", " + trimmed(fps * 2) + L(" fps", " кадр/с") : ""

@@ -29,6 +29,9 @@ void bsv_vt_close(bsv_vt *vt);
 bool bsv_vt_plane_map(bsv_vt *vt, pl_gpu gpu, void *pixel_buffer, int plane, pl_fmt format,
                       struct bsv_vt_plane *out);
 void bsv_vt_plane_unmap(pl_gpu gpu, struct bsv_vt_plane *plane);
+// A field of movement (see motion.h: a CVPixelBufferRef of two 16-bit floats a point) as a
+// texture, to be given back with bsv_vt_plane_unmap.
+bool bsv_vt_field_map(bsv_vt *vt, pl_gpu gpu, void *pixel_buffer, struct bsv_vt_plane *out);
 // Between pictures: let go of textures the cache keeps for buffers that are gone.
 void bsv_vt_tidy(bsv_vt *vt);
 // Whether this Mac's video decoder takes AV1 (those with an M3 or later do).

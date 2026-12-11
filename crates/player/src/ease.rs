@@ -54,9 +54,54 @@ impl KeepingUp {
     }
 }
 
+/// Fewer pictures between two than this for each of the film's own, and none are drawn: a
+/// film at 24 shown as 30 moves no more evenly than it does as it is.
+const WORTH_DRAWING: f64 = 1.5;
+/// The share of a refresh a picture may take the GPU for one to be drawn at every refresh.
+const ROOM: f64 = 0.8;
+
+/// Where a picture is drawn for the moment of each refresh (see `motion`) and the GPU is
+/// not keeping up: at every which refresh to draw one from here, the one before standing
+/// meanwhile. `every` is what it was drawn at, `gpu_ms` what one took, `refresh_hz` the
+/// display's rate and `pictures_a_second` the film's. `None`: not often enough to be worth
+/// drawing any; the film's pictures are then shown as they are.
+pub fn ease_motion(
+    every: u32,
+    gpu_ms: f64,
+    refresh_hz: f64,
+    pictures_a_second: f64,
+) -> Option<u32> {
+    if refresh_hz <= 0.0 || pictures_a_second <= 0.0 {
+        return None;
+    }
+    // One step at least; and straight to what the time a picture takes asks for, where that
+    // is known to be more.
+    let needed = (gpu_ms.max(0.0) * refresh_hz / 1000.0 / ROOM)
+        .ceil()
+        .min(64.0) as u32;
+    let next = (every.max(1) + 1).max(needed);
+    (refresh_hz / f64::from(next) >= WORTH_DRAWING * pictures_a_second).then_some(next)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_film_on_a_fast_display_is_drawn_at_every_second_refresh_before_being_given_up() {
+        // 24 pictures a second on 120 Hz: 60 drawn, then 40, then none (30 is not worth it).
+        assert_eq!(ease_motion(1, 9.0, 120.0, 23.976), Some(2));
+        assert_eq!(ease_motion(2, 9.0, 120.0, 23.976), Some(3));
+        assert_eq!(ease_motion(3, 9.0, 120.0, 23.976), None);
+        // A picture that takes two refreshes and a half goes straight to every third.
+        assert_eq!(ease_motion(1, 20.0, 120.0, 23.976), Some(3));
+        // On a display at 60 there is no half to fall back to.
+        assert_eq!(ease_motion(1, 18.0, 60.0, 23.976), None);
+        // 25 on 100 Hz: 50 drawn, and no further.
+        assert_eq!(ease_motion(1, 11.0, 100.0, 25.0), Some(2));
+        assert_eq!(ease_motion(2, 11.0, 100.0, 25.0), None);
+        assert_eq!(ease_motion(1, 5.0, 0.0, 24.0), None);
+    }
 
     /// Play `seconds` on a 120 Hz display, missing a refresh at every `every`-th one drawn.
     fn play(k: &mut KeepingUp, seconds: f64, every: u32) -> bool {

@@ -19,9 +19,14 @@ pub struct Preferences {
     /// "off", "faithful", "restoring": a neural network doubles a picture smaller than the
     /// window before it is fitted there; the second also takes away what compression left.
     pub upscaling: String,
-    /// "off", "fast", "neural": a frame is made between every two of a video at up to 30
+    /// "off", "smooth", "fast", "neural". "smooth": every refresh of the display between two
+    /// pictures shows the picture of its own moment, drawn from the movement between the
+    /// two. "fast", "neural": a frame is made between every two of a video at up to 30
     /// pictures a second, by the system or by a neural network.
     pub interpolation: String,
+    /// For "smooth": how far the pictures drawn between two follow the movement, 1 all
+    /// the way (as fluid as the display allows), 0 not at all (the film's own cadence).
+    pub smoothness: f32,
     pub hardware_decoding: bool,
     /// In full screen, the display is run at a whole multiple of the film's frame rate
     /// where it has one, and put back afterwards (the Mac).
@@ -93,6 +98,7 @@ impl Default for Preferences {
             quality: "high".into(),
             upscaling: "off".into(),
             interpolation: "off".into(),
+            smoothness: 1.0,
             hardware_decoding: true,
             match_refresh: false,
             dolby_vision: true,
@@ -183,7 +189,7 @@ impl Preferences {
         if !["button", "auto", "off"].contains(&self.skip_segments.as_str()) {
             self.skip_segments = "button".into();
         }
-        if !["off", "fast", "neural"].contains(&self.interpolation.as_str()) {
+        if !["off", "smooth", "fast", "neural"].contains(&self.interpolation.as_str()) {
             self.interpolation = "off".into();
         }
         let within = |v: f32, (low, high): (f32, f32), fallback: f32| {
@@ -226,6 +232,12 @@ impl Preferences {
             "quality" => self.quality = value.trim().to_string(),
             "upscaling" => self.upscaling = value.trim().to_string(),
             "interpolation" => self.interpolation = value.trim().to_string(),
+            "smoothness" => {
+                self.smoothness = number
+                    .filter(|n| n.is_finite())
+                    .unwrap_or(1.0)
+                    .clamp(0.0, 1.0)
+            }
             "hardwareDecoding" => self.hardware_decoding = matches!(value.trim(), "1" | "true"),
             "matchRefresh" => self.match_refresh = matches!(value.trim(), "1" | "true"),
             "dolbyVision" => self.dolby_vision = matches!(value.trim(), "1" | "true"),
@@ -345,6 +357,8 @@ impl Preferences {
 
     pub fn interpolation(&self) -> Option<Interpolation> {
         match self.interpolation.as_str() {
+            // At none of the way there is nothing to draw, and no movement to find for it.
+            "smooth" if self.smoothness > 0.0 => Some(Interpolation::Motion),
             "fast" => Some(Interpolation::System),
             "neural" => Some(Interpolation::Neural),
             _ => None,

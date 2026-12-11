@@ -35,9 +35,9 @@ use crate::language;
 use crate::sidecars::{self, Sidecar};
 use bsv_engine::{
     Adjustment, AudioDecoder, AudioInfo, Between, Chapter, Decoded, Frame, Gpu, Home,
-    Interpolation, Interpolator, Loopback, MediaInfo, Packet, Pull, Quality, Read, RenderStats,
-    RenderStatus, Source, Still, SubtitleDecoder, SubtitleEvent, SubtitleKind, SubtitleStyle,
-    Tempo, Track, TrackKind, Upscaler, VideoDecoder,
+    Interpolation, Interpolator, Loopback, MediaInfo, Noted, Packet, Pull, Quality, Read,
+    RenderStats, RenderStatus, Source, Still, SubtitleDecoder, SubtitleEvent, SubtitleKind,
+    SubtitleStyle, Tempo, Track, TrackKind, Upscaler, VideoDecoder,
 };
 
 /// A rendering quality by the name the settings know it by.
@@ -118,6 +118,9 @@ pub struct Options {
     pub shader_cache: Option<std::path::PathBuf>,
     /// How frames in between are made (25 pictures a second become 50), when they are.
     pub interpolation: Option<Interpolation>,
+    /// How far the pictures drawn between two follow the movement, where the renderer draws
+    /// them ([`Interpolation::Motion`]): 1 all the way, 0 not at all. See [`crate::motion`].
+    pub smoothness: f64,
     /// Extra libplacebo options, "key=value,key=value".
     pub renderer_options: String,
     /// Where to begin, in seconds.
@@ -206,6 +209,7 @@ pub enum Command {
     SetQuality(Quality),
     SetUpscaler(Option<Upscaler>),
     SetInterpolation(Option<Interpolation>),
+    SetSmoothness(f64),
     /// Play a Dolby Vision file as Dolby Vision, or as the plain signal its base layer is.
     SetDolbyVision(bool),
     /// Seconds to hold the picture back against the sound.
@@ -285,6 +289,13 @@ pub struct Status {
     /// in milliseconds.
     pub in_between: InBetween,
     pub in_between_ms: f32,
+    /// The way asked for is the one where the renderer draws the pictures between two from
+    /// the movement found between them ([`Interpolation::Motion`]): `in_between_ms` is then
+    /// what finding it takes, and no frame is added to the video's own.
+    pub movement_followed: bool,
+    /// At every which refresh of the display a picture between two is then drawn anew: 1
+    /// for each, more once the GPU has shown it has no time for that.
+    pub movement_every: u32,
     /// Pictures drawn during the last second: the video's own and those made in between.
     pub pictures: u32,
     /// What drawing a picture takes on the GPU, in milliseconds: the longest of the last second.
@@ -756,6 +767,15 @@ pub enum InBetween {
     Unavailable = 4,
 }
 
+const NOT_DRAWN_BEHIND: u8 = 1;
+const NOT_DRAWN_CANNOT: u8 = 2;
+
+/// Whether the renderer is to draw the pictures between two: asked for, and followed at all
+/// (at none of the way there is nothing to draw).
+fn motion_drawn(method: Option<Interpolation>, smoothness: f64) -> bool {
+    method == Some(Interpolation::Motion) && smoothness > 0.0
+}
+
 /// State every thread reads: which seek is current, and whether to stop.
 struct Shared {
     generation: AtomicU64,
@@ -766,6 +786,11 @@ struct Shared {
     /// What the video thread made of it: an [`InBetween`], and milliseconds as `f32` bits.
     in_between: AtomicU8,
     in_between_ms: AtomicU32,
+    /// The render thread does not draw the pictures between two ([`Interpolation::Motion`]),
+    /// so the video thread need not find the movement: [`NOT_DRAWN_BEHIND`], the GPU has no
+    /// time for them often enough to be worth it; [`NOT_DRAWN_CANNOT`], the renderer cannot
+    /// draw them here at all. 0 while it does.
+    not_drawn: AtomicU8,
     /// How fast to play, as `f64` bits: the reading thread sets the sound to it after a jump.
     speed: AtomicU64,
     /// Seconds of video read ahead beyond the usual, as `f64` bits: subtitles shown early
@@ -800,6 +825,7 @@ impl Shared {
             interpolation: AtomicU8::new(interpolation.map_or(0, |i| i as u8)),
             in_between: AtomicU8::new(0),
             in_between_ms: AtomicU32::new(0),
+            not_drawn: AtomicU8::new(0),
             speed: AtomicU64::new(1.0f64.to_bits()),
             read_ahead: AtomicU64::new(0.0f64.to_bits()),
             night: AtomicBool::new(false),
@@ -2178,6 +2204,16 @@ fn read_loop(mut source: Source, reading: Reading) {
 const SMOOTH_UP_TO: f64 = 31.0;
 /// A maker that takes more than this share of the time between two pictures is given up on.
 const SMOOTH_SHARE: f64 = 0.8;
+/// Where the pictures between two are drawn by the renderer, one for each refresh of the
+/// display, videos at up to this many pictures a second have their movement followed.
+const FOLLOW_UP_TO: f64 = 61.0;
+/// Finding the movement may take this share of the time between two pictures: no frame is
+/// made here that would need the rest, the video only has to keep coming. (Measured on an
+/// M4 Max whose GPU three other programs were busy on: 25 to 30 ms of a film's 42, where
+/// it takes 12 with the GPU to itself.) Judged once this many have been found, so that a
+/// slow start does not decide for the whole film.
+const FOLLOW_SHARE: f64 = 0.9;
+const FOLLOW_JUDGED_AFTER: u32 = 48;
 
 /// Makes the frame between each picture and the one before it, while the setting asks for
 /// that and this video and this machine allow it.
@@ -2192,6 +2228,9 @@ struct Smoother {
     state: InBetween,
     /// The picture before, kept for as long as there is a maker.
     previous: Option<Frame>,
+    /// When the picture before was to be shown, where only that is kept of it: the maker
+    /// that follows movement keeps the picture itself.
+    before: Option<f64>,
     /// What making one takes, in milliseconds, evened out; and how many went into it.
     took: f64,
     made: u32,
@@ -2204,13 +2243,18 @@ impl Smoother {
         }
         self.maker = None;
         self.previous = None;
+        self.before = None;
         self.state = state;
         shared.in_between.store(state as u8, Ordering::Relaxed);
     }
 
     /// The frame that belongs before `frame`, half-way from the picture before it, if one is
     /// to be shown. Call once for every picture, in order.
-    fn between(&mut self, frame: &Frame, size: (u32, u32), shared: &Shared) -> Option<Frame> {
+    ///
+    /// Where the setting is for the renderer to draw the pictures between two itself, none
+    /// comes back from here: the movement from the picture before is found and left on
+    /// `frame`, for the renderer to draw by.
+    fn between(&mut self, frame: &mut Frame, size: (u32, u32), shared: &Shared) -> Option<Frame> {
         let asked = shared.interpolation.load(Ordering::Relaxed);
         if asked != self.asked {
             self.asked = asked;
@@ -2220,6 +2264,7 @@ impl Smoother {
             let method = match asked {
                 1 => Some(Interpolation::System),
                 2 => Some(Interpolation::Neural),
+                3 => Some(Interpolation::Motion),
                 _ => None,
             };
             self.opening = method.map(|method| {
@@ -2256,6 +2301,25 @@ impl Smoother {
                 Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => self.opening = None,
             }
+        }
+        if self.asked == Interpolation::Motion as u8 {
+            if self.maker.is_some() {
+                match shared.not_drawn.load(Ordering::Relaxed) {
+                    NOT_DRAWN_BEHIND => self.settle(
+                        InBetween::TooSlow,
+                        "the graphics card has no time to draw them",
+                        shared,
+                    ),
+                    NOT_DRAWN_CANNOT => self.settle(
+                        InBetween::Unavailable,
+                        "the renderer cannot draw them on this machine",
+                        shared,
+                    ),
+                    _ => {}
+                }
+            }
+            self.follow(frame, shared);
+            return None;
         }
         let maker = self.maker.as_mut()?;
         let middle = match self.previous.take() {
@@ -2320,6 +2384,73 @@ impl Smoother {
         };
         self.previous = frame.share();
         middle
+    }
+
+    /// Find the movement from the picture before to `frame` and leave it on the frame. A
+    /// picture that gets none is shown as it is, and the ones around it are no worse for it.
+    fn follow(&mut self, frame: &mut Frame, shared: &Shared) {
+        let Some(maker) = self.maker.as_mut() else {
+            return;
+        };
+        let gap = self
+            .before
+            .replace(frame.pts)
+            .map(|before| frame.pts - before);
+        // A Matroska file gives its times in whole milliseconds: 60 pictures a second are
+        // 16 ms apart here and 17 there, and the 16 are not a faster video.
+        if let Some(gap) = gap
+            && gap > 0.0
+            && gap < 1.0 / FOLLOW_UP_TO - 0.0011
+        {
+            self.settle(
+                InBetween::Unsuited,
+                "the video has more than 60 pictures a second",
+                shared,
+            );
+            return;
+        }
+        // A gap in the times is a gap in the pictures: no movement is looked for across it.
+        let fresh = !gap.is_some_and(|gap| gap > 0.0 && gap <= 0.2);
+        let started = Instant::now();
+        let noted = maker.note(frame, fresh);
+        match noted {
+            // Movement looked for and not found (another shot) took as long as any.
+            Ok(Noted::Found) | Ok(Noted::Nothing) if !fresh => {
+                let took = started.elapsed().as_secs_f64() * 1000.0;
+                // The time there is between two pictures, as the clock on the wall has
+                // it: half the film's own when it is played twice as fast.
+                let speed = f64::from_bits(shared.speed.load(Ordering::Relaxed)).max(0.1);
+                let gap = gap.unwrap_or(0.0) / speed;
+                self.made += 1;
+                if self.made > 2 {
+                    self.took = if self.made == 3 {
+                        took
+                    } else {
+                        self.took * 0.9 + took * 0.1
+                    };
+                    shared
+                        .in_between_ms
+                        .store((self.took as f32).to_bits(), Ordering::Relaxed);
+                }
+                if self.made > FOLLOW_JUDGED_AFTER && self.took > gap * 1000.0 * FOLLOW_SHARE {
+                    let why = format!(
+                        "finding the movement takes {:.0} ms here, and the video leaves {:.0} ms between two pictures",
+                        self.took,
+                        gap * 1000.0
+                    );
+                    self.settle(InBetween::TooSlow, &why, shared);
+                }
+            }
+            Ok(Noted::Found) | Ok(Noted::Nothing) => {}
+            Ok(Noted::Unsuited) => {
+                self.settle(
+                    InBetween::Unsuited,
+                    "this kind of picture is not taken",
+                    shared,
+                );
+            }
+            Err(e) => self.settle(InBetween::Unsuited, &e.to_string(), shared),
+        }
     }
 }
 
@@ -2389,6 +2520,7 @@ fn video_loop(
                 skip_before = to;
                 // The picture after a jump is no neighbour of the one before it.
                 smoother.previous = None;
+                smoother.before = None;
                 continue;
             }
             Item::Failed(e) => {
@@ -2435,7 +2567,7 @@ fn receive_pictures(
 ) -> bool {
     loop {
         match decoder.receive() {
-            Ok(Decoded::Some(frame)) => {
+            Ok(Decoded::Some(mut frame)) => {
                 // Again if the hardware has since handed the stream over to software.
                 if !*info_sent || decoder.is_hardware() != *on_hardware {
                     *info_sent = true;
@@ -2447,7 +2579,8 @@ fn receive_pictures(
                     continue;
                 }
                 let info = decoder.info();
-                if let Some(middle) = smoother.between(&frame, (info.width, info.height), shared)
+                if let Some(middle) =
+                    smoother.between(&mut frame, (info.width, info.height), shared)
                     && !deliver(
                         FromVideo::Frame {
                             generation,
@@ -2551,6 +2684,14 @@ fn render_loop(
     gpu.set_dolby_vision(options.dolby_vision);
     let mut picture = options.picture;
     gpu.set_picture(picture.shape, picture.cut, picture.fill);
+    let mut smoothness = options.smoothness;
+    // At every which refresh of the display a picture between two is drawn anew: more than
+    // 1 once the GPU has shown that it has no time for one at each.
+    let mut motion_every = 1u32;
+    gpu.set_motion(
+        motion_drawn(options.interpolation, smoothness),
+        &crate::motion::curve(smoothness),
+    );
     gpu.resize(size.0, size.1);
 
     let shared = Arc::new(Shared::new(options.interpolation));
@@ -2741,6 +2882,8 @@ fn render_loop(
     // How the GPU is keeping up: see `Status::picture_gpu_ms` and `Status::late`.
     let mut gpu_peak = (Instant::now(), 0f32, 0f32);
     let mut pictures = (0u32, 0u32);
+    // Of those, the ones drawn between two of the film's: last second's, and this one's.
+    let mut betweens = (0u32, 0u32);
     let mut late = 0u64;
     // The quality pictures are drawn at, which is lower than the one asked for (`eased`)
     // once the GPU has kept missing refreshes at it.
@@ -2988,6 +3131,23 @@ fn render_loop(
                     shared
                         .interpolation
                         .store(method.map_or(0, |i| i as u8), Ordering::Relaxed);
+                    // Asked anew: tried at every refresh again.
+                    shared.not_drawn.store(0, Ordering::Relaxed);
+                    motion_every = 1;
+                    gpu.set_motion_every(1);
+                    keeping_up.reset();
+                    gpu.set_motion(
+                        motion_drawn(method, smoothness),
+                        &crate::motion::curve(smoothness),
+                    );
+                }
+                Ok(Command::SetSmoothness(wanted)) => {
+                    smoothness = wanted.clamp(0.0, 1.0);
+                    let asked =
+                        shared.interpolation.load(Ordering::Relaxed) == Interpolation::Motion as u8;
+                    let on =
+                        asked && smoothness > 0.0 && shared.not_drawn.load(Ordering::Relaxed) == 0;
+                    gpu.set_motion(on, &crate::motion::curve(smoothness));
                 }
                 Ok(Command::SetUpscaler(upscaler)) => {
                     if let Err(e) = gpu.set_upscaler(upscaler) {
@@ -3358,7 +3518,39 @@ fn render_loop(
                     // A GPU that misses a refresh for every picture is asked for less: a
                     // film that plays evenly at "balanced" is better watched than one that
                     // stutters at "high". For this film only, and only downwards.
-                    if keeping_up.refresh(missed as u32, 1.0 / vsync) {
+                    let behind = keeping_up.refresh(missed as u32, 1.0 / vsync);
+                    // Pictures drawn between two cost a picture's drawing at every refresh:
+                    // those are drawn less often first, and the film's own pictures at a
+                    // lower quality only once none are drawn between them.
+                    let drawing_between = shared.interpolation.load(Ordering::Relaxed)
+                        == Interpolation::Motion as u8
+                        && shared.not_drawn.load(Ordering::Relaxed) == 0
+                        && betweens.0 > 0;
+                    if behind && drawing_between {
+                        let took = f64::from(gpu_peak.1.max(gpu_peak.2));
+                        // A film played twice as fast shows twice its pictures a second.
+                        match crate::ease::ease_motion(
+                            motion_every,
+                            took,
+                            1.0 / vsync,
+                            stats.fps * speed,
+                        ) {
+                            Some(every) => {
+                                println!(
+                                    "Smooth:  the GPU was missing more than one refresh in twenty: a picture between two is drawn at every {every}. refresh from here"
+                                );
+                                motion_every = every;
+                                gpu.set_motion_every(every);
+                            }
+                            None => {
+                                println!(
+                                    "Smooth:  the GPU has no time to draw pictures between two: this film is shown as it is from here"
+                                );
+                                shared.not_drawn.store(NOT_DRAWN_BEHIND, Ordering::Relaxed);
+                                gpu.set_motion(false, &crate::motion::curve(smoothness));
+                            }
+                        }
+                    } else if behind {
                         let lower = match drawn_at {
                             Quality::High => Some(Quality::Balanced),
                             Quality::Balanced => Some(Quality::Fast),
@@ -3383,9 +3575,21 @@ fn render_loop(
                     gpu_peak.2 = gpu_peak.2.max(s.gpu_ms);
                     pictures.1 += 1;
                 }
+                if s.between {
+                    betweens.1 += 1;
+                }
                 if gpu_peak.0.elapsed() >= Duration::from_secs(1) {
                     gpu_peak = (Instant::now(), gpu_peak.2, 0.0);
                     pictures = (pictures.1, 0);
+                    betweens = (betweens.1, 0);
+                    // Asked for, and the renderer cannot (it copies its pictures, or the
+                    // graphics card would not run the drawing): the finding stops too.
+                    if shared.interpolation.load(Ordering::Relaxed) == Interpolation::Motion as u8
+                        && shared.not_drawn.load(Ordering::Relaxed) == 0
+                        && !gpu.motion_draws()
+                    {
+                        shared.not_drawn.store(NOT_DRAWN_CANNOT, Ordering::Relaxed);
+                    }
                     // Not left for the end of the file: Direct3D takes twenty seconds over
                     // the upscaler's shaders, and a player closed in a hurry would take them
                     // again the next time.
@@ -3469,6 +3673,9 @@ fn render_loop(
             _ => InBetween::Off,
         };
         s.in_between_ms = f32::from_bits(shared.in_between_ms.load(Ordering::Relaxed));
+        s.movement_followed =
+            shared.interpolation.load(Ordering::Relaxed) == Interpolation::Motion as u8;
+        s.movement_every = motion_every;
         s.pictures = pictures.0;
         s.picture_gpu_ms = gpu_peak.1;
         s.late = late;
@@ -3570,6 +3777,7 @@ mod tests {
             upscaler: None,
             shader_cache: None,
             interpolation: None,
+            smoothness: 1.0,
             renderer_options: String::new(),
             start: 0.0,
             sound: true,

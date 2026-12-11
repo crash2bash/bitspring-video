@@ -185,6 +185,11 @@ typedef struct bsv_between bsv_between;
 enum bsv_between_method {
     BSV_BETWEEN_SYSTEM = 1, // the system's own: VideoToolbox, on Apple systems only
     BSV_BETWEEN_NEURAL = 2, // RIFE
+    // No frames are made: the movement from each picture to the next is found and left with
+    // the picture, and the renderer draws from it the picture of whatever moment a refresh of
+    // the display falls on (bsv_gpu_set_motion). Pictures of any size and depth. Uses
+    // bsv_between_note in place of bsv_between_make; the size given at opening is not used.
+    BSV_BETWEEN_MOTION = 3,
 };
 enum bsv_between_result {
     BSV_BETWEEN_MADE = 1,
@@ -201,6 +206,13 @@ void bsv_between_close(bsv_between *m);
 // `*out` receives the new frame (for bsv_frame_free or a gpu) when the result is MADE. `*moved`
 // and `*relit` say how unlike the two pictures were found to be, which decides NONE.
 int bsv_between_make(bsv_between *m, void *avframe_a, void *avframe_b, void **out, float *moved, float *relit);
+// For BSV_BETWEEN_MOTION: take the next picture of the video, in order, before it is handed
+// to a gpu. `fresh` says it does not follow the picture given before (the first; the one
+// after a seek or a gap). MADE when the movement from the picture before was found and left
+// with this one; NONE when there is none to find (a fresh picture, another shot, movement
+// that cannot be followed), and the two are then shown as they are. `*astray` is the share
+// of the picture whose movement could not be followed there and back.
+int bsv_between_note(bsv_between *m, void *avframe, int fresh, float *astray);
 
 // Sound comes out as interleaved 32-bit float at the rate and channel count asked for here.
 bsv_audio *bsv_audio_open(const bsv_source *s, int out_rate, int out_channels, char *error, int error_len);
@@ -284,6 +296,7 @@ struct bsv_render_stats {
     int upscaled;           // the picture on screen was doubled by the upscaling shader
     int interlaced;         // the picture is made of two fields, made whole before it is shown
     int new_picture;        // this call drew a picture, not only showed one drawn before
+    int between;            // the picture drawn is of a moment between two of the video's
     float gpu_ms;           // what this call's work took on the GPU, as last measured
 
     double fps;             // estimated from the frames' timestamps
@@ -372,6 +385,21 @@ void bsv_gpu_set_adjustment(bsv_gpu *g, float brightness, float contrast, float 
 void bsv_gpu_subs_set_style(bsv_gpu *g, int yellow, int boxed, float height, int in_bars);
 // Takes ownership of the event.
 void bsv_gpu_subs_push(bsv_gpu *g, bsv_sub_event *e);
+
+// For a refresh of the display that falls between two pictures, draw the picture of that
+// moment, where the pictures carry the movement between them (bsv_between_note); otherwise,
+// and when `on` is 0, pictures are shown as they are. `curve` gives, at `count` even steps of
+// the way from one picture to the next (the first step 0, the last 1), how far along that way
+// the picture drawn is: NULL for exactly as far as time has passed, which is the smoothest;
+// a curve that stays nearer the two ends keeps more of a film's own step.
+void bsv_gpu_set_motion(bsv_gpu *g, int on, const float *curve, int count);
+// A picture between two is drawn anew at every `every`-th refresh of the display only, and
+// stands for the ones between: for a graphics card that has no time for one at each. 1, as
+// it begins: at every refresh.
+void bsv_gpu_set_motion_every(bsv_gpu *g, int every);
+// Whether this renderer can draw them at all: not where it copies its pictures instead of
+// drawing them where the decoder left them, nor once a graphics card has refused the drawing.
+int bsv_gpu_motion_draws(const bsv_gpu *g);
 
 // Show the frame for time `pts` and wait for the display. vsync: the display's frame time in seconds.
 int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target *target,

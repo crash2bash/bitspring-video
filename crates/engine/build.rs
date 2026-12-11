@@ -8,6 +8,9 @@ fn main() {
     println!("cargo:rerun-if-changed=c/vt_frames.m");
     println!("cargo:rerun-if-changed=c/vt_frames.h");
     println!("cargo:rerun-if-changed=c/between_rife.cpp");
+    println!("cargo:rerun-if-changed=c/motion.h");
+    println!("cargo:rerun-if-changed=c/motion_vt.m");
+    println!("cargo:rerun-if-changed=c/motion_draw.inc");
     println!("cargo:rerun-if-changed=rife");
     println!("cargo:rustc-check-cfg=cfg(bsv_rife)");
     println!("cargo:rerun-if-env-changed=BSV_SKIP_NATIVE");
@@ -106,6 +109,7 @@ fn main() {
     if apple {
         let mut objc = cc::Build::new();
         objc.file("c/between_vt.m")
+            .file("c/motion_vt.m")
             .file("c/vt_frames.m")
             .include("c")
             .flag("-fobjc-arc")

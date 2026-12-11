@@ -925,6 +925,22 @@ void bsv_gpu_set_adjustment(bsv_gpu *g, float brightness, float contrast, float 
 {
 }
 
+int bsv_gpu_motion_draws(const bsv_gpu *g)
+{
+    (void) g;
+    return 0;
+}
+
+void bsv_gpu_set_motion_every(bsv_gpu *g, int every)
+{
+    (void) g;
+    (void) every;
+}
+
+void bsv_gpu_set_motion(bsv_gpu *g, int on, const float *curve, int count)
+{
+}
+
 int bsv_gpu_cache_load(bsv_gpu *g, const void *data, size_t len)
 {
     return 0;

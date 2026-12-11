@@ -110,11 +110,25 @@ private struct SettingsPanel: View {
                         Choice(
                             options: [("off", L("Off", "Выкл"))]
                                 + settings.interpolations.map {
-                                    ($0, $0 == "fast" ? L("Fast", "Быстрая") : L("Neural", "Нейросеть"))
+                                    ($0, $0 == "smooth" ? L("Smooth", "Плавная")
+                                        : $0 == "fast" ? L("Fast", "Быстрая") : L("Neural", "Нейросеть"))
                                 },
                             selected: settings.interpolation,
                             onSelect: { model.set("interpolation", $0) })
                             .frame(width: 236)
+                    }
+                    if settings.interpolation == "smooth" {
+                        row(L("How smooth", "Степень")) {
+                            Choice(
+                                options: [
+                                    ("0.4", L("Film", "Кино")),
+                                    ("0.7", L("Balanced", "Средняя")),
+                                    ("1", L("Full", "Полная")),
+                                ],
+                                selected: settings.smoothness < 0.55 ? "0.4" : settings.smoothness < 0.85 ? "0.7" : "1",
+                                onSelect: { model.set("smoothness", $0) })
+                                .frame(width: 236)
+                        }
                     }
                     Text(motionNote)
                         .font(.system(size: 11))
@@ -497,6 +511,10 @@ private struct SettingsPanel: View {
 
     private var motionNote: String {
         switch settings.interpolation {
+        case "smooth":
+            return L(
+                "Smooth: every refresh of the display shows the picture of its own moment, drawn from the movement between two of the film's pictures, so a film at 24 a second moves as evenly as a display at 60 or 120 allows. Any video at up to 60 a second, 4K and HDR too. Full follows the movement all the way, as a television's smoothing does; Film and Balanced let what moves rest a little at each of the film's own pictures, which keeps some of the look of film. When the Mac cannot keep up, fewer are drawn, and the signal panel says so.",
+                "Плавная: каждое обновление экрана показывает кадр своего момента, нарисованный по движению между двумя кадрами фильма, так что фильм в 24 кадр/с движется так ровно, как позволяет экран на 60 или 120 Гц. Для любого видео до 60 кадр/с, включая 4K и HDR. «Полная» следует за движением до конца, как сглаживание в телевизоре; «Кино» и «Средняя» дают движению чуть задержаться на каждом кадре самого фильма, и часть киношного вида остаётся. Если Mac не успевает, кадров рисуется меньше, и панель сигнала об этом скажет.")
         case "fast":
             return L(
                 "Fast: macOS itself makes a frame between every two, so 25 a second become 50. For 8-bit video up to 1080p and 30 a second.",
@@ -507,8 +525,8 @@ private struct SettingsPanel: View {
                 "Нейросеть (RIFE) делает кадры сама. Подходит 8-битное видео любого размера, но это тяжело: если видеокарта не успевает, кадры перестают добавляться, и панель сигнала об этом скажет.")
         default:
             return L(
-                "A frame can be made between every two: 25 pictures a second become 50. For videos at up to 30 a second.",
-                "Между каждыми двумя кадрами можно добавлять промежуточный: 25 кадров в секунду становятся 50. Для видео до 30 кадр/с.")
+                "Pictures can be drawn between the film's own, so that what moves moves more evenly than the film's 24 or 25 a second.",
+                "Между кадрами фильма можно рисовать промежуточные, чтобы движение было ровнее, чем дают 24 или 25 кадр/с самого фильма.")
         }
     }
 

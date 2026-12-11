@@ -420,6 +420,7 @@ impl Running {
             upscaler: self.prefs.upscaler(),
             shader_cache: Some(Preferences::shader_cache(&self.preferences_path)),
             interpolation: self.prefs.interpolation(),
+            smoothness: self.prefs.smoothness as f64,
             renderer_options: settings.renderer_options.clone(),
             start: start.or(recalled.start).unwrap_or(0.0),
             sound: settings.sound,
@@ -631,6 +632,18 @@ impl Running {
         if since.elapsed() < FULL_SCREEN_SETTLED {
             return Wanted::Hold;
         }
+        if self.prefs.interpolation() == Some(bsv_engine::Interpolation::Motion) {
+            // Pictures drawn for each refresh from the movement between two need no rate
+            // that is a multiple of the film's, only as many refreshes as there are: the
+            // display stays as it usually is. (From the start, not from when the first is
+            // drawn: the display would go to the film's rate and back within a second.)
+            // Once they are not drawn after all, the film is matched like any other.
+            use playback::InBetween::{Off, On};
+            if matches!(status.in_between, Off | On) {
+                return Wanted::Usual;
+            }
+            return Wanted::Rate(info.fps);
+        }
         // With a frame made between every two, twice as many pictures are shown.
         let doubled = status.in_between == playback::InBetween::On;
         Wanted::Rate(if doubled { info.fps * 2.0 } else { info.fps })
@@ -756,6 +769,11 @@ impl Running {
             "upscaling" => self.send(Command::SetUpscaler(self.prefs.upscaler())),
             "interpolation" => {
                 self.send(Command::SetInterpolation(self.prefs.interpolation()));
+            }
+            "smoothness" => {
+                // None of the way is the same as off, and back again.
+                self.send(Command::SetInterpolation(self.prefs.interpolation()));
+                self.send(Command::SetSmoothness(self.prefs.smoothness as f64));
             }
             "hardwareDecoding" => self.hardware = self.prefs.hardware_decoding,
             "dolbyVision" => self.send(Command::SetDolbyVision(self.prefs.dolby_vision)),
@@ -1401,7 +1419,11 @@ impl App {
                     } else {
                         ""
                     },
-                    report::in_between(status.in_between, status.in_between_ms),
+                    report::in_between(
+                        status.in_between,
+                        status.in_between_ms,
+                        status.movement_followed,
+                    ),
                     if status.stats.subtitle_shown {
                         ", a subtitle on screen"
                     } else {
