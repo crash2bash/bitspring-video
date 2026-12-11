@@ -100,11 +100,19 @@ object SoundOut {
         return outputs().any { encoding in it.encodings }
     }
 
-    /** The most bytes a second such a stream can run to: the track's buffer is sized from it. */
-    private fun bytesASecond(encoding: Int): Int = when (encoding) {
-        AudioFormat.ENCODING_AC3 -> 80_000
-        AudioFormat.ENCODING_E_AC3, AudioFormat.ENCODING_E_AC3_JOC -> 768_000
-        else -> 768_000
+    /**
+     * The buffer of a track for such a stream, in bytes. Before Android 12 a track handed a
+     * stream undecoded starts only once its buffer is full, and the core reads no more than a
+     * second and a half or so ahead of a clock that has not started: a buffer that holds more
+     * of the stream than that never starts, and the film stands still. So it is sized for
+     * what streams carry, not for the most they could: a quarter of a second of Dolby Digital
+     * at its highest rate (640 kb/s); half a second of Dolby Digital Plus at 768 kb/s, the
+     * usual rate of Dolby Atmos, which is a second at 384 kb/s, the usual rate of 5.1. Faster
+     * streams get less time in it, as much as other players give them.
+     */
+    private fun encodedBuffer(encoding: Int): Int = when (encoding) {
+        AudioFormat.ENCODING_AC3 -> 20_000
+        else -> 48_000
     }
 
     /**
@@ -140,7 +148,7 @@ object SoundOut {
                         AudioTrack.getMinBufferSize(sampleRate, mask(count), encoding),
                     )
                 } else {
-                    bytesASecond(encoding) / 4
+                    encodedBuffer(encoding)
                 }
                 AudioTrack.Builder()
                     .setAudioAttributes(attributes)
