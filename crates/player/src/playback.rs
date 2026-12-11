@@ -804,6 +804,11 @@ struct Shared {
     /// The output was offered one and would not have it: not offered again for this file,
     /// or every seek would stop the sound to ask.
     pass_on_refused: AtomicBool,
+    /// An output that took the stream undecoded was lost, most likely to the television
+    /// renegotiating HDMI for a new refresh rate or HDR: until this moment (in milliseconds
+    /// since `began`; 0 for none) an output opened may wait for what is connected to say again
+    /// that it takes the stream (see [`PASS_ON_SETTLING`]).
+    pass_on_settling_until: AtomicU64,
     /// The seek the reading thread has got to: behind `generation` while a newer one is on
     /// its way to it.
     reading_for: AtomicU64,
@@ -830,6 +835,7 @@ impl Shared {
             clear_speech: AtomicBool::new(false),
             pass_on: AtomicBool::new(false),
             pass_on_refused: AtomicBool::new(false),
+            pass_on_settling_until: AtomicU64::new(0),
             reading_for: AtomicU64::new(0),
             reading_since: AtomicU64::new(0),
             read_out: AtomicBool::new(false),
@@ -1234,11 +1240,41 @@ impl SoundPath {
             return None;
         }
         let force = bsv_audio::android::forced();
-        for encoding in passable(track) {
-            let rate = track.sample_rate;
-            match AudioOutput::open_encoded(encoding, rate, track.channels as u16, force) {
-                Ok(output) => return Some(output),
-                Err(e) => eprintln!("[info] sound: {e}: decoded here instead"),
+        // Just after the television renegotiated HDMI, it says for a moment that it takes no
+        // such stream: asked again until it does, or until it has had time enough to.
+        let began = Instant::now();
+        let until = shared.pass_on_settling_until.swap(0, Ordering::Relaxed);
+        let now = shared.began.elapsed().as_millis() as u64;
+        let patience = Duration::from_millis(until.saturating_sub(now));
+        loop {
+            let mut refused = Vec::new();
+            for encoding in passable(track) {
+                let rate = track.sample_rate;
+                match AudioOutput::open_encoded(encoding, rate, track.channels as u16, force) {
+                    Ok(output) => {
+                        if !patience.is_zero() {
+                            eprintln!(
+                                "[info] sound: the output takes {} again after {:.1} s",
+                                encoding.name(),
+                                began.elapsed().as_secs_f64()
+                            );
+                        }
+                        return Some(output);
+                    }
+                    Err(e) => refused.push(e),
+                }
+            }
+            if began.elapsed() >= patience || shared.quit.load(Ordering::Relaxed) {
+                for e in refused {
+                    eprintln!("[info] sound: {e}: decoded here instead");
+                }
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+            // Night sound or another speed asked for meanwhile, or handing on turned off:
+            // decoded here, as asked, and not because the output refused.
+            if !would_pass_on(track, shared) {
+                return None;
             }
         }
         shared.pass_on_refused.store(true, Ordering::Relaxed);
@@ -1710,6 +1746,10 @@ fn take_sound(
 /// here instead, for the rest of the film.
 const QUICK_LOSS: Duration = Duration::from_secs(15);
 const QUICK_LOSSES: u32 = 2;
+/// How long the output opened after one that took a stream undecoded was lost may wait for
+/// what is connected to take the stream again, before the stream is decoded here instead.
+/// The picture is still meanwhile, as it is anyway while the television changes over.
+const PASS_ON_SETTLING: Duration = Duration::from_secs(5);
 
 /// Tell the player, once for each output, that the sound's output has gone (or stopped taking
 /// sound), so that it opens the sound again. Asked wherever the reading thread waits as well
@@ -1744,6 +1784,11 @@ fn tell_if_lost(
                 "[warn] sound: the output keeps losing the stream handed on: decoded here instead"
             );
             shared.pass_on_refused.store(true, Ordering::Relaxed);
+        } else {
+            let until = shared.began.elapsed() + PASS_ON_SETTLING;
+            shared
+                .pass_on_settling_until
+                .store(until.as_millis() as u64, Ordering::Relaxed);
         }
     }
     let _ = news.send(FromReader::DeviceLost);
