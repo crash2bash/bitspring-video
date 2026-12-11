@@ -364,6 +364,8 @@ struct SettingsState {
     interpolation: String,
     interpolations: Vec<&'static str>,
     hardware_decoding: bool,
+    /// The display run at a multiple of the film's rate in full screen.
+    match_refresh: bool,
     dolby_vision: bool,
     subtitle_scale: f32,
     subtitle_nits: f32,
@@ -620,6 +622,7 @@ impl State {
             .map(|(name, _)| name)
             .collect(),
             hardware_decoding: prefs.hardware_decoding,
+            match_refresh: prefs.match_refresh,
             dolby_vision: prefs.dolby_vision,
             subtitle_scale: prefs.subtitle_scale,
             subtitle_nits: prefs.subtitle_nits,

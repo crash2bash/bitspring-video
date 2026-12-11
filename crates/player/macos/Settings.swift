@@ -132,6 +132,21 @@ private struct SettingsPanel: View {
                         .frame(height: 22)
                         .background(Capsule().fill(Color.black.opacity(0.22)))
                 }
+                row(L("Display rate to suit the film", "Частота экрана под фильм")) {
+                    Toggle("", isOn: Binding(
+                        get: { settings.matchRefresh },
+                        set: { model.set("matchRefresh", $0 ? "1" : "0") }))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .tint(Color.porcelain.opacity(0.85))
+                }
+                Text(L(
+                    "In full screen the display runs at a whole multiple of the film's frame rate, where it has such a rate, so every picture is shown for the same time. The screen goes dark for a moment as it changes, and goes back when the film stops.",
+                    "В полноэкранном режиме экран работает на частоте, кратной частоте кадров фильма, если такая у него есть: каждый кадр показывается одинаковое время. При смене экран на мгновение гаснет, а после фильма возвращается к прежней частоте."))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
                 row(
                     L("The Mac's video decoder", "Аппаратный декодер"),
                     note: L("From the next file", "Со следующего файла")

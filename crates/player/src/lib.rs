@@ -22,6 +22,7 @@ pub mod pace;
 pub mod playback;
 pub mod prefs;
 pub mod queue;
+pub mod refresh;
 pub mod report;
 pub mod share;
 pub mod sharing;

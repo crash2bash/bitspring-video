@@ -302,6 +302,8 @@ pub struct Player {
     thumbnails: Option<std::path::PathBuf>,
     /// Set when the player is being closed: a stream's read that is waiting gives up.
     gone: Arc<AtomicBool>,
+    /// Set while the display is changing its rate (see [`Player::display_changing`]).
+    away: Arc<AtomicBool>,
     /// When a stream began to be opened; `None` for a file.
     stream_since: Option<Instant>,
 }
@@ -500,12 +502,15 @@ impl Player {
         }
         let stream_since = options.opened.file().is_none().then(Instant::now);
         let gone = Arc::new(AtomicBool::new(false));
+        let away = Arc::new(AtomicBool::new(false));
         let shared = status.clone();
-        let closing = gone.clone();
+        // What the render thread is told without a command: that the player is closing,
+        // and that the display is changing its rate.
+        let told = (gone.clone(), away.clone());
         let thread = thread::Builder::new()
             .name("render".into())
             .spawn(move || {
-                if let Err(e) = render_loop(target, size, display, options, rx, &shared, closing) {
+                if let Err(e) = render_loop(target, size, display, options, rx, &shared, told) {
                     shared.lock().unwrap().error = Some(e.to_string());
                 }
             })
@@ -518,8 +523,16 @@ impl Player {
             stills_thread,
             thumbnails,
             gone,
+            away,
             stream_since,
         }
+    }
+
+    /// The display is about to change its refresh rate, and goes dark while it does: the
+    /// refreshes that pass until [`Command::Display`] tells of the new rate are not counted
+    /// as pictures drawn late ([`Status::late`]).
+    pub fn display_changing(&self) {
+        self.away.store(true, Ordering::Relaxed);
     }
 
     pub fn send(&self, command: Command) {
@@ -2491,7 +2504,7 @@ fn render_loop(
     options: Options,
     commands: Receiver<Command>,
     status: &Mutex<Status>,
-    gone: Arc<AtomicBool>,
+    (gone, away): (Arc<AtomicBool>, Arc<AtomicBool>),
 ) -> Result<(), bsv_engine::Error> {
     let mut gpu = match target {
         // SAFETY: `Player::start`'s caller keeps the layer (or window) alive until this thread is joined.
@@ -2717,6 +2730,9 @@ fn render_loop(
     let mut gpu_peak = (Instant::now(), 0f32, 0f32);
     let mut pictures = (0u32, 0u32);
     let mut late = 0u64;
+    // While the display changes its rate (see `Player::display_changing`): since when, and
+    // how many refreshes running have come one after another again.
+    let mut unsettled: Option<(Instant, u32)> = None;
     let mut failures = 0u32;
     // The time the last picture was drawn for.
     let mut drawn_for = f64::MIN;
@@ -2915,6 +2931,13 @@ fn render_loop(
                     }
                 }
                 Ok(Command::Display(d)) => {
+                    if (d.refresh_hz - display.refresh_hz).abs() > 0.01 {
+                        // It is back, at another rate: the pace is found anew at that.
+                        away.store(false, Ordering::Relaxed);
+                        unsettled = Some((Instant::now(), 0));
+                        #[cfg(not(target_os = "android"))]
+                        pacer.reset();
+                    }
                     display = *d;
                     output = plan(&display, &info.source(), mode);
                 }
@@ -3284,11 +3307,28 @@ fn render_loop(
                 stats = s;
                 // The call returns at the display's next refresh. One that took the time of
                 // two had a picture still on the GPU when its refresh came.
-                if !paused && !waiting_for_picture {
-                    let refreshes = asked.elapsed().as_secs_f64() / vsync;
-                    if refreshes > 1.7 {
-                        late += (refreshes - 0.7) as u64;
+                let refreshes = asked.elapsed().as_secs_f64() / vsync;
+                let changing = away.load(Ordering::Relaxed);
+                if changing {
+                    unsettled.get_or_insert((Instant::now(), 0));
+                }
+                if let Some((since, in_step)) = &mut unsettled {
+                    // A display changing its rate goes dark for a second or more (measured
+                    // on a 4K monitor: the change takes 0.8 s, and for two seconds after
+                    // it pictures come evenly, then unevenly again, by turns). The
+                    // refreshes that pass meanwhile are not pictures the GPU was slow
+                    // with: none is counted until three seconds after word of the new
+                    // rate, and until they come one after another again. Should no word
+                    // come, it did not change after all.
+                    *in_step = if refreshes > 1.7 { 0 } else { *in_step + 1 };
+                    let waited = since.elapsed();
+                    let settled = !changing && waited >= Duration::from_secs(3) && *in_step >= 30;
+                    if settled || waited > Duration::from_secs(8) {
+                        away.store(false, Ordering::Relaxed);
+                        unsettled = None;
                     }
+                } else if !paused && !waiting_for_picture && refreshes > 1.7 {
+                    late += (refreshes - 0.7) as u64;
                 }
                 if s.new_picture {
                     gpu_peak.2 = gpu_peak.2.max(s.gpu_ms);

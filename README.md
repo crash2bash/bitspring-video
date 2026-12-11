@@ -34,6 +34,28 @@ Early. What works today, on the Mac:
   six refreshes the GPU missed, where before 491 of 548 were; 1071 of 1071 at 120 frames had
   their one refresh. Where no whole number fits (24 on 60 Hz, 25 or 50 on 120) two
   neighbours are still mixed for the refresh they share, each counting for the time it is due
+- On the Mac, where the settings say so (off unless asked for), a film that fills the screen
+  has the display run at a whole multiple of its frame rate, where the display has one at
+  the size it is at: 25 and 50 frames on 100 or 50 Hz, 23.976 on 119.88, 47.95 or 23.976, 24
+  on 120, 48 or 24, 29.97 and 59.94 on 119.88 or 59.94 (`crates/display/src/rate.rs`). The
+  fastest that suits and is no faster than the display runs already is taken, so nothing more
+  is asked of the cable than it carries. 120.00 is not taken for 23.976, nor 24 for it:
+  that is the one picture in a thousand this is for. The display goes back to its own rate
+  when the film ends or stops, the window leaves full screen or the player quits, and goes
+  from one rate to another directly when a film of another rate follows. The change is made
+  for this program alone, so the system undoes it even if the player is killed
+  (`crates/display/src/modes.rs`). Only the rate changes: size, scaling and HDR stay, and a
+  mode that turns out not to run at the rate it is called by, or takes HDR away, is left
+  again and not tried twice. `--displays` says what each display would be run at; a line
+  beginning `Refresh:` says what was done as a film plays. Seen on a 4K monitor at 120 Hz
+  (PG32UCDP): a film at 50 frames sent it to 100 Hz, two refreshes a picture, and back to
+  120 at the end, on leaving full screen and on quitting; a film at 23.976 left it alone,
+  with a line saying why. That monitor has timings at 119.88, 59.94 and 23.976 Hz, but
+  macOS offers only its whole rates (the mode it calls 24 Hz was measured at 24.000), so
+  there film at 23.976 still gets its sixth refresh every forty seconds. Not yet seen: a
+  television, where macOS does offer those rates; the Mac's own screen. The screen is dark
+  for about a second as it changes and shows pictures unevenly for a second or two more,
+  while the film plays on: it is not paused for it
 - Decoding on the platform's video decoder; where it refuses a stretch of a file that software
   reads without complaint, software takes over at the same picture and the film goes on
 - On the Mac the decoder's pictures are drawn from where it leaves them: their planes are

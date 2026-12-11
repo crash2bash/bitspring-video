@@ -27,6 +27,7 @@ use crate::launch::Settings;
 use crate::playback::{self, Command, Opened, Options, Picture, Player};
 use crate::prefs::{self, Preferences};
 use crate::queue::{Arrived, Queue};
+use crate::refresh::{Matching, Wanted};
 use crate::report;
 use crate::sidecars;
 use crate::steps;
@@ -38,6 +39,9 @@ use crate::ui::{self, Interface, PictureChange, Playing, Request, State, View};
 const DISPLAY_POLL: Duration = Duration::from_millis(1000);
 /// How often the interface is told the player's state.
 const INTERFACE_REFRESH: Duration = Duration::from_millis(100);
+/// How long the window has to have filled the screen before the display's rate is changed
+/// for the film: the system is still moving the window there until then.
+const FULL_SCREEN_SETTLED: Duration = Duration::from_millis(1200);
 
 /// One file being played.
 struct Session {
@@ -115,6 +119,12 @@ struct Running {
     devices: Option<(Vec<crate::SoundDevice>, Option<String>)>,
     /// Films shared with the person's television, while this window is open.
     sharing: crate::sharing::Sharing,
+    /// The display's refresh rate changed to suit the film, while one fills the screen.
+    matching: Matching,
+    /// Since when the window has filled the screen, while it does.
+    full_screen_since: Option<Instant>,
+    /// The display was just changed: it is to be asked about again at once.
+    display_stale: bool,
 }
 
 /// How many files played lately the empty window lists.
@@ -154,6 +164,7 @@ pub fn run(settings: Settings) -> Result<(), String> {
     WAKE.with(|wake| *wake.borrow_mut() = Some(proxy));
     event_loop.run_app(&mut app).map_err(|e| e.to_string())?;
     if let Some(r) = &mut app.running {
+        r.restore_refresh();
         // Where the film was left.
         r.memory.closed();
         // The volume is remembered as it was left.
@@ -576,6 +587,63 @@ impl Running {
         }
         if let Some(session) = &self.session {
             session.player.send(command);
+        }
+    }
+
+    /// What the film asks of the display's refresh rate just now. Only a film that fills
+    /// the screen asks anything, and only where the settings say it may: in a window the
+    /// rest of the desktop is on show too, and it is not the film's to change.
+    fn rate_wanted(&mut self) -> Wanted {
+        let full_screen = self.window.fullscreen().is_some();
+        if !full_screen {
+            self.full_screen_since = None;
+        }
+        if !self.prefs.match_refresh || !full_screen {
+            return Wanted::Usual;
+        }
+        let since = *self.full_screen_since.get_or_insert_with(Instant::now);
+        let Some(session) = &self.session else {
+            return Wanted::Usual;
+        };
+        let status = session.player.status();
+        // A file that is still being opened says nothing yet. Whatever the last one asked
+        // for stays, so that an episode following another does not send the display back
+        // and forth in between.
+        let Some(info) = status.info.as_ref().filter(|_| status.error.is_none()) else {
+            return if status.error.is_some() {
+                Wanted::Usual
+            } else {
+                Wanted::Hold
+            };
+        };
+        if status.ended || info.fps <= 1.0 {
+            return Wanted::Usual;
+        }
+        if since.elapsed() < FULL_SCREEN_SETTLED {
+            return Wanted::Hold;
+        }
+        // With a frame made between every two, twice as many pictures are shown.
+        let doubled = status.in_between == playback::InBetween::On;
+        Wanted::Rate(if doubled { info.fps * 2.0 } else { info.fps })
+    }
+
+    /// Keep the display's refresh rate in step with the film, or put it back.
+    fn match_refresh(&mut self) {
+        let wanted = self.rate_wanted();
+        let player = self.session.as_ref().map(|s| &s.player);
+        let mut before = || player.into_iter().for_each(Player::display_changing);
+        let said = self.matching.tick(wanted, &self.display, &mut before);
+        for line in &said {
+            println!("Refresh: {line}");
+        }
+        // The renderer paces itself by the display's rate: tell it the new one at once.
+        self.display_stale |= !said.is_empty();
+    }
+
+    /// The display as the user has it, whatever plays: the window is closing.
+    fn restore_refresh(&mut self) {
+        if let Some(line) = self.matching.put_back(&mut || {}) {
+            println!("Refresh: {line}");
         }
     }
 
@@ -1046,6 +1114,7 @@ impl Running {
             });
             self.interface.show(&state);
         }
+        self.match_refresh();
     }
 }
 
@@ -1125,6 +1194,9 @@ impl App {
             recent: None,
             devices: None,
             sharing: crate::sharing::Sharing::new(&self.settings.preferences, &prefs),
+            matching: Matching::default(),
+            full_screen_since: None,
+            display_stale: false,
             saved,
             prefs,
             preferences_path: self.settings.preferences.clone(),
@@ -1285,6 +1357,12 @@ impl App {
         }
         let changed = without_live_state(&display) != without_live_state(&r.display);
         r.display = display;
+        let player = r.session.as_ref().map(|s| &s.player);
+        let mut before = || player.into_iter().for_each(Player::display_changing);
+        if let Some(line) = r.matching.check(&r.display, &mut before) {
+            println!("Refresh: {line}");
+            r.display_stale = true;
+        }
         if changed {
             let shown = r.shown_display();
             println!("Display: {}", report::display(&shown).trim_end());
@@ -1305,6 +1383,13 @@ impl ApplicationHandler for App {
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: ()) {
         self.handle_requests();
+    }
+
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        // Quitting from the menu ends the program without coming back from the loop.
+        if let Some(r) = &mut self.running {
+            r.restore_refresh();
+        }
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -1393,7 +1478,11 @@ impl ApplicationHandler for App {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         self.handle_requests();
-        if self.last_display_poll.elapsed() >= DISPLAY_POLL {
+        let stale = self
+            .running
+            .as_mut()
+            .is_some_and(|r| std::mem::take(&mut r.display_stale));
+        if stale || self.last_display_poll.elapsed() >= DISPLAY_POLL {
             self.last_display_poll = Instant::now();
             self.poll_display();
         }

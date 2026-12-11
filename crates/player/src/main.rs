@@ -191,7 +191,9 @@ fn print_displays() -> Result<(), String> {
         return Err("no display found".into());
     }
     for d in &displays {
-        println!("{}", report::display(d));
+        // What it would be run at for a film, where its rate can be changed.
+        let rates = bitspring_video::refresh::describe_display(d.id).unwrap_or_default();
+        println!("{}{rates}", report::display(d));
     }
     Ok(())
 }
