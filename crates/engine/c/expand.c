@@ -124,6 +124,34 @@ const struct pl_tone_map_function bsv_expand_function = {
     .map = expand_table, // asked for when the display has no room above white: nothing moves
     .map_inverse = expand_table,
 };
+
+int bsv_expand_peak_is_heeded(void)
+{
+    float white = pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, PL_COLOR_SDR_WHITE);
+    struct pl_tone_map_params dim = {
+        .function = &bsv_expand_function,
+        .constants = { PL_TONE_MAP_CONSTANTS },
+        .input_scaling = PL_HDR_PQ,
+        .output_scaling = PL_HDR_PQ,
+        .lut_size = 256,
+        .input_min = pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, PL_COLOR_SDR_WHITE / PL_COLOR_SDR_CONTRAST),
+        .input_max = white,
+        .output_min = pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, 0.005f),
+        .output_max = pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, 1000.0f),
+    };
+    dim.constants.linear_knee = BSV_EXPAND_KNEE;
+    struct pl_tone_map_params bright = dim;
+    dim.hdr.ootf.target_luma = 400.0f;
+    bright.hdr.ootf.target_luma = 600.0f;
+    // Told apart: or the renderer would go on drawing with the table it has.
+    if (pl_tone_map_params_equal(&dim, &bright))
+        return 0;
+    // And each handed to the curve, by the way the renderer makes its tables.
+    float one[256], other[256];
+    pl_tone_map_generate(one, &dim);
+    pl_tone_map_generate(other, &bright);
+    return fabsf(nits_from_pq(one[255]) - 400.0f) < 2.0f && fabsf(nits_from_pq(other[255]) - 600.0f) < 2.0f;
+}
 #endif
 
 // ---- What a picture is like -----------------------------------------------------------------

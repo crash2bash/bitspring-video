@@ -40,6 +40,14 @@ float bsv_expand_nits(float nits, float white, float knee, float peak);
 // as the eye wants there, and its root is two square roots, which a shader does cheaply.)
 void bsv_expand_gains(float *gains, int count, float white, float knee, float peak);
 
+// For the tests, where libplacebo draws. A picture's own peak reaches the curve in a field of
+// its HDR metadata that SDR has no other use for. That rests on two things in libplacebo: two
+// sets of tone-mapping parameters that differ in that field alone are not called equal (which
+// is how its renderer decides to make a table anew), and making a table hands the field to
+// the curve. 1 if the libplacebo this was built with does both. It draws nothing, so it does
+// not see a renderer that stopped copying a frame's metadata into those parameters.
+int bsv_expand_peak_is_heeded(void);
+
 // PQ (SMPTE ST 2084): the signal level, 0 to 1, of light of `nits` cd/m².
 float bsv_pq_from_nits(float nits);
 

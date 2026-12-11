@@ -1914,6 +1914,17 @@ pub fn set_display_dolby_vision(shown: bool) {
 mod expand_tests {
     use super::{expand_gains, expand_nits};
 
+    /// Each picture's peak is carried to the curve by libplacebo: see `expand.h` for the two
+    /// things this checks, and the one it cannot. A newer libplacebo that stopped doing
+    /// either would leave every scene at the first one's peak, with nothing else to show
+    /// for it.
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn the_renderer_heeds_each_pictures_peak() {
+        // SAFETY: plain arithmetic on tables of its own.
+        assert_eq!(unsafe { crate::ffi::bsv_expand_peak_is_heeded() }, 1);
+    }
+
     /// The table a shader draws with says what the curve says.
     #[test]
     fn the_table_is_the_curve() {

@@ -278,6 +278,8 @@ unsafe extern "C" {
     pub fn bsv_frame_share(avframe: *mut c_void) -> *mut c_void;
     pub fn bsv_frame_light(avframe: *const c_void, out: *mut bsv_light) -> c_int;
     pub fn bsv_expand_nits(nits: c_float, white: c_float, knee: c_float, peak: c_float) -> c_float;
+    #[cfg(not(target_os = "android"))]
+    pub fn bsv_expand_peak_is_heeded() -> c_int;
     pub fn bsv_expand_gains(
         gains: *mut c_float,
         count: c_int,
