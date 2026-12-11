@@ -3,6 +3,8 @@
 fn main() {
     println!("cargo:rerun-if-changed=c/bsv.c");
     println!("cargo:rerun-if-changed=c/bsv.h");
+    println!("cargo:rerun-if-changed=c/expand.c");
+    println!("cargo:rerun-if-changed=c/expand.h");
     println!("cargo:rerun-if-changed=c/between.h");
     println!("cargo:rerun-if-changed=c/between_vt.m");
     println!("cargo:rerun-if-changed=c/between_rife.cpp");
@@ -79,6 +81,7 @@ fn main() {
     }
     build
         .file("c/bsv.c")
+        .file("c/expand.c")
         .include("c")
         .std("c11")
         .warnings(true)

@@ -179,6 +179,7 @@ extension Treatment {
         case .passedThrough: return L("passed through", "без обработки")
         case .mapped(let peak): return L("mapped to \(nits(peak)) \(nitsUnit)", "сведено к \(nits(peak)) \(nitsUnit)")
         case .toSdr: return L("mapped down to SDR", "сведено в SDR")
+        case .raised(let peak): return L("highlights up to \(nits(peak)) \(nitsUnit)", "света до \(nits(peak)) \(nitsUnit)")
         }
     }
 }
@@ -650,6 +651,24 @@ private struct SignalPanel: View {
                 }
             }
 
+            // SDR on a display that is in HDR: its highlights may be given the room above white.
+            if status.video != nil, !status.isHdrSource, status.display.hdr == "on" {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L("Highlights on this HDR display", "Света на этом HDR-дисплее"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.quiet)
+                    Choice(
+                        options: [
+                            ("off", L("As graded", "Как есть")),
+                            ("subtle", L("Subtle", "Мягко")),
+                            ("standard", L("Raised", "Заметно")),
+                            ("vivid", L("Vivid", "Ярко")),
+                        ],
+                        selected: status.settings.autoHdr,
+                        onSelect: { model.set("autoHdr", $0) })
+                }
+            }
+
             if status.isHdrSource {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("Who fits HDR to the screen", "Кто подгоняет HDR под экран"))
@@ -703,6 +722,16 @@ private struct SignalPanel: View {
             return L(
                 "The video goes up to \(peak ?? "?") \(nitsUnit), this display to \(nits(to)). Highlights above that are compressed scene by scene; everything below stays where it was graded.",
                 "Видео доходит до \(peak ?? "?") \(nitsUnit), дисплей до \(nits(to)). Света выше этого сжимаются по сценам; всё, что ниже, остаётся на своём месте.")
+        case .raised(let to):
+            let now = status.signal?.expandNow ?? 0
+            if now > 0, now < to * 0.95 {
+                return L(
+                    "An SDR video on an HDR display. Its highlights are raised, in this scene to \(nits(now)) \(nitsUnit) of \(nits(to)) at most: less where much of the picture is bright. Everything below them is where it was graded.",
+                    "SDR-видео на HDR-дисплее. Света подняты, в этой сцене до \(nits(now)) \(nitsUnit) из \(nits(to)) возможных: меньше там, где яркого в кадре много. Всё, что ниже, остаётся на своём месте.")
+            }
+            return L(
+                "An SDR video on an HDR display. Its highlights are raised to as much as \(nits(to)) \(nitsUnit); everything below them is where it was graded.",
+                "SDR-видео на HDR-дисплее. Света подняты до \(nits(to)) \(nitsUnit); всё, что ниже, остаётся на своём месте.")
         case .toSdr:
             if display.hdr == "off" {
                 return L(

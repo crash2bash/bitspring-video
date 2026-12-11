@@ -1,0 +1,166 @@
+// SDR made HDR: see expand.h.
+
+#include "expand.h"
+
+#include <math.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <libavutil/frame.h>
+#include <libavutil/pixdesc.h>
+
+// ---- The curve ------------------------------------------------------------------------------
+//
+// Worked in PQ (SMPTE ST 2084), where equal steps are about equally visible: a rise that is
+// smooth there is smooth to the eye.
+
+static float pq_from_nits(float nits)
+{
+    const float m1 = 0.1593017578125f, m2 = 78.84375f, c1 = 0.8359375f, c2 = 18.8515625f, c3 = 18.6875f;
+    float y = powf(fmaxf(nits, 0.0f) / 10000.0f, m1);
+    return powf((c1 + c2 * y) / (1.0f + c3 * y), m2);
+}
+
+static float nits_from_pq(float pq)
+{
+    const float m1 = 0.1593017578125f, m2 = 78.84375f, c1 = 0.8359375f, c2 = 18.8515625f, c3 = 18.6875f;
+    float e = powf(fmaxf(pq, 0.0f), 1.0f / m2);
+    return 10000.0f * powf(fmaxf(e - c1, 0.0f) / (c2 - c3 * e), 1.0f / m1);
+}
+
+// How late the rise comes in above the knee. At 2 the curve leaves the knee with the slope it
+// arrived with (no corner to see in a gradient), and most of the rise is kept for the last
+// tenth of the signal, where SDR holds its highlights.
+#define RISE 2.0f
+
+// All four in PQ. `x` at or below the knee comes back as it is, bit for bit.
+static float expand_pq(float x, float knee, float white, float peak)
+{
+    if (x <= knee || peak <= white || white <= knee)
+        return x;
+    float t = fminf((x - knee) / (white - knee), 1.0f);
+    return x + (peak - white) * powf(t, RISE);
+}
+
+// The knee as light: a signal level through the display curve SDR is graded for (BT.1886).
+static float knee_nits(float white, float knee)
+{
+    return white * powf(knee, 2.4f);
+}
+
+float bsv_expand_nits(float nits, float white, float knee, float peak)
+{
+    if (!(white > 0) || !(knee > 0 && knee < 1))
+        return nits;
+    float x = pq_from_nits(nits), xk = pq_from_nits(knee_nits(white, knee));
+    if (x <= xk || peak <= white)
+        return nits;
+    return nits_from_pq(expand_pq(x, xk, pq_from_nits(white), pq_from_nits(peak)));
+}
+
+#if !defined(__ANDROID__)
+#include <libplacebo/colorspace.h>
+#include <libplacebo/tone_mapping.h>
+
+// The curve as libplacebo asks for one: a table of PQ levels to be changed in place. The
+// renderer applies it to the brightest of a pixel's three colours and scales the other two
+// with it, so a colour keeps its hue.
+//
+// What it reads, and where each comes from:
+//   input_max                the picture's white (its `hdr.max_luma`)
+//   output_max               the most the display is to be given
+//   constants.linear_knee    the knee, as a signal level
+//   hdr.ootf.target_luma     this picture's own peak, cd/m²: set on each frame as it is handed
+//                            to the renderer. The field is HDR10+'s "luminance the curve was
+//                            made for"; SDR has no use of its own for it, and because it is
+//                            part of the frame's metadata the renderer makes the table anew
+//                            whenever it changes, and draws each frame with its own.
+//
+// Black is ours to place as well. SDR's own black is a little light (input_min), the display's
+// is darker (output_min): the one is taken off and the other put in its place, in light and
+// with white held where it is, which is what showing SDR as SDR does to it. Below the knee
+// that is all that happens to the picture.
+static void expand_table(float *lut, const struct pl_tone_map_params *p)
+{
+    float knee = p->constants.linear_knee;
+    if (!(knee > 0 && knee < 1))
+        knee = BSV_EXPAND_KNEE;
+    float white = p->input_max;
+    float peak = white; // a frame that was given no peak is left as it is
+    if (p->hdr.ootf.target_luma > 0)
+        peak = pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, p->hdr.ootf.target_luma);
+    peak = fminf(peak, p->output_max);
+    float white_nits = nits_from_pq(white);
+    float from = nits_from_pq(p->input_min), to = nits_from_pq(p->output_min);
+    float gain = white_nits > from ? (white_nits - to) / (white_nits - from) : 1.0f;
+    int settle = fabsf(from - to) > 1e-6f * white_nits;
+    float xk = pq_from_nits(knee_nits(white_nits, knee));
+    for (size_t i = 0; i < p->lut_size; i++) {
+        float x = lut[i];
+        if (settle)
+            x = pq_from_nits(to + fmaxf(nits_from_pq(x) - from, 0.0f) * gain);
+        lut[i] = expand_pq(x, xk, white, peak);
+    }
+}
+
+const struct pl_tone_map_function bsv_expand_function = {
+    .name = "bsv-expand",
+    .description = "SDR with its highlights raised",
+    .scaling = PL_HDR_PQ,
+    .map = expand_table, // asked for when the display has no room above white: nothing moves
+    .map_inverse = expand_table,
+};
+#endif
+
+// ---- What a picture is like -----------------------------------------------------------------
+
+// A grid this fine sees anything large enough to matter to how bright a picture feels; a
+// highlight smaller than a cell is too small to tire the eye whatever it is raised to.
+#define LOOK_ACROSS 96
+#define LOOK_DOWN 54
+
+int bsv_frame_light(const void *avframe, struct bsv_light *out)
+{
+    const AVFrame *f = avframe;
+    if (!f || f->width <= 0 || f->height <= 0 || !f->data[0])
+        return 0;
+    const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(f->format);
+    const int unreadable = AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_PAL |
+                           AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_BAYER |
+                           AV_PIX_FMT_FLAG_BE;
+    if (!d || (d->flags & unreadable))
+        return 0;
+    // The first component of everything that is left is luma.
+    const AVComponentDescriptor *c = &d->comp[0];
+    if (c->depth < 8 || c->depth > 16 || !f->data[c->plane])
+        return 0;
+
+    // Television levels unless the picture says it uses the whole range.
+    int full = f->color_range == AVCOL_RANGE_JPEG;
+    float black = full ? 0.0f : (float) (16 << (c->depth - 8));
+    float range = full ? (float) ((1 << c->depth) - 1) : (float) (219 << (c->depth - 8));
+    unsigned mask = (1u << c->depth) - 1;
+
+    double sum = 0;
+    int bright = 0, top = 0;
+    for (int j = 0; j < LOOK_DOWN; j++) {
+        int y = (int) (((int64_t) (2 * j + 1) * f->height) / (2 * LOOK_DOWN));
+        const uint8_t *row = f->data[c->plane] + (ptrdiff_t) y * f->linesize[c->plane] + c->offset;
+        for (int i = 0; i < LOOK_ACROSS; i++) {
+            int x = (int) (((int64_t) (2 * i + 1) * f->width) / (2 * LOOK_ACROSS));
+            const uint8_t *p = row + (ptrdiff_t) x * c->step;
+            unsigned v = c->depth <= 8 ? p[0] : (unsigned) (p[0] | (p[1] << 8));
+            v = (v >> c->shift) & mask;
+            float level = ((float) v - black) / range;
+            level = level < 0 ? 0 : level > 1 ? 1 : level;
+            sum += level;
+            bright += level >= BSV_EXPAND_KNEE;
+            top += level >= 0.95f;
+        }
+    }
+    const float all = LOOK_ACROSS * LOOK_DOWN;
+    out->mean = (float) (sum / all);
+    out->bright = bright / all;
+    out->top = top / all;
+    return 1;
+}

@@ -54,6 +54,7 @@
 
 #include "bsv.h"
 #include "between.h"
+#include "expand.h"
 
 // ---- Logging --------------------------------------------------------------------------------
 
@@ -3224,15 +3225,40 @@ void bsv_gpu_reset(bsv_gpu *g)
     pl_renderer_flush_cache(g->rr);
 }
 
+// The curve an SDR picture's highlights are raised by: expand.c.
+extern const struct pl_tone_map_function bsv_expand_function;
+
+// A frame waiting in the queue, with what was decided for it when it was pulled.
+struct queued {
+    AVFrame *frame;
+    bool expand;        // an SDR picture is being shown as HDR
+    float expand_nits;  // its white is to become this, cd/m²; 0 to leave it where it is
+    float expand_white; // where its white is now, 0 for the usual
+};
+
 static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src, struct pl_frame *out)
 {
-    AVFrame *frame = src->frame_data;
+    struct queued *q = src->frame_data;
+    AVFrame *frame = q->frame;
     // Dolby Vision, HDR10+ and mastering metadata on the frame all become part of `out` here.
     bool ok = pl_map_avframe_ex(gpu, out, pl_avframe_params(
         .frame = frame,
         .tex = tex,
     ));
+    if (ok && q->expand && !pl_color_transfer_is_hdr(out->color.transfer)) {
+        float white = q->expand_white > 0 ? q->expand_white : PL_COLOR_SDR_WHITE;
+        out->color.hdr.max_luma = white;
+        // SDR's black is a thousandth of its white, as it is taken to be when SDR is shown as
+        // SDR. Left unsaid, the renderer takes the HDR display's own black for it, and on a
+        // display whose black is far darker that bends every shadow and mid-tone downwards:
+        // the picture below its highlights would not be the one seen with this turned off.
+        out->color.hdr.min_luma = white / PL_COLOR_SDR_CONTRAST;
+        // The frame carries its own peak to the curve (see expand_table), so each is drawn
+        // once, with its own, however many refreshes it is then shown for.
+        out->color.hdr.ootf.target_luma = q->expand_nits;
+    }
     av_frame_free(&frame); // the mapped frame holds its own reference
+    free(q);
     if (!ok)
         emit(1, "cannot upload a video frame to the GPU");
     return ok;
@@ -3245,14 +3271,17 @@ static void unmap_frame(pl_gpu gpu, struct pl_frame *frame, const struct pl_sour
 
 static void discard_frame(const struct pl_source_frame *src)
 {
-    AVFrame *frame = src->frame_data;
-    av_frame_free(&frame);
+    struct queued *q = src->frame_data;
+    av_frame_free(&q->frame);
+    free(q);
 }
 
 struct pull_ctx {
     bsv_pull_fn pull;
     void *user;
     bool ignore_dovi;
+    bool expand;        // SDR pictures are shown with their highlights raised
+    float expand_white;
 };
 
 static enum pl_queue_status pull_frame(struct pl_source_frame *out, const struct pl_queue_params *params)
@@ -3267,11 +3296,23 @@ static enum pl_queue_status pull_frame(struct pl_source_frame *out, const struct
             av_frame_remove_side_data(f.avframe, AV_FRAME_DATA_DOVI_METADATA);
             av_frame_remove_side_data(f.avframe, AV_FRAME_DATA_DOVI_RPU_BUFFER);
         }
+        struct queued *q = calloc(1, sizeof(*q));
+        if (!q) {
+            AVFrame *lost = f.avframe;
+            av_frame_free(&lost);
+            return PL_QUEUE_ERR;
+        }
+        q->frame = f.avframe;
+        if (ctx->expand) {
+            q->expand = true;
+            q->expand_nits = f.expand_nits;
+            q->expand_white = ctx->expand_white;
+        }
         *out = (struct pl_source_frame) {
             .pts = f.pts,
             .duration = f.duration,
             .first_field = pl_field_from_avframe(f.avframe),
-            .frame_data = f.avframe,
+            .frame_data = q,
             .map = map_frame,
             .unmap = unmap_frame,
             .discard = discard_frame,
@@ -3372,7 +3413,8 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     memset(stats, 0, sizeof(*stats));
     const struct pl_render_params *params = &g->opts->params;
 
-    struct pull_ctx ctx = { pull, user, g->ignore_dovi };
+    bool expanding = target->transfer == BSV_TRC_PQ && target->expand_knee > 0;
+    struct pull_ctx ctx = { pull, user, g->ignore_dovi, expanding, target->expand_white };
     struct pl_frame_mix mix = { 0 };
     enum pl_queue_status status = pl_queue_update(g->queue, &mix, pl_queue_params(
         .pts = pts,
@@ -3397,6 +3439,31 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         ref = mix.frames[0];
     describe_source(ref, stats);
     stats->fps = pl_queue_estimate_fps(g->queue);
+
+    // An SDR picture on an HDR display, with its highlights raised: the renderer is told to
+    // map upwards, by our curve, and to leave colours as they are.
+    struct pl_render_params raised;
+    struct pl_color_map_params raised_map;
+    if (expanding && !pl_color_transfer_is_hdr(ref->color.transfer)) {
+        raised = *params;
+        raised_map = params->color_map_params ? *params->color_map_params : pl_color_map_default_params;
+        raised_map.inverse_tone_mapping = true;
+        raised_map.tone_mapping_function = &bsv_expand_function;
+        raised_map.tone_constants.linear_knee = target->expand_knee;
+        // The curve on the brightest colour of a pixel, the others scaled with it: no colour
+        // turns towards white, as the renderer otherwise makes bright ones do.
+        raised_map.film_strength = 0;
+        raised.color_map_params = &raised_map;
+        // Eight bits were enough for the steps between SDR's levels as they were; stretched,
+        // the steps in a sky show as bands. They are smoothed before the picture is raised.
+        if (!raised.deband_params)
+            raised.deband_params = &pl_deband_default_params;
+        params = &raised;
+        stats->expanded = 1;
+        stats->expand_nits = ref->color.hdr.ootf.target_luma;
+        // The white it was given is ours, not the file's.
+        stats->src_max_nits = 0;
+    }
 
     // The system switches the surface between SDR and HDR on the next frame after a new request.
     struct pl_color_space signal = choose_signal(target, ref);
@@ -3455,6 +3522,15 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         shown++;
     }
     if (shown) {
+        // Beside a raised SDR picture, subtitle white is measured from the picture's white,
+        // not from HDR's: text as bright as the user chose against a picture as bright as it
+        // was, whichever way the picture is sent.
+        if (stats->expanded) {
+            float white = target->expand_white > 0 ? target->expand_white : PL_COLOR_SDR_WHITE;
+            float asked = g->sub_nits > 0 ? g->sub_nits / PL_COLOR_SDR_WHITE : 1;
+            for (int i = 0; i < shown; i++)
+                subtitles[i].color.hdr.max_luma = white * asked;
+        }
         out.overlays = subtitles;
         out.num_overlays = shown;
         stats->subtitle_shown = 1;

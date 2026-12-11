@@ -358,6 +358,8 @@ struct SettingsState {
     /// What the display itself reports.
     reported_peak: f32,
     quality: String,
+    /// "off", "subtle", "standard", "vivid": SDR shown as HDR, its highlights raised.
+    auto_hdr: String,
     /// "off", "faithful", "restoring".
     upscaling: String,
     /// "off", "fast", "neural"; and which of the last two this program can do at all.
@@ -499,6 +501,10 @@ struct SignalState {
     output_bits: u32,
     output_peak: f32,
     passthrough: bool,
+    /// The picture is SDR shown as HDR, its highlights raised: to `expand_now` cd/m² in this
+    /// scene, of `output_peak` at most.
+    expanded: bool,
+    expand_now: f32,
     /// The picture on screen was doubled by the neural network before being fitted to the window.
     upscaled: bool,
     /// The video is interlaced, and its fields are made whole before they are shown.
@@ -609,6 +615,7 @@ impl State {
             display_peak: prefs.display_peak,
             reported_peak,
             quality: prefs.quality.clone(),
+            auto_hdr: prefs.auto_hdr.clone(),
             upscaling: prefs.upscaling.clone(),
             interpolation: prefs.interpolation.clone(),
             interpolations: [
@@ -779,6 +786,8 @@ impl State {
                 output_bits: stats.output_bits,
                 output_peak: stats.output_nits.1,
                 passthrough: output.passthrough && transfer != Transfer::Sdr,
+                expanded: stats.expanded,
+                expand_now: stats.expand_nits,
                 upscaled: stats.upscaled,
                 interlaced: stats.interlaced,
                 in_between: match status.in_between {

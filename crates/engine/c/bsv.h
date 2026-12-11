@@ -92,6 +92,9 @@ struct bsv_frame {
     void *avframe;      // owned by the receiver: pass to a gpu or to bsv_frame_free
     double pts;         // seconds from the start of the file
     double duration;
+    // For an SDR picture shown as HDR (see expand.h): how bright its white is to become,
+    // cd/m². 0 leaves the picture as it is.
+    float expand_nits;
 };
 
 bsv_source *bsv_source_open(const char *url, char *error, int error_len);
@@ -253,6 +256,12 @@ struct bsv_target {
     float max_nits;     // luminance range to map into; 0 lets libplacebo infer it
     float min_nits;
     int passthrough;    // HDR only: forward the source's metadata, do not tone-map
+    // An SDR picture on a PQ target, with its highlights raised (see expand.h). `expand_knee`
+    // is the signal level they begin at, 0 for a picture left as it is; `expand_white` is how
+    // bright SDR white is on this display, cd/m², 0 for the usual 203. Each frame says how far
+    // its own highlights go (bsv_frame.expand_nits), never beyond `max_nits`.
+    float expand_knee;
+    float expand_white;
 };
 
 enum bsv_pull { BSV_PULL_FRAME = 1, BSV_PULL_EOF = 0, BSV_PULL_NONE = 2 };
@@ -280,6 +289,11 @@ struct bsv_render_stats {
     int out_primaries, out_transfer;
     float out_max_nits, out_min_nits;
     int out_bits;
+
+    // The frame on screen is SDR with its highlights raised, its white to this many cd/m²
+    // (0 when it is not, or when this frame was left as it is).
+    int expanded;
+    float expand_nits;
 
     int upscaled;           // the picture on screen was doubled by the upscaling shader
     int interlaced;         // the picture is made of two fields, made whole before it is shown

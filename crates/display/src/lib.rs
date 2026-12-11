@@ -5,6 +5,7 @@
 //! is true right now: whether HDR output is switched on and how much headroom there is.
 
 pub mod edid;
+pub mod expand;
 pub mod policy;
 
 #[cfg(target_os = "macos")]

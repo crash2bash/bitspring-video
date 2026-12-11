@@ -122,6 +122,7 @@ pub struct bsv_frame {
     pub avframe: *mut c_void,
     pub pts: c_double,
     pub duration: c_double,
+    pub expand_nits: c_float,
 }
 
 impl Default for bsv_frame {
@@ -130,8 +131,17 @@ impl Default for bsv_frame {
             avframe: std::ptr::null_mut(),
             pts: 0.0,
             duration: 0.0,
+            expand_nits: 0.0,
         }
     }
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct bsv_light {
+    pub mean: c_float,
+    pub bright: c_float,
+    pub top: c_float,
 }
 
 #[repr(C)]
@@ -141,6 +151,8 @@ pub struct bsv_target {
     pub max_nits: c_float,
     pub min_nits: c_float,
     pub passthrough: c_int,
+    pub expand_knee: c_float,
+    pub expand_white: c_float,
 }
 
 #[repr(C)]
@@ -160,6 +172,8 @@ pub struct bsv_render_stats {
     pub out_max_nits: c_float,
     pub out_min_nits: c_float,
     pub out_bits: c_int,
+    pub expanded: c_int,
+    pub expand_nits: c_float,
     pub upscaled: c_int,
     pub interlaced: c_int,
     pub new_picture: c_int,
@@ -259,6 +273,8 @@ unsafe extern "C" {
     pub fn bsv_video_flush(v: *mut bsv_video, seconds: c_double);
     pub fn bsv_frame_free(avframe: *mut c_void);
     pub fn bsv_frame_share(avframe: *mut c_void) -> *mut c_void;
+    pub fn bsv_frame_light(avframe: *const c_void, out: *mut bsv_light) -> c_int;
+    pub fn bsv_expand_nits(nits: c_float, white: c_float, knee: c_float, peak: c_float) -> c_float;
     pub fn bsv_between_open(
         method: c_int,
         width: c_int,

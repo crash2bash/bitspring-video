@@ -40,6 +40,10 @@ struct SignalInfo: Codable, Equatable {
     var outputBits: Int
     var outputPeak: Double
     var passthrough: Bool
+    /// The picture is SDR shown as HDR, its highlights raised: to `expandNow` cd/m² in this
+    /// scene, of `outputPeak` at most.
+    var expanded: Bool
+    var expandNow: Double
     /// The picture on screen was doubled by the neural network before being fitted to the window.
     var upscaled: Bool
     /// The video is interlaced; its fields are made whole before they are shown.
@@ -118,6 +122,9 @@ struct SettingsInfo: Codable, Equatable {
     var reportedPeak: Double
     /// "high", "balanced", "fast".
     var quality: String
+    /// "off", "subtle", "standard", "vivid": SDR shown as HDR on a display that is in HDR, its
+    /// highlights raised and the rest of the picture left where it was graded.
+    var autoHdr: String
     /// "off", "faithful", "restoring": a neural network doubles pictures smaller than the window.
     var upscaling: String
     /// "off", "fast", "neural": a frame is made between every two; and which this build can do.
@@ -171,7 +178,7 @@ struct SettingsInfo: Codable, Equatable {
     }
 
     static let standard = SettingsInfo(
-        displayPeak: nil, reportedPeak: 0, quality: "high", upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, dolbyVision: true,
+        displayPeak: nil, reportedPeak: 0, quality: "high", autoHdr: "off", upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, dolbyVision: true,
         subtitleScale: 1,
         subtitleNits: 203, subtitleColor: "white", subtitleBackground: "outline", subtitleHeight: 0, subtitleInBars: true,
         pictureBrightness: 0, pictureContrast: 0, pictureSaturation: 0, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,
@@ -365,11 +372,13 @@ enum Treatment: Equatable {
     case mapped(to: Double)
     /// HDR on a display that is showing SDR.
     case toSdr
+    /// SDR shown as HDR: its highlights are raised, to this at most, and the rest left alone.
+    case raised(to: Double)
 
     var untouched: Bool {
         switch self {
         case .asIs, .asMastered, .passedThrough: return true
-        case .mapped, .toSdr: return false
+        case .mapped, .toSdr, .raised: return false
         }
     }
 }
@@ -417,7 +426,7 @@ extension Status {
 
     var treatment: Treatment? {
         guard let video, let signal else { return nil }
-        if video.transfer == "SDR" { return .asIs }
+        if video.transfer == "SDR" { return signal.expanded ? .raised(to: signal.outputPeak) : .asIs }
         if signal.outputTransfer == "SDR" { return .toSdr }
         if signal.passthrough { return .passedThrough }
         if let peak = contentPeak, peak > signal.outputPeak * 1.05 { return .mapped(to: signal.outputPeak) }

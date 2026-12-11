@@ -29,7 +29,8 @@ use std::time::{Duration, Instant};
 
 use bsv_audio::AudioOutput;
 use bsv_display::Display;
-use bsv_display::policy::{HdrMode, Output, plan};
+use bsv_display::expand::{AutoHdr, Scene};
+use bsv_display::policy::{HdrMode, Output, plan_with};
 
 use crate::language;
 use crate::sidecars::{self, Sidecar};
@@ -100,6 +101,8 @@ pub struct Options {
     pub opened: Opened,
     pub hardware: bool,
     pub mode: HdrMode,
+    /// SDR shown as HDR, its highlights raised: off, or how far.
+    pub auto_hdr: AutoHdr,
     /// Apply a Dolby Vision file's RPU, or show its base layer as the plain signal it also is.
     pub dolby_vision: bool,
     pub quality: Quality,
@@ -177,6 +180,8 @@ pub enum Command {
     SetVolume(f32),
     ToggleMute,
     SetHdrMode(HdrMode),
+    /// Show SDR as HDR with its highlights raised, or as it is.
+    SetAutoHdr(AutoHdr),
     /// Play another sound track, by its stream number.
     SelectAudio(i32),
     /// Show this subtitle track, or none.
@@ -2701,7 +2706,11 @@ fn render_loop(
     };
 
     let mut mode = options.mode;
-    let mut output = plan(&display, &info.source(), mode);
+    let mut auto_hdr = options.auto_hdr;
+    let mut output = plan_with(&display, &info.source(), mode, auto_hdr);
+    // For SDR shown as HDR: how far each picture's highlights go, steady within a scene.
+    let mut scene = Scene::new();
+    let mut scene_generation = 0u64;
     let mut generation = 0u64;
     let mut paused = false;
     let mut ended = false;
@@ -2913,11 +2922,11 @@ fn render_loop(
                 }
                 Ok(Command::Display(d)) => {
                     display = *d;
-                    output = plan(&display, &info.source(), mode);
+                    output = plan_with(&display, &info.source(), mode, auto_hdr);
                 }
                 Ok(Command::CycleHdrMode) => {
                     mode = mode.next();
-                    output = plan(&display, &info.source(), mode);
+                    output = plan_with(&display, &info.source(), mode, auto_hdr);
                 }
                 Ok(Command::VolumeBy(step)) => {
                     volume = (volume + step).clamp(0.0, 1.0);
@@ -3036,7 +3045,11 @@ fn render_loop(
                 }
                 Ok(Command::SetHdrMode(m)) => {
                     mode = m;
-                    output = plan(&display, &info.source(), mode);
+                    output = plan_with(&display, &info.source(), mode, auto_hdr);
+                }
+                Ok(Command::SetAutoHdr(a)) => {
+                    auto_hdr = a;
+                    output = plan_with(&display, &info.source(), mode, auto_hdr);
                 }
                 Err(TryRecvError::Empty) => break,
             }
@@ -3232,8 +3245,28 @@ fn render_loop(
                 match frames.try_recv() {
                     Ok(FromVideo::Frame {
                         generation: g,
-                        frame,
-                    }) if g == generation => return Pull::Frame(frame),
+                        mut frame,
+                    }) if g == generation => {
+                        // Its highlights' peak is settled here, from the picture itself and
+                        // those before it: before it is drawn, so a cut is right from its
+                        // first picture on.
+                        if let Some(expand) = output.expand {
+                            if scene_generation != generation {
+                                // After a jump the pictures before mean nothing.
+                                scene.reset();
+                                scene_generation = generation;
+                            }
+                            if let Some(light) = frame.light() {
+                                frame.expand_nits = scene.next(
+                                    &light,
+                                    frame.duration,
+                                    expand.white_nits,
+                                    output.peak_nits,
+                                );
+                            }
+                        }
+                        return Pull::Frame(frame);
+                    }
                     Ok(FromVideo::End { generation: g }) if g == generation => return Pull::End,
                     // Left over from before the last seek.
                     Ok(FromVideo::Frame { .. } | FromVideo::End { .. }) => continue,
@@ -3326,7 +3359,7 @@ fn render_loop(
 
         if let Some(i) = new_info {
             info = i;
-            output = plan(&display, &info.source(), mode);
+            output = plan_with(&display, &info.source(), mode, auto_hdr);
         }
         if let Some(e) = decode_error {
             result = Err(bsv_engine::Error(e));
@@ -3452,6 +3485,7 @@ mod tests {
             opened: Opened::File(String::new()),
             hardware: false,
             mode: HdrMode::default(),
+            auto_hdr: AutoHdr::default(),
             dolby_vision: true,
             quality: Quality::High,
             upscaler: None,

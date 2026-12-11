@@ -4,7 +4,8 @@
 //! the player, using every piece of metadata the file carries. A display reached over HDMI as
 //! HDR10 never sees Dolby Vision or HDR10+ dynamic metadata, so only the player can apply it.
 
-use crate::{Display, HdrStatus, LuminanceSource};
+use crate::expand::{self, AutoHdr, Expand};
+use crate::{Display, HdrStatus, LuminanceSource, OsReport};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Primaries {
@@ -103,6 +104,9 @@ pub struct Output {
     pub min_nits: Option<f32>,
     /// Send the source's metadata unchanged and leave the mapping to the display.
     pub passthrough: bool,
+    /// An SDR picture sent as HDR, its highlights raised: `peak_nits` is then the most any
+    /// of them is raised to.
+    pub expand: Option<Expand>,
     pub advice: Vec<Advice>,
 }
 
@@ -117,6 +121,7 @@ pub fn plan(display: &Display, source: &Source, mode: HdrMode) -> Output {
         peak_nits: 0.0,
         min_nits: None,
         passthrough: false,
+        expand: None,
         advice,
     };
 
@@ -153,7 +158,53 @@ pub fn plan(display: &Display, source: &Source, mode: HdrMode) -> Output {
         peak_nits: lum.peak_nits,
         min_nits: lum.min_nits,
         passthrough,
+        expand: None,
         advice,
+    }
+}
+
+/// [`plan`], for a user who may want SDR shown as HDR.
+///
+/// SDR is graded for a display that stops at white, and [`plan`] shows it that way. Asked to,
+/// the player gives its highlights the room an HDR display has above white, and nothing else
+/// of the picture moves: see [`crate::expand`]. It does so only where that room exists and the
+/// system is already sending HDR.
+pub fn plan_with(display: &Display, source: &Source, mode: HdrMode, auto_hdr: AutoHdr) -> Output {
+    let output = plan(display, source, mode);
+    if source.is_hdr()
+        || auto_hdr == AutoHdr::Off
+        || mode == HdrMode::Sdr
+        || display.hdr != HdrStatus::Active
+    {
+        return output;
+    }
+    // Where the system puts SDR white on this display, so that the picture below the knee
+    // is as bright as it would have been.
+    let white = match display.os {
+        OsReport::Windows {
+            sdr_white_nits: Some(white),
+            ..
+        } if white > 0.0 => white,
+        // The Mac counts light in multiples of its own white, and puts 203 cd/m² of a PQ
+        // signal exactly there (measured in a capture of the window: a white field sent at
+        // 203 read 1.000 of the system's white, and a grey ramp sat where it does as SDR).
+        _ => expand::WHITE,
+    };
+    let lum = display.luminance;
+    if lum.peak_nits < white * expand::LEAST_ROOM {
+        return output;
+    }
+    Output {
+        signal: Signal::Hdr10,
+        peak_nits: (white * auto_hdr.most()).min(lum.peak_nits),
+        min_nits: lum.min_nits,
+        // The display is not left to map this: there is no metadata of the source's to send.
+        passthrough: false,
+        expand: Some(Expand {
+            white_nits: white,
+            knee: expand::KNEE,
+        }),
+        advice: output.advice,
     }
 }
 
@@ -237,6 +288,90 @@ mod tests {
         let out = plan(&d, &BLURAY, HdrMode::Auto);
         assert_eq!(out.signal, Signal::Sdr(Primaries::Bt709));
         assert!(out.advice.is_empty());
+    }
+
+    #[test]
+    fn sdr_asked_for_as_hdr_has_its_highlights_raised_and_nothing_else() {
+        let d = display(HdrStatus::Active, true, 1316.0, LuminanceSource::Edid);
+        let out = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Standard);
+        assert_eq!(out.signal, Signal::Hdr10);
+        assert_eq!(out.peak_nits, 609.0);
+        assert!(!out.passthrough);
+        assert_eq!(
+            out.expand,
+            Some(Expand {
+                white_nits: 203.0,
+                knee: expand::KNEE
+            })
+        );
+        // Even where HDR itself is left to the display.
+        assert!(!plan_with(&d, &BLURAY, HdrMode::Passthrough, AutoHdr::Standard).passthrough);
+    }
+
+    #[test]
+    fn highlights_are_raised_no_further_than_the_display_goes() {
+        let d = display(HdrStatus::Active, true, 450.0, LuminanceSource::Edid);
+        let out = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Vivid);
+        assert_eq!(out.peak_nits, 450.0);
+    }
+
+    #[test]
+    fn sdr_white_is_where_the_system_puts_it() {
+        let mut d = display(HdrStatus::Active, true, 1000.0, LuminanceSource::Os);
+        d.os = OsReport::Windows {
+            hdr10_desktop: true,
+            sdr_white_nits: Some(280.0),
+            bits_per_color: 10,
+        };
+        let out = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Subtle);
+        assert_eq!(out.expand.map(|e| e.white_nits), Some(280.0));
+        assert_eq!(out.peak_nits, 560.0);
+    }
+
+    #[test]
+    fn on_the_mac_sdr_white_is_hdrs_reference_white() {
+        let mut d = display(HdrStatus::Active, true, 1317.0, LuminanceSource::Edid);
+        d.os = OsReport::MacOs {
+            edr_now: 1.2,
+            edr_potential: 13.17,
+            edr_reference: 0.0,
+            color_profile: "PG32UCDP".into(),
+        };
+        let out = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Standard);
+        assert_eq!(out.expand.map(|e| e.white_nits), Some(203.0));
+        assert_eq!(out.peak_nits, 609.0);
+    }
+
+    #[test]
+    fn sdr_stays_sdr_where_raising_it_has_no_place() {
+        let on = display(HdrStatus::Active, true, 1316.0, LuminanceSource::Edid);
+        let plain = plan(&on, &BLURAY, HdrMode::Auto);
+        // Not asked for.
+        assert_eq!(plan_with(&on, &BLURAY, HdrMode::Auto, AutoHdr::Off), plain);
+        // The user wants SDR sent.
+        assert_eq!(
+            plan_with(&on, &BLURAY, HdrMode::Sdr, AutoHdr::Vivid),
+            plan(&on, &BLURAY, HdrMode::Sdr)
+        );
+        // HDR is switched off in the system, or the display has none.
+        for hdr in [HdrStatus::Disabled, HdrStatus::Unsupported] {
+            let d = display(hdr, true, 1316.0, LuminanceSource::Edid);
+            let out = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Vivid);
+            assert_eq!(out.signal, Signal::Sdr(Primaries::Bt709));
+            assert_eq!(out.expand, None);
+        }
+        // The display has too little above white.
+        let dim = display(HdrStatus::Active, true, 280.0, LuminanceSource::Edid);
+        assert_eq!(plan_with(&dim, &BLURAY, HdrMode::Auto, AutoHdr::Vivid).expand, None);
+    }
+
+    #[test]
+    fn hdr_is_never_raised() {
+        let d = display(HdrStatus::Active, true, 1316.0, LuminanceSource::Edid);
+        assert_eq!(
+            plan_with(&d, &UHD_BLURAY, HdrMode::Auto, AutoHdr::Vivid),
+            plan(&d, &UHD_BLURAY, HdrMode::Auto)
+        );
     }
 
     #[test]

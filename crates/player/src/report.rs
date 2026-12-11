@@ -247,7 +247,13 @@ pub fn signal_path(
     };
     let wanted_hdr = output.signal == Signal::Hdr10;
     let got_hdr = matches!(stats.output_transfer, Some(Transfer::Pq | Transfer::Hlg));
+    let raised = format!(
+        "SDR with highlights raised to {} cd/m², of {} at most",
+        nits(stats.expand_nits.max(output.expand.map_or(0.0, |e| e.white_nits))),
+        nits(output.peak_nits)
+    );
     let how = match (wanted_hdr, got_hdr) {
+        (true, true) if stats.expanded => raised.as_str(),
         (true, true) if output.passthrough => "passthrough",
         (true, true) => "mapped in the player",
         (true, false) => "HDR surface refused by the system",
