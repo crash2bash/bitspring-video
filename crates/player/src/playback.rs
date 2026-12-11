@@ -33,6 +33,7 @@ use bsv_display::policy::{HdrMode, Output, plan};
 
 use crate::language;
 use crate::sidecars::{self, Sidecar};
+use crate::standing::{Standing, Turn};
 use bsv_engine::{
     Adjustment, AudioDecoder, AudioInfo, Between, Chapter, Decoded, Frame, Gpu, Home,
     Interpolation, Interpolator, Loopback, MediaInfo, Packet, Pull, Quality, Read, RenderStats,
@@ -176,7 +177,18 @@ pub enum Command {
     Resize(u32, u32),
     /// Pixels per unit of the application's panel (Windows, composed into an application).
     Scale(f32),
+    /// The user's pause, set or lifted. A film that is held as well stays still when it
+    /// is lifted, until the hold is over.
     TogglePause,
+    /// Paused, whatever it was: for what pauses by itself (the sleep timer), which may
+    /// only know late whether the user has paused already and must not undo that. Said
+    /// of a film that is paused it changes nothing.
+    Pause,
+    /// Hold the film still, picture and sound, while the display changes its refresh rate
+    /// and shows nothing (`true`), or let it go again (`false`). This is no pause: what
+    /// the user has asked for is left as it is, and is what the film does once let go.
+    /// Said twice it is done once.
+    HoldForDisplay(bool),
     SeekBy(f64),
     SeekTo(f64),
     /// The window is on this display now, or the display's state changed.
@@ -247,7 +259,11 @@ pub struct Sound {
 #[derive(Clone, Default)]
 pub struct Status {
     pub position: f64,
+    /// The user has it paused. A film can stand still without that: see [`held`](Self::held).
     pub paused: bool,
+    /// It is held still for the display ([`Command::HoldForDisplay`]), whether paused or
+    /// not, and plays on by itself when let go unless it is paused.
+    pub held: bool,
     pub ended: bool,
     pub info: Option<MediaInfo>,
     pub stats: RenderStats,
@@ -301,6 +317,14 @@ pub struct Status {
     pub waiting: bool,
     /// Set when playback cannot go on; the thread has stopped.
     pub error: Option<String>,
+}
+
+impl Status {
+    /// The film's time is not running because it is paused or held: for whoever has to
+    /// know that it really stands, and not what the user asked for.
+    pub fn stands(&self) -> bool {
+        self.paused || self.held
+    }
 }
 
 pub struct Player {
@@ -2728,7 +2752,8 @@ fn render_loop(
     let mut mode = options.mode;
     let mut output = plan(&display, &info.source(), mode);
     let mut generation = 0u64;
-    let mut paused = false;
+    // Paused by the user, held for the display, or both: time stands while either is so.
+    let mut standing = Standing::default();
     let mut ended = false;
     // After opening or seeking, time stands still until the first picture is on screen.
     let mut waiting_for_picture = true;
@@ -2819,8 +2844,7 @@ fn render_loop(
                 #[cfg(not(windows))]
                 Ok(Command::Scale(_)) => {}
                 Ok(Command::Step(step)) => {
-                    if !paused {
-                        paused = true;
+                    if standing.pause() == Turn::Stops {
                         timeline.hold();
                     }
                     let frame = if info.fps > 1.0 {
@@ -2879,12 +2903,18 @@ fn render_loop(
                     picture = wanted;
                     gpu.set_picture(picture.shape, picture.cut, picture.fill);
                 }
-                Ok(Command::TogglePause) => {
-                    paused = !paused;
-                    if paused {
-                        timeline.hold();
-                    } else if !waiting_for_picture && !ended && !ran_dry {
-                        timeline.run();
+                Ok(
+                    pause @ (Command::TogglePause | Command::Pause | Command::HoldForDisplay(_)),
+                ) => {
+                    let turn = match pause {
+                        Command::HoldForDisplay(held) => standing.hold(held),
+                        Command::Pause => standing.pause(),
+                        _ => standing.toggle_pause(),
+                    };
+                    match turn {
+                        Turn::Stops => timeline.hold(),
+                        Turn::Goes if !waiting_for_picture && !ended && !ran_dry => timeline.run(),
+                        Turn::Goes | Turn::Same => {}
                     }
                 }
                 Ok(seek @ (Command::SeekBy(_) | Command::SeekTo(_))) => {
@@ -3258,7 +3288,7 @@ fn render_loop(
             && (packets.ahead() >= ENOUGH_TO_GO_ON || shared.read_out.load(Ordering::Relaxed))
         {
             ran_dry = false;
-            if !paused && !ended {
+            if !standing.stands() && !ended {
                 timeline.run();
             }
         }
@@ -3348,7 +3378,7 @@ fn render_loop(
                         away.store(false, Ordering::Relaxed);
                         unsettled = None;
                     }
-                } else if !paused && !waiting_for_picture {
+                } else if !standing.stands() && !waiting_for_picture {
                     let missed = if refreshes > 1.7 {
                         (refreshes - 0.7) as u64
                     } else {
@@ -3395,11 +3425,11 @@ fn render_loop(
                 over_at = None;
                 if waiting_for_picture {
                     waiting_for_picture = false;
-                    if !paused {
+                    if !standing.stands() {
                         timeline.run();
                     }
                 }
-                if paused {
+                if standing.stands() {
                     // The picture is not changing: no need to redraw at the display's full rate.
                     thread::sleep(Duration::from_millis(30));
                 }
@@ -3447,7 +3477,8 @@ fn render_loop(
 
         let mut s = status.lock().unwrap();
         s.position = timeline.position();
-        s.paused = paused;
+        s.paused = standing.paused();
+        s.held = standing.held();
         s.ended = ended;
         s.stats = stats;
         s.mode = mode;

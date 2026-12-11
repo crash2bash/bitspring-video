@@ -65,12 +65,15 @@ Early. What works today, on the Mac:
   macOS offers only its whole rates (the mode it calls 24 Hz was measured at 24.000), so
   there film at 23.976 still gets its sixth refresh every forty seconds. Not yet seen: a
   television, where macOS does offer those rates; the Mac's own screen. The screen is dark
-  for a second or so as it changes, and the film waits for it: a film that is playing is
-  paused, picture and sound, just before the change, and plays on two seconds after the
-  system has made it (0.8 s there), 2.8 s in all, from the picture it stopped at. That goes
-  for the way back too, when the window leaves full screen as the film plays. A film that
-  was paused already stays paused, and one paused by hand during the wait stays so as
-  well; to the interface a film that waits is playing. The two seconds are a guess at how
+  for a second or so as it changes, and the film waits for it: it is held, picture and
+  sound, just before the change, and let go two seconds after the system has made it (0.8 s
+  there), 2.8 s in all, to play on from the picture it stopped at. That goes for the way
+  back too, when the window leaves full screen as the film plays. The hold is the player's
+  own and no pause (`crates/player/src/standing.rs`): the film stands while it is paused or
+  held, and what the user asked for is what it does once let go. One that was paused
+  already stays paused, one paused during the wait stays so, by the key, a step of one
+  picture or the sleep timer, and one set playing during the wait plays when the display
+  is back. The two seconds are a guess at how
   long a display stays dark, which the Mac cannot be asked: right for that monitor, perhaps
   short for a television
 - A paused picture is one picture: paused where two share a refresh, the one due for most

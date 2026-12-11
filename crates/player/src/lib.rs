@@ -31,6 +31,7 @@ pub mod sidecars;
 #[cfg(any(target_os = "macos", windows, target_os = "android"))]
 pub mod skips;
 pub mod sleep;
+pub mod standing;
 pub mod steps;
 pub mod stream;
 #[cfg(any(target_os = "macos", windows))]

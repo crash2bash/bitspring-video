@@ -566,9 +566,6 @@ pub struct Playing<'a> {
     pub level_gain: Option<f64>,
     pub level_measuring: bool,
     pub sleep: Option<crate::sleep::SleepState>,
-    /// The film stands still only until the display has changed its refresh rate, and
-    /// plays on by itself: to the interface it is playing.
-    pub held_for_display: bool,
 }
 
 /// Everything [`State::new`] draws on.
@@ -692,7 +689,6 @@ impl State {
             level_gain,
             level_measuring,
             sleep,
-            held_for_display,
         }) = playing
         else {
             return State {
@@ -820,7 +816,7 @@ impl State {
             // Whole tenths: the interface is only told when the time it shows could change.
             position: (status.position * 10.0).floor() / 10.0,
             duration: status.info.as_ref().map_or(0.0, |i| i.duration),
-            paused: status.paused && !held_for_display,
+            paused: status.paused,
             ended: status.ended,
             waiting: status.waiting,
             resumed_from,
