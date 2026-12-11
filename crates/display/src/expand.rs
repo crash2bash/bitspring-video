@@ -91,17 +91,28 @@ pub struct Light {
 ///   not highlights: raised, it glares, tires the eye, and makes an OLED dim itself;
 /// - between the two the change must be gradual, or a slow pan flickers.
 pub fn scene_peak(light: &Light, white: f32, most: f32) -> f32 {
-    if most <= white {
-        return white;
-    }
+    peak_of(highlight_share(light), white, most)
+}
+
+/// The same without the display: how far a picture's white goes of the way from where it is
+/// to the most there is, 0 to 1.
+pub fn highlight_share(light: &Light) -> f32 {
     // Up to this much of the picture may be highlights and still be raised in full...
     const SMALL: f32 = 0.02;
     // ...and from this much on it is surfaces, and nothing is raised.
     const LARGE: f32 = 0.25;
     let t = ((light.bright - SMALL) / (LARGE - SMALL)).clamp(0.0, 1.0);
     let surfaces = t * t * (3.0 - 2.0 * t);
-    // Between the two in equal ratios, which is how the eye counts brightness.
-    white * (most / white).powf(1.0 - surfaces)
+    1.0 - surfaces
+}
+
+/// The peak that is `share` of the way from `white` to `most`, cd/m²: in equal ratios, which
+/// is how the eye counts brightness.
+pub fn peak_of(share: f32, white: f32, most: f32) -> f32 {
+    if most <= white {
+        return white;
+    }
+    white * (most / white).powf(share.clamp(0.0, 1.0))
 }
 
 /// The peak from picture to picture: steady within a scene, new at once after a cut.
@@ -110,9 +121,8 @@ pub fn scene_peak(light: &Light, white: f32, most: f32) -> f32 {
 /// therefore let follow the pictures slowly, except where the film itself changes at once.
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
-    /// The last picture; the peak in use, as a power of two over white; and the most there
-    /// was to raise it to then, counted the same way.
-    last: Option<(Light, f32, f32)>,
+    /// The last picture, and how far its white went of the way to the most there was.
+    last: Option<(Light, f32)>,
 }
 
 /// How long the peak takes to cover most of the way to a new value within a scene, seconds.
@@ -138,35 +148,36 @@ impl Scene {
             self.last = None;
             return white;
         }
-        let room = (most / white).log2();
-        let wanted = (scene_peak(light, white, most) / white).log2();
-        let stops = match self.last {
-            Some((before, stops, room_then))
+        peak_of(self.share(light, seconds), white, most)
+    }
+
+    /// The same without the display: how far the next picture's white goes of the way from
+    /// where it is to the most there is, 0 to 1.
+    ///
+    /// The scene is kept as this share and not as a peak, so a setting or a display that
+    /// changes in the middle of one moves the peak at once and in proportion: to where it
+    /// would have been had things been so all along. Nothing has to settle, and a picture
+    /// that stands still follows as well, since it carries its share with it.
+    pub fn share(&mut self, light: &Light, seconds: f64) -> f32 {
+        let wanted = highlight_share(light);
+        let share = match self.last {
+            Some((before, share))
                 if (light.mean - before.mean).abs() < CUT_MEAN
                     && (light.bright - before.bright).abs() < CUT_BRIGHT =>
             {
-                // The setting or the display has changed in the middle of a scene: the peak
-                // keeps its place between white and the most there is. That is where it
-                // would have been had the setting been so all along, so the change shows at
-                // once, on a picture that stands still as well, and nothing has to settle.
-                let stops = if room_then > 0.0 {
-                    stops * room / room_then
-                } else {
-                    stops
-                };
                 let seconds = if seconds.is_finite() {
                     seconds.clamp(0.0, 0.5)
                 } else {
                     0.04
                 };
                 let step = 1.0 - (-seconds / SETTLE).exp() as f32;
-                stops + (wanted - stops) * step
+                share + (wanted - share) * step
             }
             _ => wanted,
         };
-        let stops = stops.clamp(0.0, room);
-        self.last = Some((*light, stops, room));
-        white * 2f32.powf(stops)
+        let share = share.clamp(0.0, 1.0);
+        self.last = Some((*light, share));
+        share
     }
 }
 

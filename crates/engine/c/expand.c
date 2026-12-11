@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 #include <libavutil/frame.h>
 #include <libavutil/pixdesc.h>
@@ -84,11 +85,14 @@ float bsv_pq_from_nits(float nits)
 //   input_max                the picture's white (its `hdr.max_luma`)
 //   output_max               the most the display is to be given
 //   constants.linear_knee    the knee, as a signal level
-//   hdr.ootf.target_luma     this picture's own peak, cd/m²: set on each frame as it is handed
-//                            to the renderer. The field is HDR10+'s "luminance the curve was
-//                            made for"; SDR has no use of its own for it, and because it is
-//                            part of the frame's metadata the renderer makes the table anew
-//                            whenever it changes, and draws each frame with its own.
+//   hdr.ootf.target_luma     how far this picture's own peak lies of the way from its white to
+//                            output_max, 0 to 1: set on each frame as it is handed to the
+//                            renderer. The field is HDR10+'s "luminance the curve was made
+//                            for"; SDR has no use of its own for it, and because it is part
+//                            of the frame's metadata the renderer makes the table anew
+//                            whenever it changes, and draws each frame with its own. A share
+//                            and not a peak, so that a frame handed over earlier is drawn
+//                            by the display's most as that is now.
 //
 // Black is ours to place as well. SDR's own black is a little light (input_min), the display's
 // is darker (output_min): the one is taken off and the other put in its place, in light and
@@ -100,11 +104,13 @@ static void expand_table(float *lut, const struct pl_tone_map_params *p)
     if (!(knee > 0 && knee < 1))
         knee = BSV_EXPAND_KNEE;
     float white = p->input_max;
-    float peak = white; // a frame that was given no peak is left as it is
-    if (p->hdr.ootf.target_luma > 0)
-        peak = pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, p->hdr.ootf.target_luma);
-    peak = fminf(peak, p->output_max);
     float white_nits = nits_from_pq(white);
+    float most_nits = nits_from_pq(p->output_max);
+    float share = fminf(fmaxf(p->hdr.ootf.target_luma, 0.0f), 1.0f);
+    float peak = white; // a frame that was given no share is left as it is
+    if (share > 0 && most_nits > white_nits)
+        peak = pq_from_nits(white_nits * powf(most_nits / white_nits, share));
+    peak = fminf(peak, p->output_max);
     float from = nits_from_pq(p->input_min), to = nits_from_pq(p->output_min);
     float gain = white_nits > from ? (white_nits - to) / (white_nits - from) : 1.0f;
     int settle = fabsf(from - to) > 1e-6f * white_nits;
@@ -141,16 +147,23 @@ int bsv_expand_peak_is_heeded(void)
     };
     dim.constants.linear_knee = BSV_EXPAND_KNEE;
     struct pl_tone_map_params bright = dim;
-    dim.hdr.ootf.target_luma = 400.0f;
-    bright.hdr.ootf.target_luma = 600.0f;
+    dim.hdr.ootf.target_luma = 0.5f;
+    bright.hdr.ootf.target_luma = 1.0f;
     // Told apart: or the renderer would go on drawing with the table it has.
     if (pl_tone_map_params_equal(&dim, &bright))
         return 0;
-    // And each handed to the curve, by the way the renderer makes its tables.
+    // And each handed to the curve, by the way the renderer makes its tables: half the way
+    // from 203 to 1000 cd/m², counted in ratios, is their geometric mean.
     float one[256], other[256];
     pl_tone_map_generate(one, &dim);
     pl_tone_map_generate(other, &bright);
-    return fabsf(nits_from_pq(one[255]) - 400.0f) < 2.0f && fabsf(nits_from_pq(other[255]) - 600.0f) < 2.0f;
+    if (fabsf(nits_from_pq(one[255]) - sqrtf(PL_COLOR_SDR_WHITE * 1000.0f)) > 2.0f ||
+        fabsf(nits_from_pq(other[255]) - 1000.0f) > 2.0f)
+        return 0;
+    // The same share on a display given less is a lower peak.
+    dim.output_max = pl_hdr_rescale(PL_HDR_NITS, PL_HDR_PQ, 600.0f);
+    pl_tone_map_generate(one, &dim);
+    return fabsf(nits_from_pq(one[255]) - sqrtf(PL_COLOR_SDR_WHITE * 600.0f)) < 2.0f;
 }
 #endif
 
@@ -175,6 +188,12 @@ int bsv_frame_light(const void *avframe, struct bsv_light *out)
     // The first component of everything that is left is luma.
     const AVComponentDescriptor *c = &d->comp[0];
     if (c->depth < 8 || c->depth > 16 || !f->data[c->plane])
+        return 0;
+    // Read only where every level asked for lies within its row. A few packed layouts
+    // (4:1:1 with its luma in uneven groups) are described by a step that does not hold
+    // across a row, and following it would read past the picture.
+    int last = (f->width - 1) * c->step + c->offset + (c->depth > 8 ? 2 : 1);
+    if (c->step <= 0 || last > abs(f->linesize[c->plane]))
         return 0;
 
     // Television levels unless the picture says it uses the whole range.

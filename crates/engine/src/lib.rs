@@ -241,9 +241,11 @@ pub struct Frame {
     /// Seconds from the start of the file.
     pub pts: f64,
     pub duration: f64,
-    /// For an SDR picture shown as HDR: how bright its white is to become, cd/m². 0.0 leaves
-    /// the picture as it is. Set by whoever hands the frame to [`Gpu::render`].
-    pub expand_nits: f32,
+    /// For an SDR picture shown as HDR: how far its white goes of the way from where it is
+    /// to the most the display is given, 0.0 (left as it is) to 1.0. A share and not a peak,
+    /// so that a picture already handed over follows a setting changed after it. Set by
+    /// whoever hands the frame to [`Gpu::render`].
+    pub expand_share: f32,
 }
 
 // SAFETY: an AVFrame is plain reference-counted data with no thread affinity.
@@ -258,7 +260,7 @@ impl Frame {
             ptr,
             pts: self.pts,
             duration: self.duration,
-            expand_nits: self.expand_nits,
+            expand_share: self.expand_share,
         })
     }
 
@@ -374,7 +376,7 @@ impl Interpolator {
                 ptr,
                 pts: (a.pts + b.pts) / 2.0,
                 duration: (b.pts - a.pts) / 2.0,
-                expand_nits: 0.0,
+                expand_share: 0.0,
             })),
             (0, _) => Ok(Between::Cut),
             (-2, _) => Ok(Between::Unsuited),
@@ -892,7 +894,7 @@ impl VideoDecoder {
                     ptr,
                     pts: out.pts,
                     duration: out.duration,
-                    expand_nits: 0.0,
+                    expand_share: 0.0,
                 }))
             }
             0 => Ok(Decoded::NeedsPacket),
@@ -1473,7 +1475,7 @@ extern "C" fn pull_trampoline(user: *mut c_void, out: *mut ffi::bsv_frame) -> c_
                 (*out).avframe = frame.ptr.as_ptr();
                 (*out).pts = frame.pts;
                 (*out).duration = frame.duration;
-                (*out).expand_nits = frame.expand_nits;
+                (*out).expand_share = frame.expand_share;
             }
             std::mem::forget(frame);
             1

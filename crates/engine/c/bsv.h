@@ -92,9 +92,11 @@ struct bsv_frame {
     void *avframe;      // owned by the receiver: pass to a gpu or to bsv_frame_free
     double pts;         // seconds from the start of the file
     double duration;
-    // For an SDR picture shown as HDR (see expand.h): how bright its white is to become,
-    // cd/m². 0 leaves the picture as it is.
-    float expand_nits;
+    // For an SDR picture shown as HDR (see expand.h): how far its white goes of the way from
+    // where it is to the most the display is given, 0 (left as it is) to 1. A share and not
+    // a peak: the picture is drawn by the setting there is when it is drawn, so one that is
+    // already in the renderer's hands, standing still, follows a setting changed after it.
+    float expand_share;
 };
 
 bsv_source *bsv_source_open(const char *url, char *error, int error_len);
@@ -261,7 +263,7 @@ struct bsv_target {
     // An SDR picture on a PQ target, with its highlights raised (see expand.h). `expand_knee`
     // is the signal level they begin at, 0 for a picture left as it is; `expand_white` is how
     // bright SDR white is on this display, cd/m², 0 for the usual 203. Each frame says how far
-    // its own highlights go (bsv_frame.expand_nits), never beyond `max_nits`.
+    // its own highlights go of the way from there to `max_nits` (bsv_frame.expand_share).
     float expand_knee;
     float expand_white;
     // Android, where a picture's levels can be read only as it is drawn: asked for each

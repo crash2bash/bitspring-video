@@ -3238,6 +3238,7 @@ fn render_loop(
         };
         let mut new_info = None;
         let mut decode_error = None;
+        let sdr_film = !info.source().is_hdr();
         let mut pull = || -> Pull {
             // The queue may ask several times in one render: once told to wait, it keeps waiting.
             if new_info.is_some() {
@@ -3249,22 +3250,18 @@ fn render_loop(
                         generation: g,
                         mut frame,
                     }) if g == generation => {
-                        // Its highlights' peak is settled here, from the picture itself and
-                        // those before it: before it is drawn, so a cut is right from its
-                        // first picture on.
-                        if let Some(expand) = output.expand {
+                        // How far its highlights go is settled here, from the picture itself
+                        // and those before it: before it is drawn, so a cut is right from
+                        // its first picture on. For every SDR picture, raised just now or
+                        // not: one that stands still when raising is turned on has it then.
+                        if sdr_film {
                             if scene_generation != generation {
                                 // After a jump the pictures before mean nothing.
                                 scene.reset();
                                 scene_generation = generation;
                             }
                             if let Some(light) = frame.light() {
-                                frame.expand_nits = scene.next(
-                                    &light,
-                                    frame.duration,
-                                    expand.white_nits,
-                                    output.peak_nits,
-                                );
+                                frame.expand_share = scene.share(&light, frame.duration);
                             }
                         }
                         return Pull::Frame(frame);

@@ -1,5 +1,7 @@
 #if defined(__APPLE__)
 #define VK_USE_PLATFORM_METAL_EXT
+#include <objc/message.h>
+#include <objc/runtime.h>
 #endif
 #if defined(_WIN32)
 // COM from C: method macros, and the interface ids defined here rather than looked for in a library.
@@ -2187,12 +2189,21 @@ struct bsv_gpu {
     pl_vk_inst inst;
     VkSurfaceKHR surface;
     pl_vulkan vk;
+#if defined(__APPLE__)
+    void *layer; // the window's CAMetalLayer, which is the caller's
+#endif
 #endif
     pl_gpu gpu;
     pl_cache cache; // compiled shaders, which the caller keeps in a file between runs
     pl_swapchain sw;
     pl_renderer rr;
     pl_queue queue;
+    // The frames of one drawing as the renderer is given them when SDR is raised: the
+    // queue's own, each with where its white is on this display written in (bsv_gpu_render).
+    struct pl_frame *raised;
+    const struct pl_frame **raised_at;
+    int raised_room;
+    float raised_white; // the white last written in
     pl_options opts;
     bool ignore_dovi; // show a Dolby Vision file's base layer as it is, without its RPU
 
@@ -2900,6 +2911,8 @@ void bsv_gpu_destroy(bsv_gpu *g)
     if (g->gpu)
         pl_tex_destroy(g->gpu, &g->sub2.tex);
     pl_queue_destroy(&g->queue);
+    free(g->raised);
+    free(g->raised_at);
     pl_renderer_destroy(&g->rr);
     pl_options_free(&g->opts);
     pl_mpv_user_shader_destroy(&g->upscaler);
@@ -2973,11 +2986,33 @@ fail:
 }
 
 #if defined(__APPLE__)
+// Take HDR metadata off a layer whose content is SDR.
+//
+// Asked for SDR after HDR, libplacebo first tells the swapchain it still has what SDR's range
+// is (0.2 to 203 cd/m²), which MoltenVK writes on the layer as HDR metadata, and then makes
+// the swapchain anew as SDR. Nothing takes the metadata off again, and macOS maps the layer
+// by it: an SDR picture after an HDR one came out darker than it is, white at 0.73 of the
+// system's white and mid-tones at two thirds (read in a capture of the window). A layer that
+// was SDR from the start has none.
+//
+// Done here, where the swapchain's turns are known, and not by the application: looking at
+// the picture's state from its own thread it cannot tell metadata left behind from metadata
+// just set for the HDR that comes next.
+static void layer_forget_hdr(void *layer)
+{
+    SEL get = sel_registerName("EDRMetadata"), set = sel_registerName("setEDRMetadata:");
+    if (!layer || !((BOOL (*)(id, SEL, SEL)) objc_msgSend)((id) layer, sel_registerName("respondsToSelector:"), set))
+        return;
+    if (((id (*)(id, SEL)) objc_msgSend)((id) layer, get))
+        ((void (*)(id, SEL, id)) objc_msgSend)((id) layer, set, (id) 0);
+}
+
 bsv_gpu *bsv_gpu_create_metal(void *layer, char *error, int error_len)
 {
     bsv_gpu *g = new_gpu();
     if (!g)
         return NULL;
+    g->layer = layer;
 
     const char *extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME };
     g->inst = pl_vk_inst_create(g->log, pl_vk_inst_params(
@@ -3231,9 +3266,7 @@ extern const struct pl_tone_map_function bsv_expand_function;
 // A frame waiting in the queue, with what was decided for it when it was pulled.
 struct queued {
     AVFrame *frame;
-    bool expand;        // an SDR picture is being shown as HDR
-    float expand_nits;  // its white is to become this, cd/m²; 0 to leave it where it is
-    float expand_white; // where its white is now, 0 for the usual
+    float expand_share; // how far its white is to go of the way to the display's most, 0 to 1
 };
 
 static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src, struct pl_frame *out)
@@ -3245,18 +3278,14 @@ static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src
         .frame = frame,
         .tex = tex,
     ));
-    if (ok && q->expand && !pl_color_transfer_is_hdr(out->color.transfer)) {
-        float white = q->expand_white > 0 ? q->expand_white : PL_COLOR_SDR_WHITE;
-        out->color.hdr.max_luma = white;
-        // SDR's black is a thousandth of its white, as it is taken to be when SDR is shown as
-        // SDR. Left unsaid, the renderer takes the HDR display's own black for it, and on a
-        // display whose black is far darker that bends every shadow and mid-tone downwards:
-        // the picture below its highlights would not be the one seen with this turned off.
-        out->color.hdr.min_luma = white / PL_COLOR_SDR_CONTRAST;
-        // The frame carries its own peak to the curve (see expand_table), so each is drawn
-        // once, with its own, however many refreshes it is then shown for.
-        out->color.hdr.ootf.target_luma = q->expand_nits;
-    }
+    // The frame carries how far its own highlights go to the curve (see expand_table), and
+    // the curve is made for the display as it is given when the frame is drawn. It has that
+    // with it whether or not SDR is being raised just now: nothing reads it otherwise, and a
+    // picture standing still when raising is turned on is then raised like any other. Where
+    // its white is on this display is not written here but as it is drawn (raise_frames):
+    // a frame that said so itself would be darkened when raising is turned off under it.
+    if (ok && !pl_color_transfer_is_hdr(out->color.transfer))
+        out->color.hdr.ootf.target_luma = q->expand_share;
     av_frame_free(&frame); // the mapped frame holds its own reference
     free(q);
     if (!ok)
@@ -3280,9 +3309,40 @@ struct pull_ctx {
     bsv_pull_fn pull;
     void *user;
     bool ignore_dovi;
-    bool expand;        // SDR pictures are shown with their highlights raised
-    float expand_white;
 };
+
+// The frames of this drawing with SDR's place on the display written into each: its white at
+// `white` cd/m², and its black a thousandth of that, as it is taken to be when SDR is shown
+// as SDR. Left unsaid, the renderer takes the HDR display's own black for it, and on a
+// display whose black is far darker that bends every shadow and mid-tone downwards: the
+// picture below its highlights would not be the one seen with raising turned off.
+//
+// Copies are given to the renderer, for this drawing only: the queue's own frames say
+// nothing of it, so the same frame is right again the moment raising is turned off.
+static void raise_frames(bsv_gpu *g, struct pl_frame_mix *mix, float white)
+{
+    if (mix->num_frames > g->raised_room) {
+        struct pl_frame *frames = realloc(g->raised, mix->num_frames * sizeof(*frames));
+        if (frames)
+            g->raised = frames;
+        const struct pl_frame **at = realloc(g->raised_at, mix->num_frames * sizeof(*at));
+        if (at)
+            g->raised_at = at;
+        if (!frames || !at)
+            return; // drawn with the usual white, for want of memory
+        g->raised_room = mix->num_frames;
+    }
+    for (int i = 0; i < mix->num_frames; i++) {
+        g->raised_at[i] = mix->frames[i];
+        if (pl_color_transfer_is_hdr(mix->frames[i]->color.transfer))
+            continue;
+        g->raised[i] = *mix->frames[i];
+        g->raised[i].color.hdr.max_luma = white;
+        g->raised[i].color.hdr.min_luma = white / PL_COLOR_SDR_CONTRAST;
+        g->raised_at[i] = &g->raised[i];
+    }
+    mix->frames = g->raised_at;
+}
 
 static enum pl_queue_status pull_frame(struct pl_source_frame *out, const struct pl_queue_params *params)
 {
@@ -3303,11 +3363,7 @@ static enum pl_queue_status pull_frame(struct pl_source_frame *out, const struct
             return PL_QUEUE_ERR;
         }
         q->frame = f.avframe;
-        if (ctx->expand) {
-            q->expand = true;
-            q->expand_nits = f.expand_nits;
-            q->expand_white = ctx->expand_white;
-        }
+        q->expand_share = f.expand_share < 0 ? 0 : f.expand_share > 1 ? 1 : f.expand_share;
         *out = (struct pl_source_frame) {
             .pts = f.pts,
             .duration = f.duration,
@@ -3414,7 +3470,7 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     const struct pl_render_params *params = &g->opts->params;
 
     bool expanding = target->transfer == BSV_TRC_PQ && target->expand_knee > 0;
-    struct pull_ctx ctx = { pull, user, g->ignore_dovi, expanding, target->expand_white };
+    struct pull_ctx ctx = { pull, user, g->ignore_dovi };
     struct pl_frame_mix mix = { 0 };
     enum pl_queue_status status = pl_queue_update(g->queue, &mix, pl_queue_params(
         .pts = pts,
@@ -3434,6 +3490,17 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     if (!mix.num_frames)
         return status == PL_QUEUE_EOF ? BSV_RENDER_EOF : BSV_RENDER_WAIT;
 
+    float sdr_white = target->expand_white > 0 ? target->expand_white : PL_COLOR_SDR_WHITE;
+    if (expanding) {
+        // The renderer knows a frame it has drawn by its number, not by what is written in
+        // it: with another white (Windows, when the user moves SDR brightness) the pictures
+        // it keeps are drawn again.
+        if (sdr_white != g->raised_white) {
+            g->raised_white = sdr_white;
+            pl_renderer_flush_cache(g->rr);
+        }
+        raise_frames(g, &mix, sdr_white);
+    }
     const struct pl_frame *ref = pl_frame_mix_current(&mix);
     if (!ref)
         ref = mix.frames[0];
@@ -3460,7 +3527,10 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
             raised.deband_params = &pl_deband_default_params;
         params = &raised;
         stats->expanded = 1;
-        stats->expand_nits = ref->color.hdr.ootf.target_luma;
+        // As the curve works it out (expand_table).
+        stats->expand_nits = target->max_nits > sdr_white
+            ? sdr_white * powf(target->max_nits / sdr_white, ref->color.hdr.ootf.target_luma)
+            : sdr_white;
         // The white it was given is ours, not the file's.
         stats->src_max_nits = 0;
     }
@@ -3479,6 +3549,11 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         // The range libplacebo maps into. For passthrough it equals the source's, so nothing moves.
         out.color.hdr = signal.hdr;
     }
+#if defined(__APPLE__)
+    else {
+        layer_forget_hdr(g->layer);
+    }
+#endif
     // The frames of the mix are copied when part of the picture is cut away: the queue's own
     // are not to be changed.
     struct pl_frame cut_frames[16];

@@ -122,7 +122,7 @@ pub struct bsv_frame {
     pub avframe: *mut c_void,
     pub pts: c_double,
     pub duration: c_double,
-    pub expand_nits: c_float,
+    pub expand_share: c_float,
 }
 
 impl Default for bsv_frame {
@@ -131,7 +131,7 @@ impl Default for bsv_frame {
             avframe: std::ptr::null_mut(),
             pts: 0.0,
             duration: 0.0,
-            expand_nits: 0.0,
+            expand_share: 0.0,
         }
     }
 }
@@ -278,7 +278,7 @@ unsafe extern "C" {
     pub fn bsv_frame_share(avframe: *mut c_void) -> *mut c_void;
     pub fn bsv_frame_light(avframe: *const c_void, out: *mut bsv_light) -> c_int;
     pub fn bsv_expand_nits(nits: c_float, white: c_float, knee: c_float, peak: c_float) -> c_float;
-    #[cfg(not(target_os = "android"))]
+    #[cfg(all(test, not(target_os = "android")))]
     pub fn bsv_expand_peak_is_heeded() -> c_int;
     pub fn bsv_expand_gains(
         gains: *mut c_float,
