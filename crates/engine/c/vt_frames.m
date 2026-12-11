@@ -125,8 +125,10 @@ bool bsv_vt_plane_map(bsv_vt *vt, pl_gpu gpu, void *pixel_buffer, int plane, pl_
 
 void bsv_vt_plane_unmap(pl_gpu gpu, struct bsv_vt_plane *plane)
 {
-    // The renderer lets go of the image once the drawing that reads it is done; until then
-    // the image itself keeps the Metal texture, and that the picture's memory.
+    // Only once the GPU has read the texture for the last time (see vt_release_retired in
+    // bsv.c): kept memory is not memory the decoder leaves alone. A Metal texture does not
+    // mark its buffer as in use, and the decoder's pool hands a buffer out again once
+    // nothing but textures holds it; what is let go of below is what holds it.
     pl_tex_destroy(gpu, &plane->tex);
     if (plane->held)
         CFRelease((CVMetalTextureRef) plane->held);

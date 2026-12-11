@@ -1014,13 +1014,13 @@ static const char *start_decoder(bsv_video *v, int hardware, int *code)
     // The first AV1 decoder FFmpeg has is dav1d, which is software and nothing else, so AV1
     // never went to the video decoder of a Mac that has one for it. FFmpeg's own AV1
     // decoder is the other way about: it only decodes on hardware. It is taken where the
-    // Mac decodes AV1, and dav1d takes over should it refuse a file (see fall_back).
-    if (hardware && v->par->codec_id == AV_CODEC_ID_AV1 && bsv_vt_decodes_av1()) {
+    // Mac decodes AV1, and dav1d takes over should it refuse a file (see fall_back). In an
+    // FFmpeg built without dav1d it is the first one too, and is known for what it is.
+    if (v->par->codec_id == AV_CODEC_ID_AV1) {
         const AVCodec *own = avcodec_find_decoder_by_name("av1");
-        if (own) {
+        if (hardware && own && bsv_vt_decodes_av1())
             codec = own;
-            v->hardware_only = true;
-        }
+        v->hardware_only = own && codec == own;
     }
 #endif
     if (!codec)
@@ -1042,8 +1042,24 @@ static const char *start_decoder(bsv_video *v, int hardware, int *code)
     v->info.hardware = 0;
     if (hardware)
         enable_hardware(v, codec);
-    if ((*code = avcodec_open2(v->dec, codec, NULL)) < 0)
-        return "cannot start the video decoder";
+    // A decoder with no software of its own is of no use where the hardware could not be
+    // set up for it after all (that the Mac decodes AV1 does not say this FFmpeg was built
+    // to ask it to), or where it will not start: the one that decodes in software is taken.
+    bool no_use = v->hardware_only && !v->info.hardware;
+    if (!no_use && (*code = avcodec_open2(v->dec, codec, NULL)) < 0) {
+        if (!v->hardware_only)
+            return "cannot start the video decoder";
+        no_use = true;
+    }
+    if (no_use) {
+        avcodec_free_context(&v->dec);
+        av_buffer_unref(&v->hw_device);
+        v->hw_format = AV_PIX_FMT_NONE;
+        // Asked for software already, and this is all there is: nothing decodes it.
+        if (!hardware)
+            return "no decoder in this build decodes this video in software";
+        return start_decoder(v, 0, code);
+    }
     return NULL;
 }
 
@@ -2261,6 +2277,7 @@ struct bsv_gpu {
     // Pictures of the system's video decoder drawn from where they lie; NULL where the
     // graphics device cannot, and they are copied instead.
     bsv_vt *vt;
+    struct vt_mapped *vt_retired; // pictures the queue is done with, the GPU perhaps not
     bool vt_said; // which of the two was said in the log
 #endif
     pl_gpu gpu;
@@ -2967,6 +2984,10 @@ static void subs_overlay(bsv_gpu *g, struct sub_canvas *c, const struct sub_rect
         overlay->color.hdr.max_luma = g->sub_nits;
 }
 
+#if defined(__APPLE__)
+static void vt_release_retired(bsv_gpu *g, bool all);
+#endif
+
 void bsv_gpu_destroy(bsv_gpu *g)
 {
     if (!g)
@@ -2979,6 +3000,9 @@ void bsv_gpu_destroy(bsv_gpu *g)
     // Emptying the queue gives back the pictures it holds, which `vt` must still be there for.
     pl_queue_destroy(&g->queue);
 #if defined(__APPLE__)
+    if (g->vt_retired && g->gpu)
+        pl_gpu_finish(g->gpu);
+    vt_release_retired(g, true);
     bsv_vt_close(g->vt);
 #endif
     pl_renderer_destroy(&g->rr);
@@ -3331,14 +3355,40 @@ struct vt_mapped {
     struct pl_dovi_metadata dovi;
     struct bsv_vt_plane planes[4];
     int count;
+    struct vt_mapped *next; // once retired
 };
 
-static void vt_unmap(pl_gpu gpu, struct vt_mapped *m)
+// The queue is done with a picture when no later refresh will show it, which is not when
+// the GPU is done reading it: the frame it was last drawn into may still be under way. Its
+// memory is the decoder's, and given back too soon the decoder writes the next picture
+// into it under the GPU's eyes. So a picture the queue gives back is only set aside here.
+static void vt_retire(bsv_gpu *g, struct vt_mapped *m)
 {
-    for (int p = 0; p < m->count; p++)
-        bsv_vt_plane_unmap(gpu, &m->planes[p]);
-    av_frame_free(&m->frame);
-    av_free(m);
+    m->next = g->vt_retired;
+    g->vt_retired = m;
+}
+
+// Give back the pictures set aside that the GPU has finished with, or `all` of them (when
+// nothing is being drawn any more). The renderer says of each texture whether drawing that
+// reads it is still under way, which is asked at every refresh, shown or not: a window the
+// system gives no frames to still has its pictures given back.
+static void vt_release_retired(bsv_gpu *g, bool all)
+{
+    for (struct vt_mapped **at = &g->vt_retired; *at;) {
+        struct vt_mapped *m = *at;
+        bool read = false;
+        for (int p = 0; p < m->count && !all && !read; p++)
+            read = m->planes[p].tex && pl_tex_poll(g->gpu, m->planes[p].tex, 0);
+        if (read) {
+            at = &m->next;
+            continue;
+        }
+        *at = m->next;
+        for (int p = 0; p < m->count; p++)
+            bsv_vt_plane_unmap(g->gpu, &m->planes[p]);
+        av_frame_free(&m->frame);
+        av_free(m);
+    }
 }
 
 // Describe a picture of the system's video decoder to the renderer with its planes as
@@ -3425,7 +3475,7 @@ static void unmap_frame(pl_gpu gpu, struct pl_frame *frame, const struct pl_sour
     struct queued *q = src->frame_data;
 #if defined(__APPLE__)
     if (q->vt) {
-        vt_unmap(gpu, q->vt);
+        vt_retire(q->g, q->vt);
         memset(frame, 0, sizeof(*frame));
         av_free(q);
         return;
@@ -3593,6 +3643,9 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
 {
     memset(stats, 0, sizeof(*stats));
     const struct pl_render_params *params = &g->opts->params;
+#if defined(__APPLE__)
+    vt_release_retired(g, false);
+#endif
 
     struct pull_ctx ctx = { pull, user, g };
     struct pl_frame_mix mix = { 0 };

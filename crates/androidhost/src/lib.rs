@@ -852,6 +852,8 @@ impl Host {
                         .filter(|_| self.prefs.level_loudness),
                     level_measuring: self.prefs.level_loudness && session.leveller.measuring(),
                     sleep: self.sleep.state(status.position, length),
+                    // The display's rate is not changed for a film here.
+                    held_for_display: false,
                 }),
                 display: &shown,
                 reported_peak: self.display.luminance.peak_nits,
