@@ -2962,6 +2962,10 @@ fn render_loop(
     let mut gpu_peak = (Instant::now(), 0f32, 0f32);
     let mut pictures = (0u32, 0u32);
     let mut late = 0u64;
+    // A GPU that keeps missing refreshes is asked for less in two steps, and one at a time:
+    // first without the upscaling network, the dearest thing asked of it (`strain`), and
+    // only when that is settled at a lower quality (`keeping_up`).
+    //
     // Whether the GPU keeps up with the upscaling network, and the refreshes missed up to
     // the second before this one.
     let mut strain = crate::strain::Strain::default();
@@ -3233,6 +3237,7 @@ fn render_loop(
                     }
                     strain.reset();
                     late_before = late;
+                    keeping_up.reset();
                 }
                 Ok(Command::SetAudioDelay(seconds)) => timeline.audio_delay = seconds,
                 Ok(Command::SetSpeed(wanted)) => {
@@ -3567,12 +3572,28 @@ fn render_loop(
             Ok((RenderStatus::Shown, s)) => {
                 failures = 0;
                 stats = s;
+                // What is to become of the upscaling network after this refresh, and whether
+                // its trial was begun in it by the count kept for the quality.
+                let mut verdict = Verdict::Stay;
+                let mut hastened = false;
                 // The call returns at the display's next refresh. One that took the time of
                 // two had a picture still on the GPU when its refresh came.
                 let refreshes = asked.elapsed().as_secs_f64() / vsync;
                 let changing = away.load(Ordering::Relaxed);
-                if changing {
-                    unsettled.get_or_insert((Instant::now(), 0));
+                if changing && unsettled.is_none() {
+                    unsettled = Some((Instant::now(), 0));
+                    // Refreshes missed at the old rate say nothing of the new one: what
+                    // was counted against the upscaling network is forgotten, and a trial
+                    // without it that this falls into is made again there, if need be.
+                    if strain.display_changed() {
+                        eprintln!(
+                            "[info] the display changes its rate: the upscaling network is back, to be tried again at the new one"
+                        );
+                        if let Err(e) = gpu.set_upscaler(upscaler) {
+                            eprintln!("[warn] {e}");
+                        }
+                        keeping_up.reset();
+                    }
                 }
                 if let Some((since, in_step)) = &mut unsettled {
                     // A display changing its rate goes dark for a second or more (measured
@@ -3599,11 +3620,27 @@ fn render_loop(
                     // A GPU that misses a refresh for every picture is asked for less: a
                     // film that plays evenly at "balanced" is better watched than one that
                     // stutters at "high". For this film only, and only downwards.
-                    if keeping_up.refresh(missed as u32, 1.0 / vsync) {
-                        let lower = match drawn_at {
-                            Quality::High => Some(Quality::Balanced),
-                            Quality::Balanced => Some(Quality::Fast),
-                            Quality::Fast => None,
+                    //
+                    // Not while the upscaling network is switched off to see whether that
+                    // helps: what is missed then is the trial's to judge, and a quality
+                    // lowered in the middle of it would be taken for the network's doing.
+                    if strain.on_trial() {
+                        keeping_up.reset();
+                    } else if keeping_up.refresh(missed as u32, 1.0 / vsync) {
+                        // The network comes first where it is at work and has not been
+                        // tried without: it costs more than all that "high" adds to
+                        // "balanced", and without it the quality chosen may well be within
+                        // the GPU's reach.
+                        let lower = if strain.hasten(s.upscaled) {
+                            hastened = true;
+                            verdict = Verdict::Off;
+                            None
+                        } else {
+                            match drawn_at {
+                                Quality::High => Some(Quality::Balanced),
+                                Quality::Balanced => Some(Quality::Fast),
+                                Quality::Fast => None,
+                            }
                         };
                         if let Some(lower) = lower {
                             match gpu.set_options(lower, &options.renderer_options) {
@@ -3620,8 +3657,15 @@ fn render_loop(
                         }
                     }
                 }
-                // A second with a pause or a wait for data in it says nothing of the GPU.
-                held |= standing.stands() || waiting_for_picture || ran_dry;
+                // A second with a pause or a wait for data in it says nothing of the GPU,
+                // nor does one in which the display was changing its rate (no refresh
+                // missed is counted then), nor what is left of the one the network's trial
+                // began in.
+                held |= standing.stands()
+                    || waiting_for_picture
+                    || ran_dry
+                    || unsettled.is_some()
+                    || hastened;
                 if s.new_picture {
                     gpu_peak.2 = gpu_peak.2.max(s.gpu_ms);
                     pictures.1 += 1;
@@ -3633,34 +3677,37 @@ fn render_loop(
                     // it: the film scaled the usual way, and smooth. Unless that is no
                     // smoother, and the network gets its place back. Only whole seconds of
                     // playing say anything.
-                    let verdict = if std::mem::take(&mut held) {
-                        Verdict::Stay
-                    } else {
-                        strain.second(late - late_before, s.upscaled)
-                    };
-                    let change = match verdict {
-                        Verdict::Stay => None,
-                        Verdict::Off => {
-                            eprintln!(
-                                "[warn] the graphics card does not seem to keep up with the upscaling network: trying this video without it"
-                            );
-                            Some(None)
-                        }
-                        Verdict::BackOn => {
-                            eprintln!(
-                                "[info] refreshes are missed without the upscaling network as well: it is back"
-                            );
-                            Some(upscaler)
-                        }
-                    };
-                    if let Some(Err(e)) = change.map(|to| gpu.set_upscaler(to)) {
-                        eprintln!("[warn] {e}");
+                    if !std::mem::take(&mut held) {
+                        verdict = strain.second(late - late_before, s.upscaled);
                     }
                     late_before = late;
                     // Not left for the end of the file: Direct3D takes twenty seconds over
                     // the upscaler's shaders, and a player closed in a hurry would take them
                     // again the next time.
                     keep_compiled(&gpu, options.shader_cache.as_deref(), &mut compiled_kept);
+                }
+                let change = match verdict {
+                    Verdict::Stay => None,
+                    Verdict::Off => {
+                        eprintln!(
+                            "[warn] the graphics card does not seem to keep up with the upscaling network: trying this video without it"
+                        );
+                        Some(None)
+                    }
+                    Verdict::BackOn => {
+                        eprintln!(
+                            "[info] refreshes are missed without the upscaling network as well: it is back"
+                        );
+                        Some(upscaler)
+                    }
+                };
+                if let Some(to) = change {
+                    if let Err(e) = gpu.set_upscaler(to) {
+                        eprintln!("[warn] {e}");
+                    }
+                    // The renderer was asked for something else: the quality is judged
+                    // from here.
+                    keeping_up.reset();
                 }
                 drawn_for = moment;
                 over_at = None;

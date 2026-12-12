@@ -90,7 +90,10 @@ Early. What works today, on the Mac:
   seconds running) is asked for less: the film goes on at "balanced", then "fast", and the
   player says so, in its report and, on the Mac, in the settings beside the quality chosen.
   A hitch changes nothing, the next film starts at what was chosen, and choosing it once
-  more there brings this film back to it
+  more there brings this film back to it. Where the upscaling network is at work it goes
+  first (see "Upscaling" below), being the dearest thing asked of the GPU, and the quality
+  is not lowered while the film is tried without it: one thing is changed at a time, so
+  that what helped is known
 - On the Mac the decoder's pictures are drawn from where it leaves them: their planes are
   given to the renderer as textures over the same memory (`crates/engine/c/vt_frames.m`), not
   copied out and sent to the GPU again. A 4K HDR film keeps half the memory it did (about

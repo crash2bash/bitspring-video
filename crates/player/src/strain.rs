@@ -63,6 +63,10 @@ pub struct Strain {
     with: u64,
     /// And in the best of as many seconds without it.
     without: u64,
+    /// Refreshes missed in each of the last seconds on end with the network at work,
+    /// strained or not, and how many such seconds there have been.
+    lately: [u64; SECONDS as usize],
+    counted: u32,
 }
 
 impl Strain {
@@ -71,6 +75,12 @@ impl Strain {
     pub fn second(&mut self, missed: u64, upscaled: bool) -> Verdict {
         match self.state {
             State::Watching => {
+                if upscaled {
+                    self.lately[(self.counted % SECONDS) as usize] = missed;
+                    self.counted += 1;
+                } else {
+                    self.counted = 0;
+                }
                 if upscaled && missed >= MISSED {
                     self.with = if self.seconds == 0 {
                         missed
@@ -113,6 +123,49 @@ impl Strain {
     /// up with it.
     pub fn given_up(&self) -> bool {
         matches!(self.state, State::Trying | State::GivenUp)
+    }
+
+    /// The network is off to see whether that helps: the refreshes missed meanwhile are
+    /// this trial's to judge, and nothing else is to be changed until it is over.
+    pub fn on_trial(&self) -> bool {
+        self.state == State::Trying
+    }
+
+    /// The card was found behind by another count, one that takes longer, is of the share
+    /// of refreshes missed and not of their number, and is not held up by a pause (see
+    /// `ease`). With the network at work (`upscaled`) and not yet judged, its trial begins
+    /// now, against the best of its last seconds as any trial is: true when the network is
+    /// to be switched off. False when there is nothing to try, and less has to be asked in
+    /// another way: no network at work, too few seconds of it, or one of them without a
+    /// refresh missed, which no trial could better.
+    pub fn hasten(&mut self, upscaled: bool) -> bool {
+        if self.state != State::Watching || !upscaled || self.counted < SECONDS {
+            return false;
+        }
+        let with = self.lately.iter().copied().min().unwrap_or(0);
+        if with == 0 {
+            return false;
+        }
+        (self.state, self.seconds, self.with, self.without) = (State::Trying, 0, with, u64::MAX);
+        true
+    }
+
+    /// The display is changing its rate: refreshes missed at the old one and at the new are
+    /// not to be counted together. What was gathered against the network is forgotten, and
+    /// a trial under way is given up, to be made again at the new rate if there is cause:
+    /// true when the network is to be put back for that.
+    pub fn display_changed(&mut self) -> bool {
+        match self.state {
+            State::Watching => {
+                self.reset();
+                false
+            }
+            State::Trying => {
+                self.reset();
+                true
+            }
+            State::GivenUp | State::Cleared => false,
+        }
     }
 
     /// The user chose again: whatever is chosen gets its own chance.
@@ -251,6 +304,81 @@ mod tests {
         assert_eq!(s.second(30, false), Stay);
         assert_eq!(s.second(30, true), Stay);
         assert!(!s.given_up());
+    }
+
+    #[test]
+    fn a_trial_begun_early_is_judged_over_as_many_seconds_as_any() {
+        // Two refreshes missed in every second, on a display slow enough for that to be
+        // one in twelve: too few for the count here, but the network may be the cause.
+        let mut s = Strain::default();
+        assert!(!s.hasten(true));
+        assert_eq!(s.second(2, true), Stay);
+        assert_eq!(s.second(2, true), Stay);
+        assert!(!s.hasten(true));
+        assert_eq!(s.second(2, true), Stay);
+        assert!(!s.hasten(false));
+        assert!(s.hasten(true));
+        assert!(s.on_trial() && s.given_up());
+        assert!(!s.hasten(true));
+        for missed in [9, 1, 0, 2] {
+            assert_eq!(s.second(missed, false), Stay);
+        }
+        assert!(s.given_up() && !s.on_trial());
+        // And one that was no help ends as any other.
+        let mut s = Strain::default();
+        for missed in [5, 2, 2] {
+            assert_eq!(s.second(missed, true), Stay);
+        }
+        assert!(s.hasten(true));
+        for (missed, verdict) in [(20, Stay), (2, Stay), (3, Stay), (2, BackOn)] {
+            assert_eq!(s.second(missed, false), verdict);
+        }
+        assert!(!s.on_trial() && !s.given_up());
+        assert!(!s.hasten(true));
+    }
+
+    #[test]
+    fn stalls_that_come_and_go_begin_no_trial() {
+        // Twelve refreshes missed in every other second: a clean second with the network
+        // is as good as any second without it could be.
+        let mut s = Strain::default();
+        for missed in [12, 0, 12, 0, 12, 0, 12] {
+            assert_eq!(s.second(missed, true), Stay);
+            assert!(!s.hasten(true));
+        }
+        // And the seconds have to follow one another with the network at work.
+        let mut s = Strain::default();
+        for (missed, upscaled) in [(4, true), (4, true), (4, false), (4, true), (4, true)] {
+            s.second(missed, upscaled);
+        }
+        assert!(!s.hasten(true));
+    }
+
+    #[test]
+    fn a_display_changing_its_rate_starts_the_count_over() {
+        // Two strained seconds at the old rate and one at the new are not three.
+        let mut s = Strain::default();
+        assert_eq!(s.second(20, true), Stay);
+        assert_eq!(s.second(20, true), Stay);
+        assert!(!s.display_changed());
+        assert_eq!(s.second(20, true), Stay);
+        assert!(!s.hasten(true));
+        assert_eq!(s.second(20, true), Stay);
+        assert_eq!(s.second(20, true), Off);
+        // A trial it falls into is given up, and the network gets another at the new rate.
+        assert_eq!(s.second(20, false), Stay);
+        assert!(s.display_changed());
+        assert!(!s.on_trial() && !s.given_up());
+        for verdict in [Stay, Stay, Off] {
+            assert_eq!(s.second(20, true), verdict);
+        }
+        // What was settled stays settled.
+        for missed in [20, 1, 1, 1] {
+            assert_eq!(s.second(missed, false), Stay);
+        }
+        assert!(s.given_up() && !s.on_trial());
+        assert!(!s.display_changed());
+        assert!(s.given_up());
     }
 
     #[test]
