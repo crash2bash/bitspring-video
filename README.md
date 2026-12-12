@@ -114,31 +114,38 @@ Early. What works today, on the Mac:
   making and were looked at once, when the weights were done: a picture doubled (540p back to
   1080p, as 1080p is on a 4K screen) 39.03 dB and 94.4, against 38.44 and 93.7 with ArtCNN's
   weights and 37.43 and 87.5 for Lanczos; a picture made a third larger (as 1080p is on a
-  2560x1440 or a laptop's screen), where the doubled picture is brought down again, 44.14 dB
-  and 98.1, against 43.46 and 97.6, and 42.86 and 94.2; a low-bitrate file (x264, crf 30)
+  2560x1440 or a laptop's screen), where the doubled picture is brought down again, 44.57 dB
+  and 97.8, against 43.81 and 97.4, and 42.86 and 94.2; a low-bitrate file (x264, crf 30)
   with the restoring network 33.21 dB and 70.5, against 33.06 and 69.6 with ArtCNN's
   restoring weights, and 32.93 and 63.6. Frame by frame ours is ahead of ArtCNN's by both
-  measures on all twenty in the first two cases and on nineteen by each in the third. The
+  measures on all twenty when doubling; a third larger, on all twenty by PSNR and eighteen
+  by VMAF; and on nineteen by each in the third case. The
   thirty-eight frames of other films that the making was steered by (what to train on, and
   how crisply the networks draw: one trained to the truth alone is nearer to it by PSNR and
   lower by VMAF than ArtCNN's) say the same: doubled, 40.64 dB and 96.2 against 40.01 and
-  95.3; a third larger, 45.19 dB and 98.6 against 44.72 and 98.1; the low-bitrate file,
+  95.3; a third larger, 45.81 dB and 98.5 against 45.25 and 98.0; the low-bitrate file,
   34.11 dB and 71.5 against 33.89 and 70.4. The weights of the day before, trained on
   pictures sharp to the pixel alone, were ahead on twenty of those frames and, on eighteen
   fetched afterwards, behind ArtCNN's by half a decibel where the picture is a third larger
   and by 1 to 4 dB on three frames: soft pictures full of texture (aspen leaves, grass in
-  the wind), into which a network draws detail finer than they have. On such a picture made
-  a third larger Lanczos alone is still nearer the truth by PSNR than either network (the
-  grass: 43.25 dB, ours 39.88, ArtCNN's 38.90), and lower by VMAF; that is the renderer
-  bringing the doubled picture down in linear light, where the file's picture was made on
-  coded values (`scripts/upscale-train/README.md` has the numbers). The time is that of
+  the wind), into which a network draws detail finer than they have. The time is that of
   ArtCNN's small
   network, whichever the weights: 7.2 ms a picture from 1080p to 4K, 7.9 ms to 2560x1440.
   What the network doubled is brought down with Lanczos, unless `--render` names another
   filter: the renderer's soft one for making pictures smaller gave VMAF 93.4 on the twenty
-  frames, less than no network at all. Twenty of the thirty-eight as HDR10 (10 bits, PQ,
-  made from the SDR ones) gain what SDR does: 42.39 dB against 42.09 with ArtCNN's weights
-  and 41.46 for Lanczos. Played on the Mac in SDR at 540p; HDR10 was played with ArtCNN's
+  frames, less than no network at all. And it is brought down on the values the file holds,
+  not in linear light as the renderer otherwise makes a picture smaller (`--render
+  disable_linear_scaling=no` keeps that): a file's picture
+  was made from its master on those values, the network is taught to give them back, and
+  what it draws at the size of a pixel comes out wrong when averaged as light. In linear
+  light (as it was until 2026-12-12) the twenty frames gave 44.14 dB and 98.1, the
+  thirty-eight 45.19 and 98.6, and on soft pictures full of texture either network fell
+  behind Lanczos alone (the grass in the wind: 39.88 dB against 43.25, and 46.86 now).
+  Twenty of the thirty-eight as HDR10 (10 bits, PQ, made from the SDR ones) gain what SDR
+  does when doubled, 42.39 dB against 42.09 with ArtCNN's weights and 41.46 for Lanczos, and
+  were where linear light cost most: a third larger, 47.18 dB and VMAF 98.3 against 46.94
+  and 97.7 with ArtCNN's and 46.46 and 95.3 for Lanczos, where in linear light ours gave
+  43.80 and 95.6. Played on the Mac in SDR at 540p and 1080p; HDR10 was played with ArtCNN's
   weights, not yet with ours. Shaders of one's own in a folder `upscaler` beside the settings
   (`Film_C4F16.glsl`, `Film_C4F16_Restoring.glsl`) are taken in place of the two built in:
   the same scripts can be run on films one has, and what comes of that is one's own to use

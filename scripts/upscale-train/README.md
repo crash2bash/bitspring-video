@@ -91,14 +91,20 @@ before changing any of it:
   40.78 to 40.62. The restoring network, on the same frames through x264 at crf 30: 42.28 dB
   against 42.27. (All of this before `--crisp`, by PyTorch.) Nothing worth having: twelve thousand numbers are held by their count and
   not by what they were shown. The weights that ship saw none of those films.
-- **Bringing down in linear light.** Where the picture is a third larger the renderer brings
-  the doubled picture down in linear light, and the bench's small pictures were made on coded
-  values, as most files' are. With libplacebo's `disable_linear_scaling` the thirty-eight
-  frames give 45.81 dB against 45.19 with our weights and 45.25 against 44.72 with ArtCNN's,
-  VMAF the same to a twentieth; on the soft, textured frames named above the difference is 2
-  to 5 dB. The bench's truth favours whatever treats coded values as its small pictures were
-  made, so this says less about what looks right than about what most files are. The
-  renderer was left as it is; it is a choice for whoever keeps it.
+- **Bringing down in linear light.** Where the picture is a third larger the renderer
+  brings the doubled picture down, and until 2026-12-12 did so in linear light, as it makes
+  any picture smaller. The network is taught to give back the values a file holds, and a
+  file's picture was made from its master on those values: what the network draws at the
+  size of a pixel comes out wrong when averaged as light. On the values themselves
+  (libplacebo's `disable_linear_scaling`, which the renderer now sets for a picture the
+  network doubled and that is then brought down) the thirty-eight frames give 45.81 dB
+  against 45.19 with our weights and 45.25 against 44.72 with ArtCNN's, VMAF the same to a
+  twentieth; the untouched twenty 44.57 dB against 44.14, VMAF 97.84 against 98.07; the soft,
+  textured frames named above 1 to 7 dB more; and HDR10, where the values are furthest from
+  light, 47.18 dB and 98.27 against 43.80 and 95.64, which was under Lanczos alone. The
+  bench's truth favours whatever treats values as its small pictures were made, on them, as
+  most files' are; `net, down as light` in the bench is the old way, for whoever would look
+  again. `judge.py` brings down on the values too.
 - **What was not used.** `fetch.py --only photos` fetches 400 photographs under CC0 from
   Wikimedia Commons, for more variety than two films give, and `prep.py --only` with
   `photos` in its list takes them in. On 2026-12-11 Commons turned the
@@ -113,30 +119,29 @@ crf 30 (q30):
 | Frames | Case | Ours | ArtCNN's | Lanczos |
 |---|---|---|---|---|
 | 20 kept untouched until the end | x2 | 39.03, 94.36 | 38.44, 93.70 | 37.43, 87.53 |
-| | x1.33 | 44.14, 98.07 | 43.46, 97.60 | 42.86, 94.20 |
+| | x1.33 | 44.57, 97.84 | 43.81, 97.42 | 42.86, 94.20 |
 | | q30 | 33.21, 70.49 | 33.06, 69.58 | 32.93, 63.55 |
 | 20 in view from the start | x2 | 40.58, 95.78 | 40.11, 94.62 | 39.65, 89.92 |
-| | x1.33 | 45.06, 98.35 | 44.60, 97.77 | 44.53, 95.17 |
+| | x1.33 | 45.35, 98.29 | 44.84, 97.66 | 44.53, 95.17 |
 | | q30 | 34.57, 70.21 | 34.40, 69.00 | 34.47, 64.58 |
 | 18 in view since 2026-12-11 | x2 | 40.70, 96.67 | 39.90, 96.06 | 38.76, 89.87 |
-| | x1.33 | 45.34, 98.81 | 44.86, 98.37 | 45.18, 95.51 |
+| | x1.33 | 46.31, 98.78 | 45.70, 98.44 | 45.18, 95.51 |
 | | q30 | 33.59, 72.90 | 33.33, 72.04 | 33.35, 66.01 |
 | the first 20 as HDR10 (PQ, 10 bits, made from the SDR frames) | x2 | 42.39, 95.85 | 42.09, 94.94 | 41.46, 90.31 |
+| | x1.33 | 47.18, 98.27 | 46.94, 97.73 | 46.46, 95.32 |
 | 4 of Big Buck Bunny (in the set `dev`) | x2 | 48.67, 97.25 | 47.64, 96.46 | 47.73, 92.67 |
 | | q30 | 39.08, 71.59 | 38.86, 70.05 | 38.91, 66.41 |
 
-Frame by frame on the untouched twenty, ours is ahead of ArtCNN's by both measures on every
-frame at x2 and x1.33 (by 0.14 to 1.32 dB and 0.20 to 0.98 dB), and at q30 on nineteen by
-each (the worst: 0.01 dB behind on one, VMAF 0.15 behind on another). It is ahead of Lanczos
-by PSNR on 20, 19 and 18 of them. On the eighteen it is ahead of ArtCNN's by PSNR on 18, 17
-and 17 and by VMAF on 15, 17 and 16. The three soft frames that the first weights lost by 1
-to 4 dB: aspen 35.22 dB against ArtCNN's 34.08 doubled and 39.60 against 39.53 a third
-larger; west_wind_easy 42.26 against 38.94 and 39.88 against 38.90; rush_field_cuts 37.06
-against 36.73 and 41.91 against 41.90. A third larger, Lanczos alone is still nearer the
-truth on such pictures than either network (aspen 42.76 dB, west_wind_easy 43.25), at a
-lower VMAF (95.3 and 93.9 against our 98.5 and 95.9). All of that gap is the bringing down
-in linear light (above): without it the two frames give 44.47 dB with our weights, against
-43.01 for Lanczos and 39.75 as the renderer is.
+Frame by frame on the untouched twenty, ours is ahead of ArtCNN's by PSNR on every frame
+at x2 and x1.33 (by 0.14 to 1.32 dB and 0.21 to 1.30 dB), and by VMAF on every frame at x2
+and eighteen at x1.33 (the worst 0.07 behind); at q30 on nineteen by each (the worst: 0.01
+dB behind on one, VMAF 0.15 behind on another). It is ahead of Lanczos by PSNR on 20, 18 and
+18 of them. On the eighteen it is ahead of ArtCNN's by PSNR on 18, 17 and 17 and by VMAF on
+15, 14 and 16, and of Lanczos by PSNR on 18, 16 and 14. The three soft frames that the first
+weights lost by 1 to 4 dB: aspen 35.22 dB against ArtCNN's 34.08 doubled and 42.07 against
+41.73 a third larger (Lanczos 42.76); west_wind_easy 42.26 against 38.94 and 46.86 against
+44.93 (Lanczos 43.25); rush_field_cuts 37.06 against 36.73 and 42.86 against 42.79 (Lanczos
+42.42).
 
 The bench leaves the renderer's debanding out. With it, as the player does at high quality
 (`judge.py score` without `--plain`, the network run by PyTorch), the first twenty frames

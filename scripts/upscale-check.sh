@@ -12,8 +12,10 @@
 #
 #   x2      540p back to 1080p: the picture of 1080p on a 4K screen, at half its size
 #   x1.33   810p back to 1080p: that of 1080p on a 2560x1440 or a laptop's screen. The network
-#           doubles the picture and the renderer brings it down; `net, soft down` is how that
-#           was done before 2026-12-11, with the presets' filter for making a picture smaller
+#           doubles the picture and the renderer brings it down, with Lanczos and on the values
+#           the file holds; `net, soft down` is how that was done before 2026-12-11, with the
+#           presets' filter for making a picture smaller, and `net, down as light` how it was
+#           done until 2026-12-12, with Lanczos in linear light
 #   x2 q30  as x2, through x264 at crf 30: a low-bitrate file
 #
 # and for each: Lanczos, the renderer's best filter (ewa_lanczossharp), the two networks of
@@ -52,18 +54,22 @@ compare() {
          END { print p, s, v }'
 }
 
-# way <name>: the renderer's arguments for it, in `args`. As the player does it
-# (bsv_gpu_render), what the network doubled is brought down with Lanczos.
-ways=("Lanczos" "ewa_lanczossharp" "net" "net, soft down" "net, restoring" "ArtCNN" "ArtCNN, restoring")
+# way <name> <case>: the renderer's arguments for it, in `args`. As the player does it
+# (bsv_gpu_render), what the network doubled is brought down with Lanczos, and where it is
+# brought down (x1.33) on the file's values and not in linear light.
+ways=("Lanczos" "ewa_lanczossharp" "net" "net, soft down" "net, down as light" "net, restoring" "ArtCNN" "ArtCNN, restoring")
 way() {
+  local down=downscaler=lanczos
+  [ "$2" = "x1.33" ] && down+=,disable_linear_scaling=yes
   case $1 in
-    "Lanczos")           args=(--preset default) ;;
-    "ewa_lanczossharp")  args=(--preset high) ;;
-    "net")               args=(--shader "$film/Film_C4F16.glsl" --opts downscaler=lanczos) ;;
-    "net, soft down")    args=(--shader "$film/Film_C4F16.glsl" --opts downscaler=hermite) ;;
-    "net, restoring")    args=(--shader "$film/Film_C4F16_Restoring.glsl" --opts downscaler=lanczos) ;;
-    "ArtCNN")            args=(--shader "$artcnn/ArtCNN_C4F16.glsl" --opts downscaler=lanczos) ;;
-    "ArtCNN, restoring") args=(--shader "$artcnn/ArtCNN_C4F16_DS.glsl" --opts downscaler=lanczos) ;;
+    "Lanczos")            args=(--preset default) ;;
+    "ewa_lanczossharp")   args=(--preset high) ;;
+    "net")                args=(--shader "$film/Film_C4F16.glsl" --opts "$down") ;;
+    "net, soft down")     args=(--shader "$film/Film_C4F16.glsl" --opts downscaler=hermite) ;;
+    "net, down as light") args=(--shader "$film/Film_C4F16.glsl" --opts downscaler=lanczos) ;;
+    "net, restoring")     args=(--shader "$film/Film_C4F16_Restoring.glsl" --opts "$down") ;;
+    "ArtCNN")             args=(--shader "$artcnn/ArtCNN_C4F16.glsl" --opts "$down") ;;
+    "ArtCNN, restoring")  args=(--shader "$artcnn/ArtCNN_C4F16_DS.glsl" --opts "$down") ;;
   esac
 }
 burst() { awk '{ for (i = 1; i < NF; i++) if ($i == "burst") print $(i + 1) }'; }
@@ -93,8 +99,8 @@ for c in "${cases[@]}"; do
     fi
   done
   for name in "${ways[@]}"; do
-    [ "$name" = "net, soft down" ] && [ "$label" != "x1.33" ] && continue
-    way "$name"
+    case $name in "net, soft down" | "net, down as light") [ "$label" != "x1.33" ] && continue ;; esac
+    way "$name" "$label"
     sums="0 0 0 0"
     for i in $(seq 1 $n); do
       # swscale puts the two colour planes of 4:2:0 in the middle of each four pixels.

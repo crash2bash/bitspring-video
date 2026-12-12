@@ -10,8 +10,9 @@ through the shader, which agrees with this to a few hundredths of a decibel.
 For each picture: the truth is its middle 1920x1080, as BT.709 luma. `clean` is that halved by
 ffmpeg's bicubic to 8 bits; `q30` is the same through x264 at crf 30, the fifth of six frames;
 `third` is the truth made a quarter smaller (1440x810), which the network doubles and Lanczos
-then brings down to 1920x1080, in linear light as the renderer does it (this stands 0.7 dB or
-so under what the renderer itself gives; which of two networks is ahead comes out the same).
+then brings down to 1920x1080 on those values, as the renderer does it since 2026-12-12 (this
+stands within 0.2 dB of what the renderer itself gives; `run(..., linear=True)` brings down in
+linear light, as the renderer did before).
 PSNR is of luma, per picture, averaged, with the largest code value as the peak, which is
 ffmpeg's PSNR of the Y plane; VMAF (it looks at luma only) is ffmpeg's libvmaf.
 """
@@ -103,7 +104,7 @@ def load_weights(path):
 
 
 @torch.no_grad()
-def run(model, small, device, deband=True, linear=True):
+def run(model, small, device, deband=True, linear=False):
     """The network's pictures for [N,1,h,w]. With `deband` each is debanded first, as the
     player's renderer does at high quality: the same noise every time, so that two networks
     are told apart by nothing else, and from draws of its own, so that a training that stops
@@ -114,8 +115,9 @@ def run(model, small, device, deband=True, linear=True):
     for x in small:
         y = model(seen(x[None].to(device)))
         if y.shape[2] > H:  # a picture made a third larger: doubled, then brought down
-            if linear:  # in linear light, as the renderer brings a picture down
-                y = ((y.clamp(0, 1) * 255 - 16) / 219).clamp(min=0) ** 2.4
+            y = y.clamp(0, 1)  # as the shader's last pass leaves it
+            if linear:  # in linear light, as the renderer brought a picture down until 2026-12-12
+                y = ((y * 255 - 16) / 219).clamp(min=0) ** 2.4
             y = lanczos_down(y.shape[2], H, device) @ y @ lanczos_down(y.shape[3], W, device).T
             if linear:
                 y = (16 + 219 * y.clamp(min=0) ** (1 / 2.4)) / 255
