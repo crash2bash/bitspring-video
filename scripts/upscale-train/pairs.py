@@ -166,6 +166,30 @@ def blurred(x, sigma):
     return F.conv2d(F.pad(x, (0, 0, reach, reach), mode="replicate"), k.reshape(1, 1, -1, 1))
 
 
+def enlarged(rgb, by_y, by_x, mode):
+    """The middle of each picture made larger to fill it: by_y times down and by_x across
+    (1 leaves a direction alone), by `mode` ("bicubic" or "bilinear"). A master is often
+    that: a smaller picture brought up to the size it is sold at (a film finished at 2K, a
+    broadcast camera's 1440 pixels across, a 720p programme at 1080p), with nothing finer
+    in it than the smaller picture had. rgb: [N, 3, H, W]."""
+    n, c, h, w = rgb.shape
+    part_h, part_w = int(round(h / by_y / 2)) * 2, int(round(w / by_x / 2)) * 2
+    y0, x0 = (h - part_h) // 2, (w - part_w) // 2
+    return F.interpolate(rgb[:, :, y0:y0 + part_h, x0:x0 + part_w], size=(h, w), mode=mode, align_corners=False).clamp(0, 1)
+
+
+def camera(rgb, sharpen, noise, generator=None):
+    """A picture as a camera hands it over at its own size, where a master made smaller is
+    smooth: with noise to the pixel (`noise`, [N]: its spread, the same in the three colours,
+    0 for none) and then the camera's own sharpening, which raises the noise with the detail
+    and leaves a halo at an edge (`sharpen`, [N]: how much of an unsharp mask 0.8 of a pixel
+    wide, 0 for none). rgb: [N, 3, H, W] in [0, 1]."""
+    n, c, h, w = rgb.shape
+    rgb = rgb + noise.reshape(-1, 1, 1, 1) * torch.randn(n, 1, h, w, device=rgb.device, generator=generator)
+    soft = blurred(rgb.reshape(n * c, 1, h, w), 0.8).reshape(n, c, h, w)
+    return (rgb + sharpen.reshape(-1, 1, 1, 1) * (rgb - soft)).clamp(0, 1)
+
+
 def crisper(y, amount, sigma=2.0):
     """The truth with its detail raised a little: an unsharp mask. See train.py's --crisp."""
     return y + amount * (y - blurred(y, sigma))

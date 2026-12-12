@@ -8,12 +8,17 @@ through the shader, which agrees with this to a few hundredths of a decibel.
     judge.py score <folder> <set> <weights.pt | shader.glsl>... [--vmaf]
 
 For each picture: the truth is its middle 1920x1080, as BT.709 luma. `clean` is that halved by
-ffmpeg's bicubic to 8 bits; `q30` is the same through x264 at crf 30, the fifth of six frames.
+ffmpeg's bicubic to 8 bits; `q30` is the same through x264 at crf 30, the fifth of six frames;
+`third` is the truth made a quarter smaller (1440x810), which the network doubles and Lanczos
+then brings down to 1920x1080, in linear light as the renderer does it (this stands 0.7 dB or
+so under what the renderer itself gives; which of two networks is ahead comes out the same).
 PSNR is of luma, per picture, averaged, with the largest code value as the peak, which is
 ffmpeg's PSNR of the Y plane; VMAF (it looks at luma only) is ffmpeg's libvmaf.
 """
 import argparse
+import functools
 import glob
+import math
 import os
 import subprocess
 import sys
@@ -29,6 +34,7 @@ W, H = 1920, 1080
 FF = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
 RAW16 = ["-f", "rawvideo", "-pix_fmt", "yuv444p16le", "-s", f"{W}x{H}"]
 HALVE = f"scale={W // 2}:{H // 2}:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p"
+THIRD = f"scale={W * 3 // 4}:{H * 3 // 4}:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p"
 
 
 def make(folder, name, pictures):
@@ -50,7 +56,9 @@ def make(folder, name, pictures):
                             "-c:v", "libx264", "-crf", "30", "-bf", "0", "-frames:v", "6", coded], check=True)
             subprocess.run([*FF, "-i", coded, "-vf", r"select=eq(n\,4)", "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p", small], check=True)
             q30 = np.fromfile(small, np.uint8, W * H // 4).reshape(H // 2, W // 2)
-            np.savez(os.path.join(out, stem + ".npz"), truth=np.fromfile(truth, "<u2", W * H).reshape(H, W), clean=clean, q30=q30)
+            subprocess.run([*FF, *RAW16, "-i", truth, "-vf", THIRD, "-sws_dither", "none", "-frames:v", "1", "-f", "rawvideo", small], check=True)
+            third = np.fromfile(small, np.uint8, W * H * 9 // 16).reshape(H * 3 // 4, W * 3 // 4)
+            np.savez(os.path.join(out, stem + ".npz"), truth=np.fromfile(truth, "<u2", W * H).reshape(H, W), clean=clean, q30=q30, third=third)
             print(stem, flush=True)
 
 
@@ -67,8 +75,24 @@ def load_set(folder, name):
     data = [np.load(f) for f in files]
     # A 16-bit video value is the 8-bit one times 256, and the shader is handed the 8-bit one over 255.
     truth = torch.from_numpy(np.stack([d["truth"] for d in data]).astype(np.float32) / (256 * 255))[:, None]
+    # A set made before a case was added lacks it: what it has is given, and `score` says so.
     return {case: (torch.from_numpy(np.stack([d[case] for d in data]).astype(np.float32) / 255)[:, None], truth)
-            for case in ("clean", "q30")}
+            for case in CASES if all(case in d.files for d in data)}
+
+
+CASES = ("clean", "q30", "third")
+
+
+@functools.lru_cache(maxsize=None)
+def lanczos_down(size, to, device):
+    """[to, size]: the weights with which a row of `size` becomes one of `to` (fewer), by
+    Lanczos of three lobes widened for the smaller size, as the renderer brings down what the
+    network doubled."""
+    by = size / to
+    at = (torch.arange(to, dtype=torch.float64)[:, None] + 0.5) * by - 0.5 - torch.arange(size, dtype=torch.float64)[None]
+    t = (at / by).abs().clamp(min=1e-9)
+    w = torch.where(t < 3, 3 * torch.sin(math.pi * t) * torch.sin(math.pi * t / 3) / (math.pi * t) ** 2, torch.zeros_like(t))
+    return (w / w.sum(1, keepdim=True)).float().to(device)
 
 
 def load_weights(path):
@@ -79,14 +103,24 @@ def load_weights(path):
 
 
 @torch.no_grad()
-def run(model, small, device, deband=True):
+def run(model, small, device, deband=True, linear=True):
     """The network's pictures for [N,1,h,w]. With `deband` each is debanded first, as the
     player's renderer does at high quality: the same noise every time, so that two networks
     are told apart by nothing else, and from draws of its own, so that a training that stops
     to be judged goes on as if it had not. Without, as scripts/upscale-check.sh has it."""
     draws = torch.Generator(device).manual_seed(7)
     seen = lambda x: pairs.deband(x, generator=draws) if deband else x
-    return torch.cat([model(seen(x[None].to(device))).clamp(0, 1).cpu() for x in small])
+    out = []
+    for x in small:
+        y = model(seen(x[None].to(device)))
+        if y.shape[2] > H:  # a picture made a third larger: doubled, then brought down
+            if linear:  # in linear light, as the renderer brings a picture down
+                y = ((y.clamp(0, 1) * 255 - 16) / 219).clamp(min=0) ** 2.4
+            y = lanczos_down(y.shape[2], H, device) @ y @ lanczos_down(y.shape[3], W, device).T
+            if linear:
+                y = (16 + 219 * y.clamp(min=0) ** (1 / 2.4)) / 255
+        out.append(y.clamp(0, 1).cpu())
+    return torch.cat(out)
 
 
 def scores(model, cases, device):
@@ -120,15 +154,18 @@ def vmaf(got, truth, work):
 def score(folder, name, weights, with_vmaf, device, deband=True):
     cases = load_set(folder, name)
     model = netlib.Net().to(device)
-    print(f"{'':44s} {'clean PSNR':>10s} {'VMAF':>7s} {'q30 PSNR':>10s} {'VMAF':>7s}")
+    print(f"{'':30s} {'x2 PSNR':>8s} {'VMAF':>6s} {'q30 PSNR':>8s} {'VMAF':>6s} {'x1.33 PSNR':>10s} {'VMAF':>6s}")
     with tempfile.TemporaryDirectory(dir=work_folder(folder)) as work:
         for path in weights:
             model.load_state_dict(load_weights(path))
-            row = f"{os.path.basename(path)[:44]:44s}"
-            for case in ("clean", "q30"):
+            row = f"{os.path.basename(path)[:30]:30s}"
+            for case in CASES:
+                if case not in cases:  # a set made before this case was: make it again to have it
+                    row += f" {'-':>{10 if case == 'third' else 8}s} {'-':>6s}"
+                    continue
                 small, truth = cases[case]
                 got = run(model, small, device, deband)
-                row += f" {psnr(got, truth).mean().item():10.3f} {vmaf(got, truth, work) if with_vmaf else float('nan'):7.2f}"
+                row += f" {psnr(got, truth).mean().item():{10 if case == 'third' else 8}.3f} {vmaf(got, truth, work) if with_vmaf else float('nan'):6.2f}"
             print(row, flush=True)
 
 

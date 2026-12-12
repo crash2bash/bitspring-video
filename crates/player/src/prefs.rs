@@ -369,6 +369,31 @@ impl Preferences {
         shaders.with_file_name(name)
     }
 
+    /// Upscaling shaders of the person's own, taken in place of the two built in: files
+    /// named as [`Upscaler::file`] names them, in a folder `upscaler` beside the preferences.
+    /// Such weights come of `scripts/upscale-train` run on one's own films, and are nobody
+    /// else's to have. Says which were taken; to be called once, before anything plays.
+    pub fn own_upscalers(settings: &Path) -> Vec<PathBuf> {
+        let mut taken = Vec::new();
+        for upscaler in [Upscaler::Faithful, Upscaler::Restoring] {
+            let path = settings.with_file_name("upscaler").join(upscaler.file());
+            // Such a shader is a fifth of a megabyte: anything far larger is something else.
+            let small = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() < 4 << 20);
+            if !small {
+                continue;
+            }
+            if std::fs::read_to_string(&path).is_ok_and(|text| upscaler.replace(text)) {
+                taken.push(path);
+            } else {
+                eprintln!(
+                    "[warn] {} is not an upscaling shader: left aside",
+                    path.display()
+                );
+            }
+        }
+        taken
+    }
+
     /// Where the renderer's compiled shaders are kept between runs, for preferences kept at
     /// `settings`: among the system's caches for the usual place, beside any other file.
     pub fn shader_cache(settings: &Path) -> PathBuf {
@@ -394,6 +419,24 @@ impl Preferences {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_is_no_shader_is_not_taken_for_the_upscaler() {
+        let folder =
+            std::env::temp_dir().join(format!("bsv-prefs-upscaler-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("upscaler")).unwrap();
+        let settings = folder.join("settings.json");
+        // Nothing there: nothing taken.
+        assert!(Preferences::own_upscalers(&settings).is_empty());
+        std::fs::write(
+            folder.join("upscaler").join(Upscaler::Faithful.file()),
+            "not a shader",
+        )
+        .unwrap();
+        std::fs::create_dir_all(folder.join("upscaler").join(Upscaler::Restoring.file())).unwrap();
+        assert!(Preferences::own_upscalers(&settings).is_empty());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 
     #[test]
     fn values_are_kept_inside_their_limits() {

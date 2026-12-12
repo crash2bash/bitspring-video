@@ -7,7 +7,13 @@
 `clean` makes its pairs as it goes, on the GPU: a piece of a picture is halved by a scaler
 drawn for it (pairs.py), in linear light a quarter of the time, turned to the luma of an 8- or
 10-bit file in video range (full range now and then), and the network is to give back the
-luma of the piece. `coded` takes the pairs prep.py put through x264, x265 and SVT-AV1. Either
+luma of the piece. Most pieces (--enlarged, four in five) are first made softer than their
+size allows, their middle made larger by up to twice, as a film's picture is that was shot or
+finished smaller than its file: taught on sharp pieces alone the network drew detail into
+such pictures that was never there, and lost 1 to 4 dB to ArtCNN on them (measured
+2026-12-11 on frames it had not seen; with these pieces it is ahead on the same frames).
+--camera gives that share of the pieces a camera's noise and sharpening (pairs.camera); it
+made nothing better when tried and is off. `coded` takes the pairs prep.py put through x264, x265 and SVT-AV1. Either
 way the network is handed its picture as the player hands it over, after the renderer's
 debanding (pairs.deband). The loss is the mean absolute difference: mostly of a piece's
 inside, and a fifth as much of the whole piece, edges and all, where the network sees zeros
@@ -25,6 +31,7 @@ judging set `dev` (judge.py) and written to --out.
 import argparse
 import glob
 import math
+import os
 import random
 import time
 
@@ -63,9 +70,23 @@ def floats(pieces):
     return (pieces.float() + (pieces < 0) * 65536.0) / 65535
 
 
+def bank(folder, pattern, films):
+    """The files of the bank to train on. What prep.py cut from somebody's own films
+    (`--only films`) is left out unless asked for: weights that saw it are that person's, and
+    a training meant for the repository must not take it in because it happens to lie there."""
+    files = sorted(glob.glob(f"{folder}/bank/{pattern}"))
+    own = [f for f in files if os.path.basename(f).split("_")[1].split(".")[0] == "films"]
+    if own and not films:
+        print(f"left out, for want of --films: {', '.join(os.path.basename(f) for f in own)}", flush=True)
+        files = [f for f in files if f not in own]
+    assert files, f"nothing in {folder}/bank to train on: run prep.py first"
+    return files
+
+
 class Clean:
-    def __init__(self, folder, device):
-        files = sorted(glob.glob(f"{folder}/bank/clean_*.npy"))
+    def __init__(self, folder, device, enlarged, camera, films):
+        self.enlarged, self.camera = enlarged, camera
+        files = bank(folder, "clean_*.npy", films)
         self.bank = held([np.load(f) for f in files], device)
         print(f"clean: {len(self.bank)} pieces from {len(files)} sources", flush=True)
         self.device = device
@@ -84,6 +105,18 @@ class Clean:
         # A dark film, or the low end of an HDR one: the same picture with less light in it.
         gain = torch.where(chance(0.3), torch.rand(n, device=dev) * 0.6 + 0.4, torch.ones(n, device=dev))
         rgb = rgb * gain.reshape(-1, 1, 1, 1)
+        # A master that was a smaller picture made larger: `enlarged` of all pieces (one
+        # enlargement for those of a batch, another for the next batch's).
+        by_y, by_x = (rng.uniform(1.15, 2.0) if rng.random() < 0.8 else 1.0 for _ in range(2))
+        if self.enlarged and (by_y > 1 or by_x > 1):
+            larger = pairs.enlarged(rgb, by_y, by_x, rng.choice(["bicubic", "bicubic", "bilinear"]))
+            rgb = torch.where(chance(self.enlarged).reshape(-1, 1, 1, 1), larger, rgb)
+        # A camera's own picture: noisy, or sharpened, or both, `camera` of the time each.
+        if self.camera:
+            none = torch.zeros(n, device=dev)
+            noise = torch.where(chance(self.camera), 0.002 + 0.02 * torch.rand(n, device=dev) ** 2, none)
+            sharpen = torch.where(chance(self.camera), 0.2 + 0.8 * torch.rand(n, device=dev), none)
+            rgb = pairs.camera(rgb, sharpen, noise)
         kernels = self.taps[torch.multinomial(self.odds, n, replacement=True).to(dev)]
         low = pairs.smaller(rgb, kernels, chance(0.25), chance(0.5))
         weights = self.matrices[torch.multinomial(torch.tensor([0.85, 0.12, 0.03]), n, replacement=True).to(dev)]
@@ -95,8 +128,8 @@ class Clean:
 
 
 class Coded:
-    def __init__(self, folder, device):
-        files = sorted(glob.glob(f"{folder}/bank/coded_*_small.npy"))
+    def __init__(self, folder, device, films):
+        files = bank(folder, "coded_*_small.npy", films)
         self.small = held([np.load(f) for f in files], device)
         self.whole = held([np.load(f[:-len("_small.npy")] + "_whole.npy") for f in files], device)
         print(f"coded: {len(self.small)} pairs from {len(files)} sources", flush=True)
@@ -124,6 +157,12 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--crisp", type=float, default=0.0,
                         help="aim at the truth with its detail raised by this much (pairs.crisper)")
+    parser.add_argument("--enlarged", type=float, default=0.8,
+                        help="for clean: the share of pieces whose truth is a smaller picture made larger")
+    parser.add_argument("--camera", type=float, default=0.0,
+                        help="for clean: how often a piece is given a camera's noise, and how often its sharpening")
+    parser.add_argument("--films", action="store_true",
+                        help="also train on what prep.py cut from one's own films: weights for one's own use, not for the repository")
     parser.add_argument("--crisp-width", type=float, default=2.0, help="the unsharp mask's width, in pixels")
     args = parser.parse_args()
 
@@ -131,14 +170,16 @@ def main():
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     rng = random.Random(args.seed)
-    data = (Clean if args.what == "clean" else Coded)(args.folder, device)
+    data = (Clean(args.folder, device, args.enlarged, args.camera, args.films) if args.what == "clean"
+            else Coded(args.folder, device, args.films))
     model = netlib.Net().to(device).to(memory_format=torch.channels_last)
     if args.init:
         model.load_state_dict(judge.load_weights(args.init))
     mean = netlib.Net().to(device)
     mean.load_state_dict(model.state_dict())
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, betas=(0.9, 0.99))
-    dev_set = judge.load_set(args.folder, "dev")
+    dev_set = {case: pictures for case, pictures in judge.load_set(args.folder, "dev").items() if case in ("clean", "q30")}
+    assert len(dev_set) == 2, "the set `dev` lacks pictures: make it again (judge.py make)"
 
     started, running, sampled = time.time(), 0.0, 0
     for step in range(1, args.steps + 1):

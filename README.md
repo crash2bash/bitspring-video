@@ -107,34 +107,48 @@ Early. What works today, on the Mac:
   thousand numbers, at work on luma alone) and is run as that one is; its weights are ours,
   trained on film where ArtCNN's are trained on drawings (`scripts/upscale-train`: frames of
   Tears of Steel and Sintel and of six clips in the public domain, made smaller twelve ways
-  and, for the restoring network, put through x264, x265 and SVT-AV1). Measured with
-  `scripts/upscale-check.sh` on twenty frames of other films, as PSNR of luma and VMAF (an
-  M4 Max, 2026-12-11): a picture doubled (540p back to 1080p, as 1080p is on a 4K screen)
-  40.41 dB and 95.6, against 40.11 and 94.6 with ArtCNN's weights and 39.65 and 89.9 for
-  Lanczos; a picture made a third larger (as 1080p is on a
-  2560x1440 or a laptop's screen), where the doubled picture is brought down again, 44.82 dB
-  and 98.2, against 44.60 and 97.8, and 44.53 and 95.2; a low-bitrate file (x264, crf 30)
-  with the restoring network 34.49 dB and 70.0, against 34.40 and 69.0 with ArtCNN's
-  restoring weights, and 34.47 and 64.6. The weights never saw those frames, but how crisply
-  the networks draw (a network trained to the truth alone is nearer to it by PSNR and lower
-  by VMAF than ArtCNN's) was settled with them in view. Eighteen frames fetched afterwards,
-  which settled nothing (ten of Netflix's 4K clips, eight camera clips at 1080p), bore out
-  the first of the three and not the others: doubled, 40.04 dB and 96.9 against 39.90 and
-  96.1; a third larger, 44.36 dB and 98.8 against 44.86 and 98.4, with Lanczos at 45.18 and
-  95.5; the low-bitrate file, 33.32 dB and 72.9 against 33.33 and 72.0. Where a camera's
-  picture is sharp to the pixel (leaves against the sky, lettering) a network draws more
-  than was there, and ours more than ArtCNN's: on three such frames it is 1 to 4 dB behind,
-  and on most of the rest ahead. The time is that of ArtCNN's small
+  and, for the restoring network, put through x264, x265 and SVT-AV1; four in five of them
+  first made softer than their size allows, as a film's picture is that was shot or finished
+  smaller than its file). Measured with `scripts/upscale-check.sh`, as PSNR of luma and VMAF
+  (an M4 Max, 2026-12-12), on twenty frames of the AOM test clips that had no part in the
+  making and were looked at once, when the weights were done: a picture doubled (540p back to
+  1080p, as 1080p is on a 4K screen) 39.03 dB and 94.4, against 38.44 and 93.7 with ArtCNN's
+  weights and 37.43 and 87.5 for Lanczos; a picture made a third larger (as 1080p is on a
+  2560x1440 or a laptop's screen), where the doubled picture is brought down again, 44.14 dB
+  and 98.1, against 43.46 and 97.6, and 42.86 and 94.2; a low-bitrate file (x264, crf 30)
+  with the restoring network 33.21 dB and 70.5, against 33.06 and 69.6 with ArtCNN's
+  restoring weights, and 32.93 and 63.6. Frame by frame ours is ahead of ArtCNN's by both
+  measures on all twenty in the first two cases and on nineteen by each in the third. The
+  thirty-eight frames of other films that the making was steered by (what to train on, and
+  how crisply the networks draw: one trained to the truth alone is nearer to it by PSNR and
+  lower by VMAF than ArtCNN's) say the same: doubled, 40.64 dB and 96.2 against 40.01 and
+  95.3; a third larger, 45.19 dB and 98.6 against 44.72 and 98.1; the low-bitrate file,
+  34.11 dB and 71.5 against 33.89 and 70.4. The weights of the day before, trained on
+  pictures sharp to the pixel alone, were ahead on twenty of those frames and, on eighteen
+  fetched afterwards, behind ArtCNN's by half a decibel where the picture is a third larger
+  and by 1 to 4 dB on three frames: soft pictures full of texture (aspen leaves, grass in
+  the wind), into which a network draws detail finer than they have. On such a picture made
+  a third larger Lanczos alone is still nearer the truth by PSNR than either network (the
+  grass: 43.25 dB, ours 39.88, ArtCNN's 38.90), and lower by VMAF; that is the renderer
+  bringing the doubled picture down in linear light, where the file's picture was made on
+  coded values (`scripts/upscale-train/README.md` has the numbers). The time is that of
+  ArtCNN's small
   network, whichever the weights: 7.2 ms a picture from 1080p to 4K, 7.9 ms to 2560x1440.
   What the network doubled is brought down with Lanczos, unless `--render` names another
-  filter: the renderer's soft one for making pictures smaller gave VMAF 94.5 there, less than
-  no network at all. The same frames as HDR10 (10 bits, PQ, made from the SDR ones) gain
-  what SDR does: 42.30 dB against 42.09 with ArtCNN's weights and 41.46 for Lanczos. Played
-  on the Mac in SDR at 540p; HDR10 was played with ArtCNN's weights, not yet with ours. A
+  filter: the renderer's soft one for making pictures smaller gave VMAF 93.4 on the twenty
+  frames, less than no network at all. Twenty of the thirty-eight as HDR10 (10 bits, PQ,
+  made from the SDR ones) gain what SDR does: 42.39 dB against 42.09 with ArtCNN's weights
+  and 41.46 for Lanczos. Played on the Mac in SDR at 540p; HDR10 was played with ArtCNN's
+  weights, not yet with ours. Shaders of one's own in a folder `upscaler` beside the settings
+  (`Film_C4F16.glsl`, `Film_C4F16_Restoring.glsl`) are taken in place of the two built in:
+  the same scripts can be run on films one has, and what comes of that is one's own to use
+  and not ours to hand out. Tried on 2026-12-12 with fifteen films and series, it gave 0.06 dB
+  on frames of two films kept back, which is nothing: a network this small is held by its size
+  and not by what it was shown. A
   graphics card that does not keep up with the network (refreshes missed three seconds on
   end) goes on without it for that video, and the panel says so; if that proves no smoother,
   the network was not what held it up, and comes back. ArtCNN's small network was chosen
-  that day against some twenty other ways (ArtCNN's larger and newer ones, CuNNy, Anime4K,
+  on 2026-12-11 against some twenty other ways (ArtCNN's larger and newer ones, CuNNy, Anime4K,
   RAVU, the Mac's own scaler in VideoToolbox): none gave a better picture for its time on
   film, and those four to six times heavier gave the same one
 - Frames in between, off until switched on in settings: a video at up to 30 pictures a second

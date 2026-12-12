@@ -1296,8 +1296,47 @@ pub enum Upscaler {
     Restoring,
 }
 
+/// Shaders given in place of the two built in ([`Upscaler::replace`]), and whether the
+/// renderer has refused one of them.
+static OWN_UPSCALERS: [std::sync::OnceLock<String>; 2] =
+    [std::sync::OnceLock::new(), std::sync::OnceLock::new()];
+static OWN_REFUSED: [std::sync::atomic::AtomicBool; 2] = [
+    std::sync::atomic::AtomicBool::new(false),
+    std::sync::atomic::AtomicBool::new(false),
+];
+
 impl Upscaler {
-    fn shader(self) -> &'static str {
+    /// The name a shader of one's own is kept under (`scripts/upscale-train` writes them).
+    pub const fn file(self) -> &'static str {
+        match self {
+            Upscaler::Faithful => "Film_C4F16.glsl",
+            Upscaler::Restoring => "Film_C4F16_Restoring.glsl",
+        }
+    }
+
+    /// Use this shader in place of the one built in, for the rest of the program: weights
+    /// somebody trained on films of their own, which cannot go into the repository. To be
+    /// called before a renderer is made. `false`, and nothing changed, if one was given
+    /// before or this is not such a shader's text.
+    pub fn replace(self, shader: String) -> bool {
+        if shader.contains('\0') || !shader.contains("//!HOOK LUMA") {
+            return false;
+        }
+        // Kept for the whole program, as the renderer is told its text is; with a zero after
+        // it, as the built-in ones have.
+        OWN_UPSCALERS[self as usize].set(shader + "\0").is_ok()
+    }
+
+    /// The shader given in place of the built-in one, unless the renderer refused it.
+    fn own(self) -> Option<&'static str> {
+        let refused = OWN_REFUSED[self as usize].load(std::sync::atomic::Ordering::Relaxed);
+        OWN_UPSCALERS[self as usize]
+            .get()
+            .map(String::as_str)
+            .filter(|_| !refused)
+    }
+
+    fn built_in(self) -> &'static str {
         match self {
             // A zero after each: with messages at their fullest the renderer prints the text it
             // was given as far as the next zero, which without this lay well past its end.
@@ -1305,7 +1344,10 @@ impl Upscaler {
                 concat!(include_str!("../shaders/film/Film_C4F16.glsl"), "\0")
             }
             Upscaler::Restoring => {
-                concat!(include_str!("../shaders/film/Film_C4F16_Restoring.glsl"), "\0")
+                concat!(
+                    include_str!("../shaders/film/Film_C4F16_Restoring.glsl"),
+                    "\0"
+                )
             }
         }
     }
@@ -1549,15 +1591,36 @@ impl Gpu {
 
     /// Double pictures smaller than the window with a neural network, or (`None`) leave all
     /// scaling to the renderer's own filter. Takes effect from the next picture drawn.
+    ///
+    /// A shader given in place of the built-in one ([`Upscaler::replace`]) that the renderer
+    /// cannot make out is given up for the rest of the program: the built-in one is set, and
+    /// the error says so. One it makes out and the GPU then cannot build is found out only
+    /// when a picture is drawn, and ends as any shader does that fails there: the renderer
+    /// says so once and scales with its own filter.
     pub fn set_upscaler(&mut self, upscaler: Option<Upscaler>) -> Result<(), Error> {
-        let shader = upscaler.map(Upscaler::shader);
+        let own = upscaler.and_then(Upscaler::own);
+        if self.put_upscaler(own.or(upscaler.map(Upscaler::built_in))) {
+            return Ok(());
+        }
+        let Some(upscaler) = upscaler.filter(|_| own.is_some()) else {
+            return Err(Error("the upscaling shader cannot be read".into()));
+        };
+        OWN_REFUSED[upscaler as usize].store(true, std::sync::atomic::Ordering::Relaxed);
+        if self.put_upscaler(Some(upscaler.built_in())) {
+            return Err(Error(format!(
+                "the renderer cannot read the upscaling shader given in place of {}: the one built in is used",
+                upscaler.file()
+            )));
+        }
+        Err(Error("the upscaling shader cannot be read".into()))
+    }
+
+    /// Hand the renderer a shader (text with a zero after it), or none. Whether it took it.
+    fn put_upscaler(&mut self, shader: Option<&'static str>) -> bool {
         // The length is the shader's own, without the zero that follows it.
         let (text, len) = shader.map_or((std::ptr::null(), 0), |s| (s.as_ptr(), s.len() - 1));
         // SAFETY: the text lives for the whole program; the call reads `len` bytes of it.
-        match unsafe { ffi::bsv_gpu_set_upscaler(self.ptr.as_ptr(), text as *const c_char, len) } {
-            0 => Ok(()),
-            _ => Err(Error("the upscaling shader cannot be read".into())),
-        }
+        unsafe { ffi::bsv_gpu_set_upscaler(self.ptr.as_ptr(), text as *const c_char, len) == 0 }
     }
 
     /// Take shaders compiled in an earlier run (what [`compiled`](Self::compiled) gave then),

@@ -17,7 +17,19 @@ and the luma of the same frames before any of it. Both as the shader would be ha
 code value over the largest, here in 16 bits.
 
 Pictures larger than a screen are made smaller first, since a file's picture has had that done
-to it: the 4K films are taken whole and at half size, photographs at a half or a third.
+to it: the 4K films are taken whole and at a half, a third and a quarter, photographs at a half
+or a third (CLEAN and CODED below say how many pieces of each).
+
+Most of a film's pictures were also made larger at some point (shot or finished at a smaller
+size than the file's), which leaves them softer than their size allows; a network that has
+only seen pictures sharp to the pixel draws detail into those that was never there. So with
+--enlarged the truth of that share of the coded pairs is the middle of the picture made larger
+by up to twice (pairs.enlarged); train.py does the same to its clean pieces.
+
+A source named `films` is somebody's own video files, named one to a line in
+<folder>/films/train.txt: a frame is taken every forty seconds or so. What is trained on them
+(train.py --films) is for that person's own use; the weights in this repository saw none
+(see README.md).
 """
 import argparse
 import glob
@@ -28,6 +40,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import zlib
 
 import numpy as np
 
@@ -36,14 +49,18 @@ SMALL, WHOLE = 208, 416  # coded pairs: the encoder's picture, and the truth
 MARGIN = 16           # cut around a piece before halving, and thrown away after
 FRAMES = 12
 
-# source: (pieces of each frame whole, pieces at half size) for `clean`; the same per run for `coded`
-CLEAN = {"tos4k": (8, 3), "tos1080": (4, 0), "sintel4k": (3, 2), "clips": (3, 0), "photos": (12, 0)}
-CODED = {"tos4k": (20, 6), "tos1080": (6, 0), "sintel4k": (5, 3), "clips": (5, 0), "photos": (5, 0)}
+# source: {how many times smaller the frame is made first: pieces of it} for `clean`; the same
+# per run for `coded`. A master four thousand pixels wide is soft at the size of a pixel, and
+# a film at 1080p is not: most pieces are of the master made smaller, as that film was.
+CLEAN = {"tos4k": {1: 3, 2: 4, 3: 4, 4: 3}, "tos1080": {1: 4, 2: 1}, "sintel4k": {1: 2, 2: 2, 3: 2, 4: 1},
+         "clips": {1: 3, 2: 1}, "photos": {1: 12}, "films": {1: 2, 2: 2}}
+CODED = {"tos4k": {1: 8, 2: 9, 3: 9}, "tos1080": {1: 6}, "sintel4k": {1: 3, 2: 3, 3: 3}, "clips": {1: 5}, "photos": {1: 5},
+         "films": {1: 1, 2: 1}}
 
 
-def decode(path, more=()):
-    """Every frame of a file as [T, H, W, 3] uint16 RGB."""
-    out = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-i", path, *more,
+def decode(path, more=(), before=()):
+    """Every frame of a file as [T, H, W, 3] uint16 RGB (`before`: arguments that go ahead of the file's name)."""
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", *before, "-i", path, *more,
                           "-f", "image2pipe", "-c:v", "pam", "-pix_fmt", "rgb48be", "-"],
                          capture_output=True, check=True).stdout
     frames, at = [], 0
@@ -62,6 +79,8 @@ def runs(folder, source):
         return [[p] for p in sorted(glob.glob(f"{folder}/photos/*")) if not p.endswith((".tsv", ".part"))]
     if source == "clips":
         return [[p] for p in sorted(glob.glob(f"{folder}/clips/*.y4m"))]
+    if source == "films":
+        return film_runs(folder)
     files = sorted(p for p in glob.glob(f"{folder}/{source}/*") if p.endswith((".png", ".tif")))
     number = lambda p: int(re.search(r"(\d+)\.\w+$", p).group(1))
     grouped = []
@@ -73,12 +92,38 @@ def runs(folder, source):
     return grouped
 
 
-def load(run, source, half):
-    """A run as [T, H, W, 3] uint16. Photographs come as one frame, at a half or a third."""
+def film_runs(folder):
+    """Places in the video files named in <folder>/films/train.txt, one to a line: one every
+    forty seconds or so, drawn once for each file, the titles at either end left out. A run
+    is [file, seconds]. These are somebody's own films: what is trained on them is theirs to
+    use and not for the repository (see README.md)."""
+    listed = os.path.join(folder, "films", "train.txt")
+    if not os.path.exists(listed):
+        return []
+    out = []
+    for path in filter(None, (line.strip() for line in open(listed, encoding="utf-8"))):
+        probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+                               capture_output=True, text=True)
+        try:
+            length = float(probe.stdout.strip())
+        except ValueError:  # not there, not a video, or of no known length
+            print(f"  skipped {path}: {probe.stderr.strip() or 'its length is not known'}", file=sys.stderr)
+            continue
+        rng = random.Random(zlib.crc32(os.path.basename(path).encode()))
+        out += [[path, round(rng.uniform(0.04, 0.93) * length, 2)] for _ in range(int(length / 40))]
+    return out
+
+
+def load(run, source, by):
+    """A run as [T, H, W, 3] uint16, each frame made `by` times smaller (Lanczos)."""
+    to = f"scale=trunc(iw/{by}/2)*2:trunc(ih/{by}/2)*2:flags=lanczos+accurate_rnd+full_chroma_int"
+    if source == "films":  # three frames from that place on; colours as the file has them (HDR as its own numbers)
+        return decode(run[0], ["-map", "0:v:0", "-frames:v", "3", "-vf", to if by > 1 else "scale=flags=bicubic+accurate_rnd+full_chroma_int"],
+                      ["-ss", str(run[1])])
     if source == "clips":
-        return decode(run[0], ["-vf", "scale=in_color_matrix=bt709:in_range=tv:flags=bicubic+accurate_rnd+full_chroma_int"])
-    more = ["-vf", "scale=iw/2:ih/2:flags=lanczos+accurate_rnd+full_chroma_int"] if half else []
-    return np.concatenate([decode(p, more) for p in run])
+        colour = "scale=in_color_matrix=bt709:in_range=tv:flags=bicubic+accurate_rnd+full_chroma_int"
+        return decode(run[0], ["-vf", colour + ("," + to if by > 1 else "")])
+    return np.concatenate([decode(p, ["-vf", to] if by > 1 else []) for p in run])
 
 
 def shrink(frame, by):
@@ -98,15 +143,16 @@ def place(rng, shape, size):
 
 
 def clean_job(job):
-    folder, source, run, seed = job
+    folder, source, run, seed = job[:4]
     rng = random.Random(seed)
     pieces = []
-    whole, halved = CLEAN[source]
     try:
-        for half, count in ((False, whole), (True, halved)):
-            if not count:
-                continue
-            frames = load(run, source, half)
+        for by, count in CLEAN[source].items():
+            frames = load(run, source, by)
+            if source == "films":
+                if by == 1 and frames.shape[1] < 1500:  # a file at 1080p is too worn to be a truth at its own size
+                    continue
+                frames = frames[:1]
             if source == "photos":
                 frames = shrink(frames[0], 3 if frames.shape[2] >= 6000 else 2)[None]
             if source in ("tos1080", "clips"):  # a run's frames are nearly one picture: two are enough
@@ -168,16 +214,16 @@ def coded_job(job):
     import torch
     import pairs
     torch.set_num_threads(1)
-    folder, source, run, seed = job
+    folder, source, run, seed, enlarged, camera = job
     rng = random.Random(seed)
     small, whole_out, notes = [], [], []
     size = WHOLE + 2 * MARGIN
     try:
         with tempfile.TemporaryDirectory(dir=os.path.join(folder, "tmp")) as work:
-            for half, count in zip((False, True), CODED[source]):
-                if not count:
+            for smaller, count in CODED[source].items():
+                frames = load(run, source, smaller)
+                if source == "films" and smaller == 1 and frames.shape[1] < 1500:
                     continue
-                frames = load(run, source, half)
                 by = (3 if frames.shape[2] >= 6000 else 2) if source == "photos" else 1
                 if frames.shape[1] < (size + 40) * by or frames.shape[2] < (size + 40) * by:
                     continue
@@ -197,6 +243,18 @@ def coded_job(job):
                                 break
                     rgb = torch.from_numpy(cut.astype(np.float32) / 65535).permute(0, 3, 1, 2)
                     t = rgb.shape[0]
+                    # A master that was a smaller picture made larger, `enlarged` of the time.
+                    by_y, by_x = ((rng.uniform(1.15, 2.0) if rng.random() < 0.8 else 1.0 for _ in range(2))
+                                  if rng.random() < enlarged else (1.0, 1.0))
+                    if by_y > 1 or by_x > 1:
+                        rgb = pairs.enlarged(rgb, by_y, by_x, rng.choice(["bicubic", "bicubic", "bilinear"]))
+                    # A camera's own picture, `camera` of the time each: noise that is new in
+                    # every frame, and the camera's sharpening (as train.py has them).
+                    noise = 0.002 + 0.02 * rng.random() ** 2 if rng.random() < camera else 0.0
+                    sharpen = 0.2 + 0.8 * rng.random() if rng.random() < camera else 0.0
+                    if noise or sharpen:
+                        draws = torch.Generator().manual_seed(rng.getrandbits(48))
+                        rgb = pairs.camera(rgb, torch.full((t,), sharpen), torch.full((t,), noise), draws)
                     kernel = pairs.draw_kernel(rng)
                     linear = rng.random() < 0.25
                     low = pairs.smaller(rgb, torch.tensor([pairs.taps(kernel)] * t), torch.tensor([linear] * t),
@@ -226,7 +284,8 @@ def coded_job(job):
                     for f in keep:
                         small.append(np.round(decoded[f].astype(np.float64) * 65535 / top).astype(np.uint16))
                         whole_out.append((truth[order[f]].clamp(0, 1) * 65535).round().numpy().astype(np.uint16))
-                        notes.append(f"{os.path.basename(run[0])}\t{kernel}{'-linear' if linear else ''}\t{codec}\t{bits}\t{' '.join(args[2:])}\t{f}")
+                        notes.append(f"{os.path.basename(run[0])}\t1/{smaller}\t{kernel}{'-linear' if linear else ''}\t{codec}\t{bits}\t{' '.join(args[2:])}\t{f}"
+                                     f"\tnoise {noise:.4f} sharpen {sharpen:.2f} enlarged {by_y:.2f}x{by_x:.2f}")
     except Exception as error:
         print(f"  skipped {run[0]}: {error}", file=sys.stderr)
     if not small:
@@ -240,6 +299,10 @@ def main():
     parser.add_argument("folder")
     parser.add_argument("--only", default="tos4k,tos1080,sintel4k,clips")
     parser.add_argument("--workers", type=int, default=10)
+    parser.add_argument("--enlarged", type=float, default=0.8,
+                        help="for coded: the share of pieces whose truth is a smaller picture made larger")
+    parser.add_argument("--camera", type=float, default=0.0,
+                        help="for coded: how often a piece is given a camera's noise, and how often its sharpening")
     args = parser.parse_args()
     if args.what == "coded":  # a bank short of one encoder's pairs would train as if it were whole
         have = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
@@ -249,7 +312,7 @@ def main():
     os.makedirs(f"{args.folder}/bank", exist_ok=True)
     os.makedirs(f"{args.folder}/tmp", exist_ok=True)
     for source in args.only.split(","):
-        jobs = [(args.folder, source, run, 1000003 * list(CLEAN).index(source) + i)
+        jobs = [(args.folder, source, run, 1000003 * list(CLEAN).index(source) + i, args.enlarged, args.camera)
                 for i, run in enumerate(runs(args.folder, source))]
         print(f"{args.what} {source}: {len(jobs)} runs", flush=True)
         if not jobs:  # a source that was not fetched
