@@ -150,6 +150,12 @@ struct App {
 }
 
 pub fn run(settings: Settings) -> Result<(), String> {
+    for path in Preferences::own_upscalers(&settings.preferences) {
+        eprintln!(
+            "[info] the upscaler's weights are those of {}",
+            path.display()
+        );
+    }
     ui::prepare();
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let proxy = event_loop.create_proxy();
@@ -1426,6 +1432,8 @@ impl App {
                     },
                     if status.stats.upscaled {
                         ", upscaled"
+                    } else if status.upscaling_slow {
+                        ", upscaling given up: the GPU does not keep up"
                     } else {
                         ""
                     },

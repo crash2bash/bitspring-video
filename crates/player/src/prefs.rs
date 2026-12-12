@@ -18,6 +18,7 @@ pub struct Preferences {
     pub quality: String,
     /// "off", "faithful", "restoring": a neural network doubles a picture smaller than the
     /// window before it is fitted there; the second also takes away what compression left.
+    /// See [`Preferences::UPSCALING`] for what it is until chosen.
     pub upscaling: String,
     /// "off", "fast", "neural": a frame is made between every two of a video at up to 30
     /// pictures a second, by the system or by a neural network.
@@ -91,7 +92,7 @@ impl Default for Preferences {
             hdr_mode: "auto".into(),
             display_peak: None,
             quality: "high".into(),
-            upscaling: "off".into(),
+            upscaling: Preferences::UPSCALING.into(),
             interpolation: "off".into(),
             hardware_decoding: true,
             match_refresh: false,
@@ -177,7 +178,7 @@ impl Preferences {
             self.quality = "high".into();
         }
         if !["off", "faithful", "restoring"].contains(&self.upscaling.as_str()) {
-            self.upscaling = "off".into();
+            self.upscaling = Preferences::UPSCALING.into();
         }
         crate::keys::tidy(&mut self.keys);
         if !["button", "auto", "off"].contains(&self.skip_segments.as_str()) {
@@ -335,6 +336,17 @@ impl Preferences {
         }
     }
 
+    /// Upscaling until the user chooses. On the Mac the network is on, adding nothing of its
+    /// own: there it was measured (README), its shaders compile in a quarter of a second, and
+    /// a graphics card that does not keep up with it goes on without it (`strain`). On
+    /// Windows it stays off: Direct3D takes twenty seconds over its shaders the first time,
+    /// with the picture standing still, and it has not been judged on a real graphics card.
+    pub const UPSCALING: &'static str = if cfg!(target_os = "macos") {
+        "faithful"
+    } else {
+        "off"
+    };
+
     pub fn upscaler(&self) -> Option<Upscaler> {
         match self.upscaling.as_str() {
             "faithful" => Some(Upscaler::Faithful),
@@ -360,6 +372,31 @@ impl Preferences {
             .map(|n| n.to_string_lossy().replace("shaders.cache", "heard"))
             .unwrap_or_else(|| "heard".into());
         shaders.with_file_name(name)
+    }
+
+    /// Upscaling shaders of the person's own, taken in place of the two built in: files
+    /// named as [`Upscaler::file`] names them, in a folder `upscaler` beside the preferences.
+    /// Such weights come of `scripts/upscale-train` run on one's own films, and are nobody
+    /// else's to have. Says which were taken; to be called once, before anything plays.
+    pub fn own_upscalers(settings: &Path) -> Vec<PathBuf> {
+        let mut taken = Vec::new();
+        for upscaler in [Upscaler::Faithful, Upscaler::Restoring] {
+            let path = settings.with_file_name("upscaler").join(upscaler.file());
+            // Such a shader is a fifth of a megabyte: anything far larger is something else.
+            let small = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() < 4 << 20);
+            if !small {
+                continue;
+            }
+            if std::fs::read_to_string(&path).is_ok_and(|text| upscaler.replace(text)) {
+                taken.push(path);
+            } else {
+                eprintln!(
+                    "[warn] {} is not an upscaling shader: left aside",
+                    path.display()
+                );
+            }
+        }
+        taken
     }
 
     /// Where the renderer's compiled shaders are kept between runs, for preferences kept at
@@ -421,6 +458,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_file_that_is_no_shader_is_not_taken_for_the_upscaler() {
+        let folder =
+            std::env::temp_dir().join(format!("bsv-prefs-upscaler-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("upscaler")).unwrap();
+        let settings = folder.join("settings.json");
+        // Nothing there: nothing taken.
+        assert!(Preferences::own_upscalers(&settings).is_empty());
+        std::fs::write(
+            folder.join("upscaler").join(Upscaler::Faithful.file()),
+            "not a shader",
+        )
+        .unwrap();
+        std::fs::create_dir_all(folder.join("upscaler").join(Upscaler::Restoring.file())).unwrap();
+        assert!(Preferences::own_upscalers(&settings).is_empty());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
     fn values_are_kept_inside_their_limits() {
         let mut p = Preferences::default();
         assert!(p.set("displayPeak", "90000"));
@@ -447,7 +502,17 @@ mod tests {
         assert!(p.set("upscaling", "restoring"));
         assert_eq!(p.upscaler(), Some(Upscaler::Restoring));
         p.set("upscaling", "enormous");
-        assert_eq!((p.upscaling.as_str(), p.upscaler()), ("off", None));
+        assert_eq!(p.upscaling, Preferences::UPSCALING);
+        assert_eq!(p.upscaler(), Preferences::default().upscaler());
+        // Until chosen: the network on the Mac, adding nothing of its own; off elsewhere.
+        let wanted = if cfg!(target_os = "macos") {
+            Some(Upscaler::Faithful)
+        } else {
+            None
+        };
+        assert_eq!(Preferences::default().upscaler(), wanted);
+        p.set("upscaling", "off");
+        assert_eq!(p.upscaler(), None);
         p.set("hdrMode", "");
         assert_eq!(p.hdr_mode, "auto");
         assert!(!p.set("noSuchThing", "1"));
