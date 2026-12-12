@@ -54,6 +54,9 @@
 
 #include "bsv.h"
 #include "between.h"
+#if defined(__APPLE__)
+#include "vt_frames.h"
+#endif
 
 // ---- Logging --------------------------------------------------------------------------------
 
@@ -852,6 +855,7 @@ struct bsv_video {
     double origin;
     double next_pts;    // where a frame without a timestamp goes
     double skip_before; // after a seek: frames that end before this are not wanted
+    bool hardware_only; // the decoder in use has no software of its own to decode with
     struct bsv_media_info info;
 
     // While the hardware decodes, the packets it was given since the keyframe before the last
@@ -890,8 +894,11 @@ static enum AVPixelFormat pick_format(AVCodecContext *ctx, const enum AVPixelFor
         if (*p == v->hw_format)
             return *p;
     }
-    // The hardware decoder does not take this stream: decode in software.
-    v->info.hardware = 0;
+    // The hardware decoder does not take this stream: decode in software. A decoder that
+    // cannot stays marked as on the hardware: its first picture fails, and that is what
+    // brings on the one that can.
+    if (!v->hardware_only)
+        v->info.hardware = 0;
     for (const enum AVPixelFormat *p = formats; *p != AV_PIX_FMT_NONE; p++) {
         const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(*p);
         if (desc && !(desc->flags & AV_PIX_FMT_FLAG_HWACCEL))
@@ -1002,6 +1009,20 @@ static const char *start_decoder(bsv_video *v, int hardware, int *code)
 {
     const AVCodec *codec = avcodec_find_decoder(v->par->codec_id);
     *code = 0;
+    v->hardware_only = false;
+#if defined(__APPLE__)
+    // The first AV1 decoder FFmpeg has is dav1d, which is software and nothing else, so AV1
+    // never went to the video decoder of a Mac that has one for it. FFmpeg's own AV1
+    // decoder is the other way about: it only decodes on hardware. It is taken where the
+    // Mac decodes AV1, and dav1d takes over should it refuse a file (see fall_back). In an
+    // FFmpeg built without dav1d it is the first one too, and is known for what it is.
+    if (v->par->codec_id == AV_CODEC_ID_AV1) {
+        const AVCodec *own = avcodec_find_decoder_by_name("av1");
+        if (hardware && own && bsv_vt_decodes_av1())
+            codec = own;
+        v->hardware_only = own && codec == own;
+    }
+#endif
     if (!codec)
         return "no decoder for this video in this build";
     v->dec = avcodec_alloc_context3(codec);
@@ -1012,13 +1033,33 @@ static const char *start_decoder(bsv_video *v, int hardware, int *code)
     v->dec->pkt_timebase = v->stream_time_base;
     v->dec->opaque = v;
     v->dec->thread_count = 0;
-    // Film grain is synthesised on the GPU at output resolution rather than baked in by the decoder.
-    v->dec->export_side_data |= AV_CODEC_EXPORT_DATA_FILM_GRAIN;
+    // Film grain is synthesised on the GPU at output resolution rather than baked in by the
+    // decoder. The Mac's AV1 decoder bakes it in whatever it is told: asked for the grain's
+    // description as well, the renderer would add the grain a second time (measured on a
+    // grey picture: noise of 11.6 against 8.1, which is the square root of two times it).
+    if (!v->hardware_only)
+        v->dec->export_side_data |= AV_CODEC_EXPORT_DATA_FILM_GRAIN;
     v->info.hardware = 0;
     if (hardware)
         enable_hardware(v, codec);
-    if ((*code = avcodec_open2(v->dec, codec, NULL)) < 0)
-        return "cannot start the video decoder";
+    // A decoder with no software of its own is of no use where the hardware could not be
+    // set up for it after all (that the Mac decodes AV1 does not say this FFmpeg was built
+    // to ask it to), or where it will not start: the one that decodes in software is taken.
+    bool no_use = v->hardware_only && !v->info.hardware;
+    if (!no_use && (*code = avcodec_open2(v->dec, codec, NULL)) < 0) {
+        if (!v->hardware_only)
+            return "cannot start the video decoder";
+        no_use = true;
+    }
+    if (no_use) {
+        avcodec_free_context(&v->dec);
+        av_buffer_unref(&v->hw_device);
+        v->hw_format = AV_PIX_FMT_NONE;
+        // Asked for software already, and this is all there is: nothing decodes it.
+        if (!hardware)
+            return "no decoder in this build decodes this video in software";
+        return start_decoder(v, 0, code);
+    }
     return NULL;
 }
 
@@ -1108,7 +1149,32 @@ static void learn_from_frame(bsv_video *v, const AVFrame *frame)
     }
 }
 
-// Hand the decoded frame to the caller, copied out of the video decoder's memory if needed.
+// A picture copied out of the video decoder's memory into the processor's. Takes the frame.
+static AVFrame *copied_out(AVFrame *hw)
+{
+    AVFrame *frame = av_frame_alloc();
+    if (frame && (av_hwframe_transfer_data(frame, hw, 0) < 0 || av_frame_copy_props(frame, hw) < 0))
+        av_frame_free(&frame);
+    av_frame_free(&hw);
+    return frame;
+}
+
+// A picture whose points can be read here: the frame itself or, for one that still lies with
+// the video decoder, a view of that memory. Nothing is copied. To be freed like any frame.
+static AVFrame *readable(const AVFrame *frame)
+{
+    AVFrame *view = av_frame_alloc();
+    if (!view)
+        return NULL;
+    int ret = frame->hw_frames_ctx ? av_hwframe_map(view, frame, AV_HWFRAME_MAP_READ) : av_frame_ref(view, frame);
+    if (ret < 0)
+        av_frame_free(&view);
+    return view;
+}
+
+// Hand the decoded frame to the caller. On the Mac a picture from the video decoder is handed
+// on where it lies, for the renderer to draw from (see vt_frames.h); elsewhere it is copied
+// out of the decoder's memory first.
 // Returns 1, or 3 when the frame lies before the seek target and was dropped without copying.
 static int produce(bsv_video *v, struct bsv_frame *out)
 {
@@ -1126,19 +1192,11 @@ static int produce(bsv_video *v, struct bsv_frame *out)
     AVFrame *frame = av_frame_alloc();
     if (!frame)
         return AVERROR(ENOMEM);
-
-    if (v->frame->hw_frames_ctx) {
-        int ret = av_hwframe_transfer_data(frame, v->frame, 0);
-        if (ret >= 0)
-            ret = av_frame_copy_props(frame, v->frame);
-        av_frame_unref(v->frame);
-        if (ret < 0) {
-            av_frame_free(&frame);
-            return ret;
-        }
-    } else {
-        av_frame_move_ref(frame, v->frame);
-    }
+    av_frame_move_ref(frame, v->frame);
+#if !defined(__APPLE__)
+    if (frame->hw_frames_ctx && !(frame = copied_out(frame)))
+        return AVERROR(EIO);
+#endif
     learn_from_frame(v, frame);
 
     out->avframe = frame;
@@ -1223,6 +1281,22 @@ static int fall_back(bsv_video *v, int reason)
     return 0;
 }
 
+// After a seek the pictures before the one asked for are decoded only for later ones to lean
+// on. Those nothing leans on (most of the pictures between two others, in a film) are told
+// apart by the decoder before it does any work on them: leaving them out takes a seek to
+// the end of ten seconds without a keyframe from half a second to a quarter.
+static void decode_what_is_needed(bsv_video *v, const AVPacket *pkt)
+{
+    bool wanted = true;
+    if (pkt && pkt->pts != AV_NOPTS_VALUE) {
+        double length = pkt->duration > 0 ? pkt->duration * v->time_base
+                                           : v->info.fps > 0 ? 1.0 / v->info.fps : 0.04;
+        // As `produce` tells a picture that is not wanted, were it decoded.
+        wanted = pkt->pts * v->time_base - v->origin + length > v->skip_before;
+    }
+    v->dec->skip_frame = wanted ? AVDISCARD_DEFAULT : AVDISCARD_NONREF;
+}
+
 int bsv_video_send(bsv_video *v, void *avpacket)
 {
     AVPacket *pkt = avpacket;
@@ -1244,6 +1318,7 @@ int bsv_video_send(bsv_video *v, void *avpacket)
     }
     if (v->info.hardware && pkt)
         remember(v, pkt);
+    decode_what_is_needed(v, pkt);
     int ret = avcodec_send_packet(v->dec, pkt);
     av_packet_free(&pkt);
     // A damaged packet is skipped; the decoder recovers at the next keyframe.
@@ -1623,11 +1698,22 @@ static void unlikeness(const AVFrame *a, const AVFrame *b, float *moved, float *
     *relit = points ? (float) changed / (2.0f * points) : 0;
 }
 
+static int between_make(bsv_between *m, const AVFrame *a, const AVFrame *b, void **out, float *moved, float *relit);
+
 int bsv_between_make(bsv_between *m, void *avframe_a, void *avframe_b, void **out, float *moved, float *relit)
 {
-    const AVFrame *a = avframe_a, *b = avframe_b;
     *out = NULL;
     *moved = *relit = 0;
+    // The pictures' points are read here, wherever the pictures lie.
+    AVFrame *a = readable(avframe_a), *b = readable(avframe_b);
+    int result = a && b ? between_make(m, a, b, out, moved, relit) : BSV_BETWEEN_FAILED;
+    av_frame_free(&a);
+    av_frame_free(&b);
+    return result;
+}
+
+static int between_make(bsv_between *m, const AVFrame *a, const AVFrame *b, void **out, float *moved, float *relit)
+{
     bool known = (a->format == AV_PIX_FMT_NV12 || a->format == AV_PIX_FMT_YUV420P) && b->format == a->format;
     if (!known || a->color_range == AVCOL_RANGE_JPEG || a->width != m->width || a->height != m->height
         || b->width != m->width || b->height != m->height)
@@ -2187,6 +2273,13 @@ struct bsv_gpu {
     VkSurfaceKHR surface;
     pl_vulkan vk;
 #endif
+#if defined(__APPLE__)
+    // Pictures of the system's video decoder drawn from where they lie; NULL where the
+    // graphics device cannot, and they are copied instead.
+    bsv_vt *vt;
+    struct vt_mapped *vt_retired; // pictures the queue is done with, the GPU perhaps not
+    bool vt_said; // which of the two was said in the log
+#endif
     pl_gpu gpu;
     pl_cache cache; // compiled shaders, which the caller keeps in a file between runs
     pl_swapchain sw;
@@ -2194,6 +2287,8 @@ struct bsv_gpu {
     pl_queue queue;
     pl_options opts;
     bool ignore_dovi; // show a Dolby Vision file's base layer as it is, without its RPU
+    bool took_later;  // of two pictures sharing a refresh, the later one was shown last time
+    double asked_for; // the moment the last refresh was drawn for
 
     // Upscaling by a small neural network: a shader in mpv's format that doubles the picture
     // before the renderer fits it to the window. `upscaler_hook` is what the renderer is
@@ -2891,6 +2986,10 @@ static void subs_overlay(bsv_gpu *g, struct sub_canvas *c, const struct sub_rect
         overlay->color.hdr.max_luma = g->sub_nits;
 }
 
+#if defined(__APPLE__)
+static void vt_release_retired(bsv_gpu *g, bool all);
+#endif
+
 void bsv_gpu_destroy(bsv_gpu *g)
 {
     if (!g)
@@ -2900,7 +2999,14 @@ void bsv_gpu_destroy(bsv_gpu *g)
         pl_tex_destroy(g->gpu, &g->sub.tex);
     if (g->gpu)
         pl_tex_destroy(g->gpu, &g->sub2.tex);
+    // Emptying the queue gives back the pictures it holds, which `vt` must still be there for.
     pl_queue_destroy(&g->queue);
+#if defined(__APPLE__)
+    if (g->vt_retired && g->gpu)
+        pl_gpu_finish(g->gpu);
+    vt_release_retired(g, true);
+    bsv_vt_close(g->vt);
+#endif
     pl_renderer_destroy(&g->rr);
     pl_options_free(&g->opts);
     pl_mpv_user_shader_destroy(&g->upscaler);
@@ -3012,6 +3118,11 @@ bsv_gpu *bsv_gpu_create_metal(void *layer, char *error, int error_len)
         return NULL;
     }
     g->gpu = g->vk->gpu;
+    // BSV_COPY_PICTURES=1 goes back to copying each picture, should a graphics device draw
+    // them wrong from where they lie.
+    const char *copy = getenv("BSV_COPY_PICTURES");
+    if (!copy || !*copy || *copy == '0')
+        g->vt = bsv_vt_open(g->vk);
     g->sw = pl_vulkan_create_swapchain(g->vk, pl_vulkan_swapchain_params(
         .surface = g->surface,
         .present_mode = VK_PRESENT_MODE_FIFO_KHR,
@@ -3155,6 +3266,11 @@ int bsv_gpu_set_options(bsv_gpu *g, int preset, const char *options)
     pl_options_reset(g->opts, base);
     g->opts->params.info_callback = count_pass;
     g->opts->params.info_priv = g;
+    // The fastest preset leaves dithering out, which shows as bands wherever more bits are
+    // drawn than the surface has (ten-bit video in an eight-bit window). It costs one
+    // lookup for each pixel.
+    if (!g->opts->params.dither_params)
+        g->opts->params.dither_params = &pl_dither_default_params;
     // Interlaced video (DVD, television) is made whole; progressive video is not touched.
     g->opts->params.deinterlace_params = &pl_deinterlace_default_params;
     put_upscaler(g);
@@ -3241,35 +3357,162 @@ void bsv_gpu_reset(bsv_gpu *g)
     pl_renderer_flush_cache(g->rr);
 }
 
+// A frame waiting in the renderer's queue, and what was made of it when its turn came.
+struct queued {
+    AVFrame *frame; // until it is mapped
+    bsv_gpu *g;
+#if defined(__APPLE__)
+    struct vt_mapped *vt; // a picture drawn from where the video decoder left it
+#endif
+};
+
+#if defined(__APPLE__)
+struct vt_mapped {
+    AVFrame *frame; // keeps the picture's memory
+    struct pl_dovi_metadata dovi;
+    struct bsv_vt_plane planes[4];
+    int count;
+    struct vt_mapped *next; // once retired
+};
+
+// The queue is done with a picture when no later refresh will show it, which is not when
+// the GPU is done reading it: the frame it was last drawn into may still be under way. Its
+// memory is the decoder's, and given back too soon the decoder writes the next picture
+// into it under the GPU's eyes. So a picture the queue gives back is only set aside here.
+static void vt_retire(bsv_gpu *g, struct vt_mapped *m)
+{
+    m->next = g->vt_retired;
+    g->vt_retired = m;
+}
+
+// Give back the pictures set aside that the GPU has finished with, or `all` of them (when
+// nothing is being drawn any more). The renderer says of each texture whether drawing that
+// reads it is still under way, which is asked at every refresh, shown or not: a window the
+// system gives no frames to still has its pictures given back.
+static void vt_release_retired(bsv_gpu *g, bool all)
+{
+    for (struct vt_mapped **at = &g->vt_retired; *at;) {
+        struct vt_mapped *m = *at;
+        bool read = false;
+        for (int p = 0; p < m->count && !all && !read; p++)
+            read = m->planes[p].tex && pl_tex_poll(g->gpu, m->planes[p].tex, 0);
+        if (read) {
+            at = &m->next;
+            continue;
+        }
+        *at = m->next;
+        for (int p = 0; p < m->count; p++)
+            bsv_vt_plane_unmap(g->gpu, &m->planes[p]);
+        av_frame_free(&m->frame);
+        av_free(m);
+    }
+}
+
+// Describe a picture of the system's video decoder to the renderer with its planes as
+// textures over the picture's own memory. NULL when that cannot be done for this picture
+// (the frame is then still the caller's); otherwise the frame is kept until vt_unmap.
+static struct vt_mapped *vt_map(bsv_gpu *g, AVFrame *frame, struct pl_frame *out)
+{
+    if (!g->vt || !frame->hw_frames_ctx || !frame->data[3])
+        return NULL;
+    const AVHWFramesContext *frames = (const AVHWFramesContext *) frame->hw_frames_ctx->data;
+    struct pl_plane_data data[4] = { 0 };
+    struct pl_bit_encoding bits = { 0 };
+    int planes = pl_plane_data_from_pixfmt(data, &bits, frames->sw_format);
+    if (planes < 1 || planes > 4 || !bits.sample_depth)
+        return NULL;
+    struct vt_mapped *m = av_mallocz(sizeof(*m));
+    if (!m)
+        return NULL;
+
+    // Colour, the HDR metadata (HDR10, HDR10+), the part shown, film grain: all as for a
+    // picture in the processor's memory.
+    pl_frame_from_avframe(out, frame);
+    if (out->num_planes != planes)
+        goto fail;
+    out->repr.bits = bits;
+    for (int p = 0; p < planes; p++) {
+        pl_fmt format = pl_plane_find_fmt(g->gpu, NULL, &data[p]);
+        if (!format || !bsv_vt_plane_map(g->vt, g->gpu, frame->data[3], p, format, &m->planes[p]))
+            goto fail;
+        m->count++;
+        out->planes[p].texture = m->planes[p].tex;
+    }
+#ifdef PL_HAVE_LAV_DOLBY_VISION
+    const AVFrameSideData *sd = av_frame_get_side_data(frame, AV_FRAME_DATA_DOVI_METADATA);
+    if (sd)
+        pl_map_avdovi_metadata(&out->color, &out->repr, &m->dovi, (const AVDOVIMetadata *) sd->data);
+#endif
+    m->frame = frame;
+    return m;
+
+fail:
+    for (int p = 0; p < m->count; p++)
+        bsv_vt_plane_unmap(g->gpu, &m->planes[p]);
+    av_free(m);
+    memset(out, 0, sizeof(*out));
+    return NULL;
+}
+#endif
+
 static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src, struct pl_frame *out)
 {
-    AVFrame *frame = src->frame_data;
+    struct queued *q = src->frame_data;
+    AVFrame *frame = q->frame;
+    q->frame = NULL;
+#if defined(__APPLE__)
+    if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
+        q->vt = vt_map(q->g, frame, out);
+        if (!q->g->vt_said) {
+            q->g->vt_said = true;
+            emit(3, q->vt ? "pictures are drawn from the video decoder's own memory: none is copied"
+                          : "pictures are copied out of the video decoder's memory to be drawn");
+        }
+        if (q->vt)
+            return true;
+        // Not a picture that can be drawn from where it lies: copied out, as on other systems.
+        frame = copied_out(frame);
+    }
+#endif
     // Dolby Vision, HDR10+ and mastering metadata on the frame all become part of `out` here.
-    bool ok = pl_map_avframe_ex(gpu, out, pl_avframe_params(
+    bool ok = frame && pl_map_avframe_ex(gpu, out, pl_avframe_params(
         .frame = frame,
         .tex = tex,
     ));
     av_frame_free(&frame); // the mapped frame holds its own reference
-    if (!ok)
+    if (!ok) {
         emit(1, "cannot upload a video frame to the GPU");
+        av_free(q); // a frame that could not be mapped is not asked about again
+    }
     return ok;
 }
 
 static void unmap_frame(pl_gpu gpu, struct pl_frame *frame, const struct pl_source_frame *src)
 {
+    struct queued *q = src->frame_data;
+#if defined(__APPLE__)
+    if (q->vt) {
+        vt_retire(q->g, q->vt);
+        memset(frame, 0, sizeof(*frame));
+        av_free(q);
+        return;
+    }
+#endif
     pl_unmap_avframe(gpu, frame);
+    av_free(q);
 }
 
 static void discard_frame(const struct pl_source_frame *src)
 {
-    AVFrame *frame = src->frame_data;
-    av_frame_free(&frame);
+    struct queued *q = src->frame_data;
+    av_frame_free(&q->frame);
+    av_free(q);
 }
 
 struct pull_ctx {
     bsv_pull_fn pull;
     void *user;
-    bool ignore_dovi;
+    bsv_gpu *g;
 };
 
 static enum pl_queue_status pull_frame(struct pl_source_frame *out, const struct pl_queue_params *params)
@@ -3277,23 +3520,31 @@ static enum pl_queue_status pull_frame(struct pl_source_frame *out, const struct
     struct pull_ctx *ctx = params->priv;
     struct bsv_frame f = { 0 };
     switch (ctx->pull(ctx->user, &f)) {
-    case BSV_PULL_FRAME:
+    case BSV_PULL_FRAME: {
         // Without its RPU the frame is what its base layer says: HDR10 with the stream's own
         // mastering metadata, HLG or SDR.
-        if (ctx->ignore_dovi) {
+        if (ctx->g->ignore_dovi) {
             av_frame_remove_side_data(f.avframe, AV_FRAME_DATA_DOVI_METADATA);
             av_frame_remove_side_data(f.avframe, AV_FRAME_DATA_DOVI_RPU_BUFFER);
         }
+        struct queued *q = av_mallocz(sizeof(*q));
+        if (!q) {
+            bsv_frame_free(f.avframe);
+            return PL_QUEUE_ERR;
+        }
+        q->frame = f.avframe;
+        q->g = ctx->g;
         *out = (struct pl_source_frame) {
             .pts = f.pts,
             .duration = f.duration,
             .first_field = pl_field_from_avframe(f.avframe),
-            .frame_data = f.avframe,
+            .frame_data = q,
             .map = map_frame,
             .unmap = unmap_frame,
             .discard = discard_frame,
         };
         return PL_QUEUE_OK;
+    }
     case BSV_PULL_EOF:
         return PL_QUEUE_EOF;
     default:
@@ -3413,13 +3664,37 @@ static bool brought_down(const struct pl_rect2df *src, pl_rotation rotation, con
     return sw > 0 && sh > 0 && dw > 1.3f * sw && dh > 1.3f * sh && dw < 2 * sw && dh < 2 * sh;
 }
 
+// How far the display's refreshes for one picture may be from a whole number, as a share of
+// that number, for pictures still to be shown whole. Half a part in a hundred takes in film
+// at 23.976 on 120 Hz (5.005 refreshes each) and television at 59.94 on 60 Hz, where the
+// places slip by one refresh every forty seconds or so; wider than that, slips come every
+// few seconds and are easier on the eye mixed.
+#define WHOLE_WITHIN 0.005
+
+// Whether a refresh that two pictures share shows one of them alone. Mixed, the two are seen
+// through each other for that refresh: right where no whole number of refreshes fits a
+// picture (24 frames on 60 Hz), since each is then on screen for its true length; but
+// where a whole number fits, every picture can have its refreshes to itself.
+static bool shown_whole(const struct pl_render_params *params, double refreshes)
+{
+    // Without a mixer the renderer draws one of the two anyway, and takes the nearer in
+    // time, which is the later picture for up to half its length before it is due.
+    if (!params->frame_mixer)
+        return true;
+    double whole = round(refreshes);
+    return whole >= 1 && fabs(refreshes - whole) <= whole * WHOLE_WITHIN;
+}
+
 int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target *target,
                    bsv_pull_fn pull, void *user, struct bsv_render_stats *stats)
 {
     memset(stats, 0, sizeof(*stats));
     const struct pl_render_params *params = &g->opts->params;
+#if defined(__APPLE__)
+    vt_release_retired(g, false);
+#endif
 
-    struct pull_ctx ctx = { pull, user, g->ignore_dovi };
+    struct pull_ctx ctx = { pull, user, g };
     struct pl_frame_mix mix = { 0 };
     enum pl_queue_status status = pl_queue_update(g->queue, &mix, pl_queue_params(
         .pts = pts,
@@ -3431,6 +3706,13 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         // they meet on every frame, so the picture ran at 24 and left the sound behind by a
         // millisecond a second.
         .drift_compensation = 0,
+        // Where there is a picture for every refresh the queue would hand over the one
+        // nearest in time, by itself. That one changes back and forth for as long as the
+        // pictures fall due about halfway through a refresh, which with the sound's clock
+        // a few parts in a million off the display's lasts for seconds: one picture shown
+        // twice, the next not at all, and again. Asked never to do so, it gives both
+        // neighbours, and the choice between them is made below, where it holds.
+        .interpolation_threshold = -1,
         .get_frame = pull_frame,
         .priv = &ctx,
     ));
@@ -3438,6 +3720,42 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         return BSV_RENDER_ERROR;
     if (!mix.num_frames)
         return status == PL_QUEUE_EOF ? BSV_RENDER_EOF : BSV_RENDER_WAIT;
+
+    // Two pictures: the one due before this refresh begins, and the next. The queue gives
+    // their times in pictures, by its own count of how long one lasts.
+    const struct pl_frame *whole_frame;
+    uint64_t whole_signature;
+    const double whole_at = 0;
+    double pictures_a_second = pl_queue_estimate_fps(g->queue);
+    // Asked for the same moment again: the film is paused. A picture that stands is never
+    // two seen through each other.
+    bool still = pts == g->asked_for;
+    g->asked_for = pts;
+    if (mix.num_frames == 2 && pictures_a_second > 0 && vsync > 0) {
+        // In seconds of the film: how long a picture lasts, and until the next is due. The
+        // first is the queue's count over many pictures, not the distance between these
+        // two: a Matroska file gives its times in whole milliseconds, 41 here and 42 there.
+        double apart = 1.0 / pictures_a_second;
+        double until = mix.timestamps[1] / pictures_a_second;
+        if (still || shown_whole(params, apart / vsync)) {
+            // The share of this refresh the later one is due for.
+            double later = 1.0 - until / vsync;
+            bool next = false;
+            if (later > 0) {
+                // The one due for most of the refresh. Near half each, what was chosen the
+                // last time stands: the two taking turns would give one picture a refresh
+                // more and the next a refresh less.
+                next = later > (g->took_later ? 0.4 : 0.6);
+                g->took_later = next;
+            }
+            whole_frame = mix.frames[next];
+            whole_signature = mix.signatures[next];
+            mix.frames = &whole_frame;
+            mix.signatures = &whole_signature;
+            mix.timestamps = &whole_at;
+            mix.num_frames = 1;
+        }
+    }
 
     const struct pl_frame *ref = pl_frame_mix_current(&mix);
     if (!ref)
@@ -3554,6 +3872,9 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     if (!pl_swapchain_submit_frame(g->sw))
         ok = false;
     pl_swapchain_swap_buffers(g->sw);
+#if defined(__APPLE__)
+    bsv_vt_tidy(g->vt);
+#endif
 
     if (!ok)
         return BSV_RENDER_ERROR;

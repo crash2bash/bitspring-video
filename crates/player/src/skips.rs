@@ -772,7 +772,10 @@ impl Skips {
             Some(before) if (position - before).abs() <= JUMP => {}
             _ => self.played_from = position,
         }
-        if mode != Mode::Auto || status.paused || status.ended {
+        // Nothing by itself while the film stands, paused or held for the display: going
+        // on to the next file then would set it playing to a screen that is still dark.
+        // Once it plays again this is looked at afresh.
+        if mode != Mode::Auto || status.stands() || status.ended {
             return None;
         }
         // Skipped by itself only when played into from before it, even if it was found a
@@ -1006,6 +1009,51 @@ mod tests {
             end: None,
             title: title.into(),
         }
+    }
+
+    #[test]
+    fn nothing_is_skipped_by_itself_while_the_film_stands() {
+        let info = bsv_engine::MediaInfo {
+            width: 1920,
+            height: 1080,
+            pixel_aspect: 1.0,
+            bit_depth: 8,
+            fps: 24.0,
+            duration: 1420.0,
+            codec: "h264".into(),
+            pixel_format: "yuv420p".into(),
+            hardware: false,
+            primaries: bsv_display::policy::Primaries::Bt709,
+            transfer: bsv_display::policy::SourceTransfer::Sdr,
+            mastering_nits: None,
+            max_cll: None,
+            max_fall: None,
+            dolby_vision: None,
+        };
+        let mut status = crate::playback::Status {
+            info: Some(info),
+            chapters: vec![
+                chapter(0.0, "Avant Title"),
+                chapter(20.0, "Opening"),
+                chapter(110.0, "A Part"),
+            ],
+            position: 19.5,
+            ..Default::default()
+        };
+        let mut skips = Skips::new("/nowhere/film.mkv", PathBuf::from("/nowhere"));
+        let mut look = |status: &crate::playback::Status| skips.tick(status, &[], true, Mode::Auto);
+        assert_eq!(look(&status), None);
+        // Played into the opening, and held there for the display: it waits.
+        status.position = 20.5;
+        status.held = true;
+        assert_eq!(look(&status), None);
+        // Paused by the user meanwhile, and let go by the display: it waits still.
+        status.paused = true;
+        status.held = false;
+        assert_eq!(look(&status), None);
+        // Playing again, it is skipped as it would have been.
+        status.paused = false;
+        assert_eq!(look(&status), Some(Action::Seek(110.0)));
     }
 
     #[test]

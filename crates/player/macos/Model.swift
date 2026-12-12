@@ -120,12 +120,17 @@ struct SettingsInfo: Codable, Equatable {
     var reportedPeak: Double
     /// "high", "balanced", "fast".
     var quality: String
+    /// What the film playing is drawn at, when that is less than `quality`: the GPU kept
+    /// missing refreshes of the display at what was chosen.
+    var qualityNow: String?
     /// "off", "faithful", "restoring": a neural network doubles pictures smaller than the window.
     var upscaling: String
     /// "off", "fast", "neural": a frame is made between every two; and which this build can do.
     var interpolation: String
     var interpolations: [String]
     var hardwareDecoding: Bool
+    /// In full screen the display runs at a whole multiple of the film's frame rate.
+    var matchRefresh: Bool
     /// A file that is both Dolby Vision and a plain signal is played as Dolby Vision.
     var dolbyVision: Bool
     var subtitleScale: Double
@@ -173,7 +178,7 @@ struct SettingsInfo: Codable, Equatable {
     }
 
     static let standard = SettingsInfo(
-        displayPeak: nil, reportedPeak: 0, quality: "high", upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, dolbyVision: true,
+        displayPeak: nil, reportedPeak: 0, quality: "high", qualityNow: nil, upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, matchRefresh: false, dolbyVision: true,
         subtitleScale: 1,
         subtitleNits: 203, subtitleColor: "white", subtitleBackground: "outline", subtitleHeight: 0, subtitleInBars: true,
         pictureBrightness: 0, pictureContrast: 0, pictureSaturation: 0, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,

@@ -5,7 +5,9 @@
 //! is true right now: whether HDR output is switched on and how much headroom there is.
 
 pub mod edid;
+mod modes;
 pub mod policy;
+pub mod rate;
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -13,6 +15,7 @@ mod macos;
 mod windows;
 
 pub use edid::Edid;
+pub use modes::{RateSwitch, Restored};
 
 /// Whether HDR can reach this display right now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

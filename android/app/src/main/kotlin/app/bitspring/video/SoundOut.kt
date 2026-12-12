@@ -100,12 +100,40 @@ object SoundOut {
         return outputs().any { encoding in it.encodings }
     }
 
-    /** The most bytes a second such a stream can run to: the track's buffer is sized from it. */
-    private fun bytesASecond(encoding: Int): Int = when (encoding) {
-        AudioFormat.ENCODING_AC3 -> 80_000
-        AudioFormat.ENCODING_E_AC3, AudioFormat.ENCODING_E_AC3_JOC -> 768_000
-        else -> 768_000
+    /**
+     * The buffer of a track for such a stream, in bytes. Before Android 12 a track handed a
+     * stream undecoded starts only once its buffer is full, and the core reads no more than a
+     * second and a half or so ahead of a clock that has not started: a buffer that holds more
+     * of the stream than that never starts, and the film stands still. So it is sized for
+     * what streams carry, not for the most they could: a quarter of a second of Dolby Digital
+     * at its highest rate (640 kb/s); half a second of Dolby Digital Plus at 768 kb/s, the
+     * usual rate of Dolby Atmos, which is a second at 384 kb/s, the usual rate of 5.1. Faster
+     * streams get less time in it, as much as other players give them.
+     */
+    private fun encodedBuffer(encoding: Int): Int = when (encoding) {
+        AudioFormat.ENCODING_AC3 -> 20_000
+        else -> 48_000
     }
+
+    /** The channel counts a track is opened with, in the order tried. */
+    private fun counts(encoding: Int, channels: Int): List<Int> = when {
+        encoding == AudioFormat.ENCODING_PCM_FLOAT -> listOf(channels)
+        // A stream with Atmos is objects, not channels: it is offered as the widest bed the
+        // output takes.
+        encoding == AudioFormat.ENCODING_E_AC3_JOC -> listOf(8, 6)
+        channels in 3..5 -> listOf(6)
+        channels == 7 -> listOf(8)
+        else -> listOf(channels)
+    }
+
+    /**
+     * Whether what is connected says now that it takes this stream undecoded, in a form
+     * [open] would offer it in. Opens nothing: cheap enough to ask every few seconds.
+     */
+    @JvmStatic
+    @Synchronized
+    fun accepts(encoding: Int, sampleRate: Int, channels: Int): Boolean =
+        counts(encoding, channels).any { takes(encoding, sampleRate, it) }
 
     /**
      * Open the track. [encoding] is AudioFormat's number: ENCODING_PCM_FLOAT for decoded
@@ -120,16 +148,7 @@ object SoundOut {
         track?.release()
         track = null
         val plain = encoding == AudioFormat.ENCODING_PCM_FLOAT
-        // A stream with Atmos is objects, not channels: it is offered as the widest bed the
-        // output takes.
-        val counts = when {
-            plain -> listOf(channels)
-            encoding == AudioFormat.ENCODING_E_AC3_JOC -> listOf(8, 6)
-            channels in 3..5 -> listOf(6)
-            channels == 7 -> listOf(8)
-            else -> listOf(channels)
-        }
-        for (count in counts) {
+        for (count in counts(encoding, channels)) {
             if (!plain && !force && !takes(encoding, sampleRate, count)) continue
             val made = try {
                 val wanted = format(encoding, sampleRate, count)
@@ -140,7 +159,7 @@ object SoundOut {
                         AudioTrack.getMinBufferSize(sampleRate, mask(count), encoding),
                     )
                 } else {
-                    bytesASecond(encoding) / 4
+                    encodedBuffer(encoding)
                 }
                 AudioTrack.Builder()
                     .setAudioAttributes(attributes)

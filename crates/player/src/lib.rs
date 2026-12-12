@@ -10,6 +10,7 @@
 #[cfg(any(target_os = "macos", windows))]
 pub mod app;
 pub mod chapters;
+pub mod ease;
 pub mod glance;
 pub mod history;
 pub mod keys;
@@ -17,10 +18,12 @@ pub mod language;
 pub mod launch;
 #[cfg(any(target_os = "macos", windows, target_os = "android"))]
 pub mod levels;
+pub mod pace;
 #[cfg(any(target_os = "macos", windows, target_os = "android"))]
 pub mod playback;
 pub mod prefs;
 pub mod queue;
+pub mod refresh;
 pub mod report;
 pub mod share;
 pub mod sharing;
@@ -28,6 +31,7 @@ pub mod sidecars;
 #[cfg(any(target_os = "macos", windows, target_os = "android"))]
 pub mod skips;
 pub mod sleep;
+pub mod standing;
 pub mod steps;
 pub mod strain;
 pub mod stream;

@@ -42,8 +42,11 @@ pub fn display(d: &Display) -> String {
         .unwrap_or_default();
     let builtin = if d.builtin { ", built-in" } else { "" };
     out += &format!(
-        "{} ({}x{} @ {:.0} Hz{connection}{builtin})\n",
-        d.name, d.width, d.height, d.refresh_hz
+        "{} ({}x{} @ {} Hz{connection}{builtin})\n",
+        d.name,
+        d.width,
+        d.height,
+        crate::refresh::hz(d.refresh_hz)
     );
 
     let hdr = match d.hdr {

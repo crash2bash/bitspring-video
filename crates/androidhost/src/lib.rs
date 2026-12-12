@@ -828,7 +828,9 @@ impl Host {
                 self.sent_fade = sleep.fade;
             }
             if sleep.pause {
-                session.player.send(Command::TogglePause);
+                // Not the key that pauses and plays: if the user has just paused, and that
+                // is not known here yet, a second press would set the film playing.
+                session.player.send(Command::Pause);
                 let line = "Sleep:   the time is up: paused".to_string();
                 say(&line);
             }
@@ -852,6 +854,7 @@ impl Host {
                         .filter(|_| self.prefs.level_loudness),
                     level_measuring: self.prefs.level_loudness && session.leveller.measuring(),
                     sleep: self.sleep.state(status.position, length),
+                    // The display's rate is not changed for a film here.
                 }),
                 display: &shown,
                 reported_peak: self.display.luminance.peak_nits,

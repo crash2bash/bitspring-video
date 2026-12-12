@@ -34,12 +34,22 @@ use bsv_display::policy::{HdrMode, Output, plan};
 use crate::language;
 use crate::sidecars::{self, Sidecar};
 use crate::strain::Verdict;
+use crate::standing::{Standing, Turn};
 use bsv_engine::{
     Adjustment, AudioDecoder, AudioInfo, Between, Chapter, Decoded, Frame, Gpu, Home,
     Interpolation, Interpolator, Loopback, MediaInfo, Packet, Pull, Quality, Read, RenderStats,
     RenderStatus, Source, Still, SubtitleDecoder, SubtitleEvent, SubtitleKind, SubtitleStyle,
     Tempo, Track, TrackKind, Upscaler, VideoDecoder,
 };
+
+/// A rendering quality by the name the settings know it by.
+pub fn quality_name(quality: Quality) -> &'static str {
+    match quality {
+        Quality::High => "high",
+        Quality::Balanced => "balanced",
+        Quality::Fast => "fast",
+    }
+}
 
 /// Decoded frames waiting for the renderer. A 4K 10-bit frame is about 25 MB.
 const FRAMES_AHEAD: usize = 8;
@@ -168,7 +178,18 @@ pub enum Command {
     Resize(u32, u32),
     /// Pixels per unit of the application's panel (Windows, composed into an application).
     Scale(f32),
+    /// The user's pause, set or lifted. A film that is held as well stays still when it
+    /// is lifted, until the hold is over.
     TogglePause,
+    /// Paused, whatever it was: for what pauses by itself (the sleep timer), which may
+    /// only know late whether the user has paused already and must not undo that. Said
+    /// of a film that is paused it changes nothing.
+    Pause,
+    /// Hold the film still, picture and sound, while the display changes its refresh rate
+    /// and shows nothing (`true`), or let it go again (`false`). This is no pause: what
+    /// the user has asked for is left as it is, and is what the film does once let go.
+    /// Said twice it is done once.
+    HoldForDisplay(bool),
     SeekBy(f64),
     SeekTo(f64),
     /// The window is on this display now, or the display's state changed.
@@ -239,7 +260,11 @@ pub struct Sound {
 #[derive(Clone, Default)]
 pub struct Status {
     pub position: f64,
+    /// The user has it paused. A film can stand still without that: see [`held`](Self::held).
     pub paused: bool,
+    /// It is held still for the display ([`Command::HoldForDisplay`]), whether paused or
+    /// not, and plays on by itself when let go unless it is paused.
+    pub held: bool,
     pub ended: bool,
     pub info: Option<MediaInfo>,
     pub stats: RenderStats,
@@ -287,12 +312,23 @@ pub struct Status {
     /// The upscaling network was switched off for this file: with it the GPU went on missing
     /// refreshes (see `strain`).
     pub upscaling_slow: bool,
+    /// The quality this film is drawn at, when that is lower than the one asked for: the
+    /// GPU kept missing refreshes at the one asked for.
+    pub eased: Option<Quality>,
     /// A stream is waiting for data that has not been downloaded yet: to open, to show the
     /// first picture after a seek, or to go on from where the picture ran dry. Playback is
     /// neither paused nor failed, and goes on by itself when the data arrives.
     pub waiting: bool,
     /// Set when playback cannot go on; the thread has stopped.
     pub error: Option<String>,
+}
+
+impl Status {
+    /// The film's time is not running because it is paused or held: for whoever has to
+    /// know that it really stands, and not what the user asked for.
+    pub fn stands(&self) -> bool {
+        self.paused || self.held
+    }
 }
 
 pub struct Player {
@@ -306,6 +342,8 @@ pub struct Player {
     thumbnails: Option<std::path::PathBuf>,
     /// Set when the player is being closed: a stream's read that is waiting gives up.
     gone: Arc<AtomicBool>,
+    /// Set while the display is changing its rate (see [`Player::display_changing`]).
+    away: Arc<AtomicBool>,
     /// When a stream began to be opened; `None` for a file.
     stream_since: Option<Instant>,
 }
@@ -504,12 +542,15 @@ impl Player {
         }
         let stream_since = options.opened.file().is_none().then(Instant::now);
         let gone = Arc::new(AtomicBool::new(false));
+        let away = Arc::new(AtomicBool::new(false));
         let shared = status.clone();
-        let closing = gone.clone();
+        // What the render thread is told without a command: that the player is closing,
+        // and that the display is changing its rate.
+        let told = (gone.clone(), away.clone());
         let thread = thread::Builder::new()
             .name("render".into())
             .spawn(move || {
-                if let Err(e) = render_loop(target, size, display, options, rx, &shared, closing) {
+                if let Err(e) = render_loop(target, size, display, options, rx, &shared, told) {
                     shared.lock().unwrap().error = Some(e.to_string());
                 }
             })
@@ -522,8 +563,16 @@ impl Player {
             stills_thread,
             thumbnails,
             gone,
+            away,
             stream_since,
         }
+    }
+
+    /// The display is about to change its refresh rate, and goes dark while it does: the
+    /// refreshes that pass until [`Command::Display`] tells of the new rate are not counted
+    /// as pictures drawn late ([`Status::late`]).
+    pub fn display_changing(&self) {
+        self.away.store(true, Ordering::Relaxed);
     }
 
     pub fn send(&self, command: Command) {
@@ -759,6 +808,14 @@ struct Shared {
     /// The output was offered one and would not have it: not offered again for this file,
     /// or every seek would stop the sound to ask.
     pass_on_refused: AtomicBool,
+    /// The refusal came from the output saying it takes no such stream, which it may say
+    /// otherwise later (see [`offer_again`]), not from its losing the stream again and again.
+    pass_on_retry: AtomicBool,
+    /// An output that took the stream undecoded was lost, most likely to the television
+    /// renegotiating HDMI for a new refresh rate or HDR: until this moment (in milliseconds
+    /// since `began`; 0 for none) an output opened may wait for what is connected to say again
+    /// that it takes the stream (see [`PASS_ON_SETTLING`]).
+    pass_on_settling_until: AtomicU64,
     /// The seek the reading thread has got to: behind `generation` while a newer one is on
     /// its way to it.
     reading_for: AtomicU64,
@@ -785,6 +842,8 @@ impl Shared {
             clear_speech: AtomicBool::new(false),
             pass_on: AtomicBool::new(false),
             pass_on_refused: AtomicBool::new(false),
+            pass_on_retry: AtomicBool::new(false),
+            pass_on_settling_until: AtomicU64::new(0),
             reading_for: AtomicU64::new(0),
             reading_since: AtomicU64::new(0),
             read_out: AtomicBool::new(false),
@@ -982,6 +1041,10 @@ enum FromReader {
     Device(SoundSetup),
     /// The chosen output went away while playing.
     DeviceLost,
+    /// The output takes the stream undecoded again, which it would not before: the sound is
+    /// to be opened again, to hand it on. (Only Android's output hands a stream on.)
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    PassOnAgain,
     /// A font that came with a subtitle file.
     Font { name: String, data: Vec<u8> },
 }
@@ -1040,6 +1103,8 @@ struct SoundPath {
     units_bytes: usize,
     /// Where a packet without a time of its own belongs: after the one before it.
     next_pts: f64,
+    /// When the output was opened.
+    opened: Instant,
 }
 
 /// One packet of a stream handed on undecoded.
@@ -1175,6 +1240,7 @@ impl SoundPath {
             units_held: 0.0,
             units_bytes: 0,
             next_pts: 0.0,
+            opened: Instant::now(),
         })
     }
 
@@ -1186,14 +1252,50 @@ impl SoundPath {
             return None;
         }
         let force = bsv_audio::android::forced();
-        for encoding in passable(track) {
-            let rate = track.sample_rate;
-            match AudioOutput::open_encoded(encoding, rate, track.channels as u16, force) {
-                Ok(output) => return Some(output),
-                Err(e) => eprintln!("[info] sound: {e}: decoded here instead"),
+        // Just after the television renegotiated HDMI, it says for a moment that it takes no
+        // such stream: asked again until it does, or until it has had time enough to.
+        let began = Instant::now();
+        let until = shared.pass_on_settling_until.swap(0, Ordering::Relaxed);
+        let now = shared.began.elapsed().as_millis() as u64;
+        let patience = Duration::from_millis(until.saturating_sub(now));
+        loop {
+            let mut refused = Vec::new();
+            for encoding in passable(track) {
+                let rate = track.sample_rate;
+                match AudioOutput::open_encoded(encoding, rate, track.channels as u16, force) {
+                    Ok(output) => {
+                        if !patience.is_zero() {
+                            eprintln!(
+                                "[info] sound: the output takes {} again after {:.1} s",
+                                encoding.name(),
+                                began.elapsed().as_secs_f64()
+                            );
+                        }
+                        return Some(output);
+                    }
+                    Err(e) => refused.push(e),
+                }
+            }
+            if began.elapsed() >= patience || shared.quit.load(Ordering::Relaxed) {
+                for e in refused {
+                    eprintln!("[info] sound: {e}: decoded here instead");
+                }
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+            // Night sound or another speed asked for meanwhile, or handing on turned off:
+            // decoded here, as asked, and not because the output refused.
+            if !would_pass_on(track, shared) {
+                return None;
             }
         }
         shared.pass_on_refused.store(true, Ordering::Relaxed);
+        // Asked again later only when the output said it takes no such stream: one that says
+        // it does and then will not open would be opened again and again for nothing.
+        let says_no = !passable(track).into_iter().any(|encoding| {
+            bsv_audio::android::accepts(encoding, track.sample_rate, track.channels as u16)
+        });
+        shared.pass_on_retry.store(says_no, Ordering::Relaxed);
         None
     }
 
@@ -1299,7 +1401,9 @@ impl SoundPath {
             let room = self.units_held <= SOUND_WAITING
                 && self.units.len() <= UNITS_WAITING
                 && self.units_bytes <= UNITS_BYTES_WAITING;
-            if room || shared.stale(generation) {
+            // An output that has gone will make no room: the reading thread goes back to say
+            // so, and the sound is opened again.
+            if room || shared.stale(generation) || self.output.lost() {
                 return Ok(());
             }
             thread::sleep(Duration::from_millis(2));
@@ -1462,7 +1566,8 @@ fn queue(
     waiting.extend(data);
     loop {
         settle(output, silence, waiting);
-        if waiting.len() <= limit {
+        // An output that has gone will make no room: see `SoundPath::feed`.
+        if waiting.len() <= limit || output.lost() {
             return true;
         }
         if shared.stale(generation) {
@@ -1654,6 +1759,129 @@ fn take_sound(
 /// file next to the video when there is one. That file is read as fast as its sound is
 /// played, whatever the video's packets are doing: the picture follows the sound's clock, so
 /// the sound may never wait for the picture.
+/// An output for a stream handed on undecoded that is lost this soon after it was opened has
+/// hardly played it; when that happens [`QUICK_LOSSES`] times in a row, the stream is decoded
+/// here instead, for the rest of the film.
+const QUICK_LOSS: Duration = Duration::from_secs(15);
+const QUICK_LOSSES: u32 = 2;
+/// How long the output opened after one that took a stream undecoded was lost may wait for
+/// what is connected to take the stream again, before the stream is decoded here instead.
+/// The picture is still meanwhile, as it is anyway while the television changes over.
+const PASS_ON_SETTLING: Duration = Duration::from_secs(5);
+
+/// Tell the player, once for each output, that the sound's output has gone (or stopped taking
+/// sound), so that it opens the sound again. Asked wherever the reading thread waits as well
+/// as between reads: while the clock stands still for want of sound, the reading thread waits
+/// for room for the video, and that never comes.
+fn tell_if_lost(
+    sound: &Option<SoundPath>,
+    told: &mut bool,
+    quick_losses: &mut u32,
+    news: &Sender<FromReader>,
+    shared: &Shared,
+) {
+    let Some(path) = sound.as_ref().filter(|path| !*told && path.output.lost()) else {
+        // One that has played a while ends a run of quick losses, whatever replaces it later.
+        if sound
+            .as_ref()
+            .is_some_and(|path| path.passed_on && path.opened.elapsed() >= QUICK_LOSS)
+        {
+            *quick_losses = 0;
+        }
+        return;
+    };
+    *told = true;
+    if path.passed_on {
+        if path.opened.elapsed() < QUICK_LOSS {
+            *quick_losses += 1;
+        } else {
+            *quick_losses = 0;
+        }
+        if *quick_losses >= QUICK_LOSSES {
+            eprintln!(
+                "[warn] sound: the output keeps losing the stream handed on: decoded here instead"
+            );
+            shared.pass_on_refused.store(true, Ordering::Relaxed);
+            shared.pass_on_retry.store(false, Ordering::Relaxed);
+        } else {
+            let until = shared.began.elapsed() + PASS_ON_SETTLING;
+            shared
+                .pass_on_settling_until
+                .store(until.as_millis() as u64, Ordering::Relaxed);
+        }
+    }
+    let _ = news.send(FromReader::DeviceLost);
+}
+
+/// How often a stream decoded because the output would not take it undecoded asks whether
+/// it would now, and how many times in one film the sound is opened again on a yes: an
+/// output that says yes and then will not open (or loses the stream at once) is not asked
+/// for ever, each time stopping the sound.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const ASK_AGAIN: Duration = Duration::from_secs(2);
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const OFFERS_AGAIN: u32 = 3;
+
+/// While the stream is decoded here only because the output said it took no such stream, ask
+/// it now and then whether it does now (a receiver switched on late, HDMI that took longer
+/// than [`PASS_ON_SETTLING`] to settle); on a yes, have the sound opened again to hand it on.
+/// The no it said is the starting point: a yes is a change.
+/// `asked`: when it was last asked; `offered`: how often the sound was opened again so.
+#[cfg(target_os = "android")]
+fn offer_again(
+    sound: &Option<SoundPath>,
+    from: &Source,
+    asked: &mut Option<Instant>,
+    offered: &mut u32,
+    news: &Sender<FromReader>,
+    shared: &Shared,
+) {
+    let refused = shared.pass_on_refused.load(Ordering::Relaxed)
+        && shared.pass_on_retry.load(Ordering::Relaxed);
+    // Not while the silence before a track that begins after the picture is still going out:
+    // a stream handed on cannot be given that, and the picture would jump to where it begins.
+    let decoded = sound
+        .as_ref()
+        .is_some_and(|path| !path.passed_on && path.silence == 0);
+    if !refused || !decoded || *offered >= OFFERS_AGAIN {
+        *asked = None;
+        return;
+    }
+    // From the moment of the refusal: the output said no then.
+    let Some(last) = *asked else {
+        *asked = Some(Instant::now());
+        return;
+    };
+    if last.elapsed() < ASK_AGAIN {
+        return;
+    }
+    *asked = Some(Instant::now());
+    // Would it be handed on at all, the refusal aside: the user lets it, and nothing is asked
+    // of the sound that only decoding can do.
+    let allowed = shared.pass_on.load(Ordering::Relaxed)
+        && !shared.night.load(Ordering::Relaxed)
+        && (shared.speed() - 1.0).abs() < 1e-3;
+    let Some(track) = from.audio_info().filter(|_| allowed) else {
+        return;
+    };
+    let rate = track.sample_rate;
+    let Some(encoding) = passable(&track)
+        .into_iter()
+        .find(|&encoding| bsv_audio::android::accepts(encoding, rate, track.channels as u16))
+    else {
+        return;
+    };
+    eprintln!(
+        "[info] sound: the output takes {} again: handed on from here",
+        encoding.name()
+    );
+    *offered += 1;
+    *asked = None;
+    shared.pass_on_refused.store(false, Ordering::Relaxed);
+    shared.pass_on_retry.store(false, Ordering::Relaxed);
+    let _ = news.send(FromReader::PassOnAgain);
+}
+
 fn tend(
     sound: &mut Option<SoundPath>,
     outside: &mut Option<Outside>,
@@ -1867,6 +2095,11 @@ fn read_loop(mut source: Source, reading: Reading) {
     let mut idle = false; // at the end of the file, or after an error: wait for a seek
     // The output's going away has been told: once for each device.
     let mut lost_told = false;
+    // Outputs for a stream handed on that were lost soon after opening, one after the other.
+    let mut quick_losses = 0u32;
+    // Asking a refusing output again whether it takes the stream undecoded (see `offer_again`).
+    #[cfg(target_os = "android")]
+    let (mut pass_on_asked, mut pass_on_offered) = (None::<Instant>, 0u32);
     let mut subtitles = open_subtitles(&source, generation, &news);
     let mut subtitles2 = open_second_subtitles(&source, generation, &news);
 
@@ -1877,10 +2110,16 @@ fn read_loop(mut source: Source, reading: Reading) {
         shared.read_out.store(idle, Ordering::Relaxed);
         // Sound held back while the device was full moves on with every packet read.
         tend(&mut sound, &mut outside, start, generation, &shared);
-        if !lost_told && sound.as_ref().is_some_and(|path| path.output.lost()) {
-            let _ = news.send(FromReader::DeviceLost);
-            lost_told = true;
-        }
+        tell_if_lost(&sound, &mut lost_told, &mut quick_losses, &news, &shared);
+        #[cfg(target_os = "android")]
+        offer_again(
+            &sound,
+            outside.as_ref().map_or(&source, |file| &file.source),
+            &mut pass_on_asked,
+            &mut pass_on_offered,
+            &news,
+            &shared,
+        );
         let command = if idle {
             // Nothing left to read of the video, but the end of the sound may still be
             // waiting, and a sound file goes on being read.
@@ -2110,7 +2349,8 @@ fn read_loop(mut source: Source, reading: Reading) {
         let failed = match shared.timed(|| source.read()) {
             Ok(Read::Video(packet)) => {
                 video.push(packet, generation, &shared, || {
-                    tend(&mut sound, &mut outside, start, generation, &shared)
+                    tend(&mut sound, &mut outside, start, generation, &shared);
+                    tell_if_lost(&sound, &mut lost_told, &mut quick_losses, &news, &shared);
                 });
                 None
             }
@@ -2495,7 +2735,7 @@ fn render_loop(
     options: Options,
     commands: Receiver<Command>,
     status: &Mutex<Status>,
-    gone: Arc<AtomicBool>,
+    (gone, away): (Arc<AtomicBool>, Arc<AtomicBool>),
 ) -> Result<(), bsv_engine::Error> {
     let mut gpu = match target {
         // SAFETY: `Player::start`'s caller keeps the layer (or window) alive until this thread is joined.
@@ -2707,7 +2947,8 @@ fn render_loop(
     let mut mode = options.mode;
     let mut output = plan(&display, &info.source(), mode);
     let mut generation = 0u64;
-    let mut paused = false;
+    // Paused by the user, held for the display, or both: time stands while either is so.
+    let mut standing = Standing::default();
     let mut ended = false;
     // After opening or seeking, time stands still until the first picture is on screen.
     let mut waiting_for_picture = true;
@@ -2729,9 +2970,20 @@ fn render_loop(
     // The second being counted had a pause or a wait for data in it.
     let mut held = false;
     let mut late_before = 0u64;
+    // The quality pictures are drawn at, which is lower than the one asked for (`eased`)
+    // once the GPU has kept missing refreshes at it.
+    let mut drawn_at = options.quality;
+    let mut eased: Option<Quality> = None;
+    let mut keeping_up = crate::ease::KeepingUp::default();
+    // While the display changes its rate (see `Player::display_changing`): since when, and
+    // how many refreshes running have come one after another again.
+    let mut unsettled: Option<(Instant, u32)> = None;
     let mut failures = 0u32;
     // The time the last picture was drawn for.
     let mut drawn_for = f64::MIN;
+    // That time goes on by one refresh of the display at a time, steered by the clock.
+    #[cfg(not(target_os = "android"))]
+    let mut pacer = crate::pace::Pacer::default();
     // When the sound belonging to the last picture is over.
     let mut over_at: Option<Instant> = None;
     let mut result = Ok(());
@@ -2795,8 +3047,7 @@ fn render_loop(
                 #[cfg(not(windows))]
                 Ok(Command::Scale(_)) => {}
                 Ok(Command::Step(step)) => {
-                    if !paused {
-                        paused = true;
+                    if standing.pause() == Turn::Stops {
                         timeline.hold();
                     }
                     let frame = if info.fps > 1.0 {
@@ -2832,6 +3083,7 @@ fn render_loop(
                     if wanted != shared.pass_on.swap(wanted, Ordering::Relaxed) {
                         // Asked for again, the output is offered the stream again.
                         shared.pass_on_refused.store(false, Ordering::Relaxed);
+                        shared.pass_on_retry.store(false, Ordering::Relaxed);
                         // The sound is opened again from here, the other way.
                         jump = Some((timeline.position(), None, None, None));
                     }
@@ -2845,22 +3097,31 @@ fn render_loop(
                     }
                 }
                 Ok(Command::SetSoundDevice(wanted)) => {
+                    // Where playback is, read before the reading thread lets go of the old
+                    // output and the clock it tells.
+                    let here = timeline.position();
                     let _ = reader_commands.send(ReaderCommand::Device(wanted));
                     // The sound starts again from here through the new output.
                     if sound.is_some() {
-                        jump = Some((timeline.position(), None, None, None));
+                        jump = Some((here, None, None, None));
                     }
                 }
                 Ok(Command::SetPicture(wanted)) => {
                     picture = wanted;
                     gpu.set_picture(picture.shape, picture.cut, picture.fill);
                 }
-                Ok(Command::TogglePause) => {
-                    paused = !paused;
-                    if paused {
-                        timeline.hold();
-                    } else if !waiting_for_picture && !ended && !ran_dry {
-                        timeline.run();
+                Ok(
+                    pause @ (Command::TogglePause | Command::Pause | Command::HoldForDisplay(_)),
+                ) => {
+                    let turn = match pause {
+                        Command::HoldForDisplay(held) => standing.hold(held),
+                        Command::Pause => standing.pause(),
+                        _ => standing.toggle_pause(),
+                    };
+                    match turn {
+                        Turn::Stops => timeline.hold(),
+                        Turn::Goes if !waiting_for_picture && !ended && !ran_dry => timeline.run(),
+                        Turn::Goes | Turn::Same => {}
                     }
                 }
                 Ok(seek @ (Command::SeekBy(_) | Command::SeekTo(_))) => {
@@ -2924,6 +3185,13 @@ fn render_loop(
                     }
                 }
                 Ok(Command::Display(d)) => {
+                    if (d.refresh_hz - display.refresh_hz).abs() > 0.01 {
+                        // It is back, at another rate: the pace is found anew at that.
+                        away.store(false, Ordering::Relaxed);
+                        unsettled = Some((Instant::now(), 0));
+                        #[cfg(not(target_os = "android"))]
+                        pacer.reset();
+                    }
                     display = *d;
                     output = plan(&display, &info.source(), mode);
                 }
@@ -2948,6 +3216,10 @@ fn render_loop(
                     if let Err(e) = gpu.set_options(quality, &options.renderer_options) {
                         eprintln!("[warn] {e}");
                     }
+                    // Chosen by hand: that is what is drawn, until it proves too much again.
+                    drawn_at = quality;
+                    eased = None;
+                    keeping_up.reset();
                 }
                 Ok(Command::SetInterpolation(method)) => {
                     shared
@@ -3191,6 +3463,7 @@ fn render_loop(
                     eprintln!("[warn] the sound output went away: playing through the system's");
                     pending.push_back(Command::SetSoundDevice(None));
                 }
+                FromReader::PassOnAgain => pending.push_back(Command::SetSoundDevice(None)),
             }
         }
         // Towards the level wanted at 6 dB a second: a change heard as a turn of the knob,
@@ -3226,7 +3499,7 @@ fn render_loop(
             && (packets.ahead() >= ENOUGH_TO_GO_ON || shared.read_out.load(Ordering::Relaxed))
         {
             ran_dry = false;
-            if !paused && !ended {
+            if !standing.stands() && !ended {
                 timeline.run();
             }
         }
@@ -3274,7 +3547,18 @@ fn render_loop(
         // earlier time than the last one, which the queue of frames could not go back to.
         let ahead = gpu.frames_in_line() as f64 * vsync;
         // In the film's own time, which runs `speed` times as fast as the display's.
-        let moment = (timeline.position() + ahead * speed).max(drawn_for);
+        let due = timeline.position() + ahead * speed;
+        // The clock is read at an uneven moment of each refresh: left as read, it sends a
+        // film's frame to the screen for four refreshes and the next for six. On Android
+        // the system times each picture itself.
+        #[cfg(not(target_os = "android"))]
+        let due = if timeline.held {
+            pacer.reset();
+            due
+        } else {
+            pacer.moment(due, vsync * speed)
+        };
+        let moment = due.max(drawn_for);
         let asked = Instant::now();
         // There each picture is given the moment it is due at, which depends on the speed.
         #[cfg(target_os = "android")]
@@ -3285,14 +3569,59 @@ fn render_loop(
                 stats = s;
                 // The call returns at the display's next refresh. One that took the time of
                 // two had a picture still on the GPU when its refresh came.
-                if !paused && !waiting_for_picture {
-                    let refreshes = asked.elapsed().as_secs_f64() / vsync;
-                    if refreshes > 1.7 {
-                        late += (refreshes - 0.7) as u64;
+                let refreshes = asked.elapsed().as_secs_f64() / vsync;
+                let changing = away.load(Ordering::Relaxed);
+                if changing {
+                    unsettled.get_or_insert((Instant::now(), 0));
+                }
+                if let Some((since, in_step)) = &mut unsettled {
+                    // A display changing its rate goes dark for a second or more (measured
+                    // on a 4K monitor: the change takes 0.8 s, and for two seconds after
+                    // it pictures come evenly, then unevenly again, by turns). The
+                    // refreshes that pass meanwhile are not pictures the GPU was slow
+                    // with: none is counted until three seconds after word of the new
+                    // rate, and until they come one after another again. Should no word
+                    // come, it did not change after all.
+                    *in_step = if refreshes > 1.7 { 0 } else { *in_step + 1 };
+                    let waited = since.elapsed();
+                    let settled = !changing && waited >= Duration::from_secs(3) && *in_step >= 30;
+                    if settled || waited > Duration::from_secs(8) {
+                        away.store(false, Ordering::Relaxed);
+                        unsettled = None;
+                    }
+                } else if !standing.stands() && !waiting_for_picture {
+                    let missed = if refreshes > 1.7 {
+                        (refreshes - 0.7) as u64
+                    } else {
+                        0
+                    };
+                    late += missed;
+                    // A GPU that misses a refresh for every picture is asked for less: a
+                    // film that plays evenly at "balanced" is better watched than one that
+                    // stutters at "high". For this film only, and only downwards.
+                    if keeping_up.refresh(missed as u32, 1.0 / vsync) {
+                        let lower = match drawn_at {
+                            Quality::High => Some(Quality::Balanced),
+                            Quality::Balanced => Some(Quality::Fast),
+                            Quality::Fast => None,
+                        };
+                        if let Some(lower) = lower {
+                            match gpu.set_options(lower, &options.renderer_options) {
+                                Ok(()) => {
+                                    println!(
+                                        "Quality: the GPU was missing more than one refresh in twenty: this film is drawn at \"{}\" from here",
+                                        quality_name(lower)
+                                    );
+                                    drawn_at = lower;
+                                    eased = Some(lower);
+                                }
+                                Err(e) => eprintln!("[warn] {e}"),
+                            }
+                        }
                     }
                 }
                 // A second with a pause or a wait for data in it says nothing of the GPU.
-                held |= paused || waiting_for_picture || ran_dry;
+                held |= standing.stands() || waiting_for_picture || ran_dry;
                 if s.new_picture {
                     gpu_peak.2 = gpu_peak.2.max(s.gpu_ms);
                     pictures.1 += 1;
@@ -3337,17 +3666,24 @@ fn render_loop(
                 over_at = None;
                 if waiting_for_picture {
                     waiting_for_picture = false;
-                    if !paused {
+                    if !standing.stands() {
                         timeline.run();
                     }
                 }
-                if paused {
+                if standing.stands() {
                     // The picture is not changing: no need to redraw at the display's full rate.
                     thread::sleep(Duration::from_millis(30));
                 }
             }
-            Ok((RenderStatus::Waiting, _)) => thread::sleep(Duration::from_millis(2)),
+            Ok((RenderStatus::Waiting, _)) => {
+                // No refresh went by: the next time asked for is not a step from this one.
+                #[cfg(not(target_os = "android"))]
+                pacer.reset();
+                thread::sleep(Duration::from_millis(2));
+            }
             Ok((RenderStatus::Ended, s)) => {
+                #[cfg(not(target_os = "android"))]
+                pacer.reset();
                 if s.output_transfer.is_some() {
                     stats = s;
                 }
@@ -3360,6 +3696,8 @@ fn render_loop(
                 thread::sleep(Duration::from_millis(if ended { 30 } else { 2 }));
             }
             Err(e) => {
+                #[cfg(not(target_os = "android"))]
+                pacer.reset();
                 failures += 1;
                 if failures > 30 {
                     result = Err(e);
@@ -3380,7 +3718,8 @@ fn render_loop(
 
         let mut s = status.lock().unwrap();
         s.position = timeline.position();
-        s.paused = paused;
+        s.paused = standing.paused();
+        s.held = standing.held();
         s.ended = ended;
         s.stats = stats;
         s.mode = mode;
@@ -3406,6 +3745,7 @@ fn render_loop(
         s.picture_gpu_ms = gpu_peak.1;
         s.late = late;
         s.upscaling_slow = strain.given_up();
+        s.eased = eased;
         s.waiting = ran_dry || (waiting_for_picture && read_waiting);
         if s.info.as_ref() != Some(&info) {
             s.info = Some(info.clone());

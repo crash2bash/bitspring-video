@@ -26,8 +26,76 @@ Early. What works today, on the Mac:
 - The picture follows the sound device's clock, so sound is never stretched or dropped to keep
   sync, and is drawn for the moment it will be seen rather than the moment it is drawn. Measured
   on the Mac (`scripts/sync-check.sh`): a flash within a display refresh or two of its beep
+- Each picture has its refreshes of the display to itself wherever a whole number of them
+  fits one (film at 24 or 23.976 on 120 Hz, 30 and 60 on 60 or 120, 120 on 120): the time
+  pictures are drawn for goes on by exactly one refresh at a time and the sound's clock only
+  steers it (`crates/player/src/pace.rs`). Measured on a 120 Hz display: of 669 pictures of a
+  4K film at 24 frames, 663 were on screen for five refreshes each and the rest stood in for
+  six refreshes the GPU missed, where before 491 of 548 were; 1071 of 1071 at 120 frames had
+  their one refresh. Where no whole number fits (24 on 60 Hz, 25 or 50 on 120) two
+  neighbours are still mixed for the refresh they share, each counting for the time it is due
+- On the Mac, where the settings say so (off unless asked for), a film that fills the screen
+  has the display run at a whole multiple of its frame rate, where the display has one at
+  the size it is at: 25 and 50 frames on 100 or 50 Hz, 23.976 on 119.88, 47.95 or 23.976, 24
+  on 120, 48 or 24, 29.97 and 59.94 on 119.88 or 59.94 (`crates/display/src/rate.rs`). The
+  fastest that suits and is no faster than the display runs already is taken, so nothing more
+  is asked of the cable than it carries. 120.00 is not taken for 23.976, nor 24 for it:
+  that is the one picture in a thousand this is for. The display goes back to its own rate
+  when the film ends or stops, the window leaves full screen or the player quits, and goes
+  from one rate to another directly when a film of another rate follows. The change is made
+  for this program alone, so the system undoes it even if the player is killed
+  (`crates/display/src/modes.rs`). Only the rate changes: size, scaling and HDR stay, and a
+  mode that turns out not to run at the rate it is called by, takes HDR away or will not be
+  changed to is not used again, by that film or any other, while the display's other modes
+  still are: with 100 Hz gone a film at 25 frames gets 50. What the display is made to suit
+  is the pictures shown, the film's frames at the speed it is played at: film at 24 a
+  quarter faster is 30 pictures a second, and a change of speed is decided for again. A
+  display that will not go back to its own rate is not said to be back: it is asked again
+  after two seconds and then twice as long each time, the film stopped for each asking and
+  let go at once when nothing came of it. One that the system's settings have put in
+  another mode meanwhile is left as they have it for as long as the same film plays at the
+  same speed, and HDR that changed with their mode is not held against ours. A mode is
+  remembered by the system's own number for it, so one refused at one size says nothing of
+  the same rate at another (all of this has tests, with a display stood in for, and has
+  not been seen to happen). `--displays` says what each display would be run at; a line
+  beginning `Refresh:` says what was done as a film plays. Seen on a 4K monitor at 120 Hz
+  (PG32UCDP): a film at 50 frames sent it to 100 Hz, two refreshes a picture, and back to
+  120 at the end, on leaving full screen and on quitting; a film at 23.976 left it alone,
+  with a line saying why. That monitor has timings at 119.88, 59.94 and 23.976 Hz, but
+  macOS offers only its whole rates (the mode it calls 24 Hz was measured at 24.000), so
+  there film at 23.976 still gets its sixth refresh every forty seconds. Not yet seen: a
+  television, where macOS does offer those rates; the Mac's own screen. The screen is dark
+  for a second or so as it changes, and the film waits for it: it is held, picture and
+  sound, just before the change, and let go two seconds after the system has made it (0.8 s
+  there), 2.8 s in all, to play on from the picture it stopped at. That goes for the way
+  back too, when the window leaves full screen as the film plays. The hold is the player's
+  own and no pause (`crates/player/src/standing.rs`): the film stands while it is paused or
+  held, and what the user asked for is what it does once let go. One that was paused
+  already stays paused, one paused during the wait stays so, by the key, a step of one
+  picture or the sleep timer, and one set playing during the wait plays when the display
+  is back. The two seconds are a guess at how
+  long a display stays dark, which the Mac cannot be asked: right for that monitor, perhaps
+  short for a television
+- A paused picture is one picture: paused where two share a refresh, the one due for most
+  of it is shown, not the two seen through each other
 - Decoding on the platform's video decoder; where it refuses a stretch of a file that software
   reads without complaint, software takes over at the same picture and the film goes on
+- AV1 on the video decoder of a Mac that has one for it (M3 and later), with its film grain
+  put on once: FFmpeg's first AV1 decoder is dav1d, which is software only, so AV1 never
+  reached the hardware, and the hardware's pictures come with the grain already in them
+- Seeking decodes only what the picture asked for leans on: the pictures before it that
+  nothing leans on are left out by the decoder. To the end of ten seconds without a
+  keyframe in a 4K HEVC film: 0.2 s where it took 0.5
+- A GPU that misses a refresh for every picture (more than one refresh in twenty, for six
+  seconds running) is asked for less: the film goes on at "balanced", then "fast", and the
+  player says so, in its report and, on the Mac, in the settings beside the quality chosen.
+  A hitch changes nothing, the next film starts at what was chosen, and choosing it once
+  more there brings this film back to it
+- On the Mac the decoder's pictures are drawn from where it leaves them: their planes are
+  given to the renderer as textures over the same memory (`crates/engine/c/vt_frames.m`), not
+  copied out and sent to the GPU again. A 4K HDR film keeps half the memory it did (about
+  620 MB instead of 1250) and the pictures on screen are the same to the last bit. Should a
+  graphics device draw them wrong, `BSV_COPY_PICTURES=1` goes back to copying
 - Subtitles: text (SRT, ASS/SSA with its own styles and the fonts inside the file, WebVTT, MP4
   text) drawn by libass at the display's resolution; picture subtitles (Blu-ray PGS, DVD). In
   HDR, subtitle white sits at SDR white, not at the display's peak
@@ -518,7 +586,8 @@ The first downloads the libraries' sources from their own releases, checks each 
 sum written in the script, and builds them as static libraries for 64-bit and 32-bit ARM
 (televisions mostly run 32-bit programs). FFmpeg is built without its GPL parts and without
 encoders. Everything is kept under `target/android`, or under `$BSV_ANDROID_HOME` when that is
-set. The application is built for Android 9 and later.
+set; the folder can be moved afterwards, or its disk renamed, as the libraries are read as
+lying where they are found. The application is built for Android 9 and later.
 
 `scripts/android/try.sh <file on the device>` builds, installs on whatever `adb` sees, plays
 the file and prints what the player logged (`adb logcat -s BitSpringVideo`).

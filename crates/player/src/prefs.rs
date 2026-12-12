@@ -24,6 +24,9 @@ pub struct Preferences {
     /// pictures a second, by the system or by a neural network.
     pub interpolation: String,
     pub hardware_decoding: bool,
+    /// In full screen, the display is run at a whole multiple of the film's frame rate
+    /// where it has one, and put back afterwards (the Mac).
+    pub match_refresh: bool,
     /// For a file that is both Dolby Vision and a plain signal (HDR10 for profile 8.1): play
     /// the Dolby Vision version. `false`: play the plain one.
     pub dolby_vision: bool,
@@ -92,6 +95,7 @@ impl Default for Preferences {
             upscaling: Preferences::UPSCALING.into(),
             interpolation: "off".into(),
             hardware_decoding: true,
+            match_refresh: false,
             dolby_vision: true,
             subtitle_scale: 1.0,
             subtitle_nits: 203.0,
@@ -224,6 +228,7 @@ impl Preferences {
             "upscaling" => self.upscaling = value.trim().to_string(),
             "interpolation" => self.interpolation = value.trim().to_string(),
             "hardwareDecoding" => self.hardware_decoding = matches!(value.trim(), "1" | "true"),
+            "matchRefresh" => self.match_refresh = matches!(value.trim(), "1" | "true"),
             "dolbyVision" => self.dolby_vision = matches!(value.trim(), "1" | "true"),
             "subtitleScale" => self.subtitle_scale = number.unwrap_or(1.0),
             "subtitleNits" => self.subtitle_nits = number.unwrap_or(203.0),
@@ -416,6 +421,38 @@ impl Preferences {
     }
 }
 
+/// The user's own folder of pictures, where saved frames go: a folder of the player's own
+/// inside it (`BSV_PICTURES` names another).
+pub fn pictures_folder() -> std::path::PathBuf {
+    // Elsewhere for trying it out, so that test runs leave nothing among the user's pictures.
+    if let Some(folder) = std::env::var_os("BSV_PICTURES") {
+        return folder.into();
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    home.join("Pictures").join("BitSpring Video")
+}
+
+/// A file name for a frame of `video` at `seconds`: "Film 1.02.03.png", with a number added
+/// when there is one of that name already.
+pub fn frame_file(video: &str, seconds: f64) -> std::path::PathBuf {
+    let stem = std::path::Path::new(video)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Frame".into());
+    let s = seconds.max(0.0) as u64;
+    let at = format!("{}.{:02}.{:02}", s / 3600, s / 60 % 60, s % 60);
+    let folder = pictures_folder();
+    let mut file = folder.join(format!("{stem} {at}.png"));
+    let mut n = 2;
+    while file.exists() {
+        file = folder.join(format!("{stem} {at} ({n}).png"));
+        n += 1;
+    }
+    file
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -513,6 +550,8 @@ mod tests {
         assert_eq!(p.quality, "fast");
         assert_eq!(p.subtitle_nits, 203.0);
         assert!(p.hardware_decoding);
+        // The display is left alone unless asked for.
+        assert!(!p.match_refresh);
     }
 
     #[test]
@@ -525,36 +564,4 @@ mod tests {
         assert_eq!(Preferences::load(&path), p);
         let _ = std::fs::remove_file(&path);
     }
-}
-
-/// The user's own folder of pictures, where saved frames go: a folder of the player's own
-/// inside it (`BSV_PICTURES` names another).
-pub fn pictures_folder() -> std::path::PathBuf {
-    // Elsewhere for trying it out, so that test runs leave nothing among the user's pictures.
-    if let Some(folder) = std::env::var_os("BSV_PICTURES") {
-        return folder.into();
-    }
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    home.join("Pictures").join("BitSpring Video")
-}
-
-/// A file name for a frame of `video` at `seconds`: "Film 1.02.03.png", with a number added
-/// when there is one of that name already.
-pub fn frame_file(video: &str, seconds: f64) -> std::path::PathBuf {
-    let stem = std::path::Path::new(video)
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "Frame".into());
-    let s = seconds.max(0.0) as u64;
-    let at = format!("{}.{:02}.{:02}", s / 3600, s / 60 % 60, s % 60);
-    let folder = pictures_folder();
-    let mut file = folder.join(format!("{stem} {at}.png"));
-    let mut n = 2;
-    while file.exists() {
-        file = folder.join(format!("{stem} {at} ({n}).png"));
-        n += 1;
-    }
-    file
 }
