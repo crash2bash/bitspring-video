@@ -10,7 +10,7 @@
   "explore": "Utforska spelaren",
   "source": "Källkod",
   "store": "Hämta i Mac App Store",
-  "requires": "Kräver macOS 26 eller senare",
+  "requires": "Mac med Apple-chip · macOS 26+",
   "hero": "Bild för bild",
   "lede": "En gratis videospelare för Mac. Öppna en film i 4K, kontrollera om HDR är på och fortsätt med nästa avsnitt på det ljudspår du föredrar.",
   "prev": "Föregående stillbild",
@@ -127,7 +127,7 @@
     ],
     [
       "Vilka Mac-datorer stöds?",
-      "BitSpring Video kräver macOS 26 eller senare."
+      "Kräver en Mac med Apple-chip och macOS 26 eller senare. För HDR krävs en HDR-skärm och att HDR är aktiverat i macOS."
     ]
   ],
   "free": "Gratis",
@@ -151,8 +151,12 @@
       "Versionen från Mac App Store kommer ihåg dina val om åtkomst och sparar lokala bokmärken för godkända mappar och upp till 200 nyligen använda filer. Du kan neka åtkomst till mappar och bara titta på den valda filen."
     ],
     [
+      "Lagring och radering",
+      "Historiken rymmer upp till 500 filer och 200 spellistor. De äldsta posterna ersätts först. Inställningar, behörigheter och tv-parkopplingar finns kvar på datorn tills du ändrar eller tar bort dem. macOS kan tömma cacheminnet. Avsluta BitSpring Video för att radera lokala data och återkalla mappåtkomst i Mac App Store-versionen. Välj Gå till mapp i Finder och flytta appbehållaren nedan till papperskorgen. Originalvideor och separat exporterade filer finns kvar. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Valfri delning med tv",
-      "Om du slår på delning kan en parkopplad Android TV med BitSpring Video läsa medier i mappar som du väljer via ditt betrodda hemnätverk. Du godkänner tv:n på din Mac. Du kan stänga av delningen."
+      "Om du slår på delning kan en parkopplad Android TV med BitSpring Video läsa medier i mappar som du väljer via ditt betrodda hemnätverk. Du godkänner tv:n på din Mac. Du kan stänga av delningen. Filer överförs utan kryptering. Använd ett betrott nätverk. Du kan ta bort en mapp eller koppla från en tv i tv-panelen."
     ],
     [
       "Den här webbplatsen",
@@ -229,5 +233,6 @@
   "slowed": "Nedsaktat 12×",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Pausa filmerna",
-  "subtitleLine": "Himlen dansar."
+  "subtitleLine": "Himlen dansar.",
+  "emailSupport": "Mejla supporten"
 }

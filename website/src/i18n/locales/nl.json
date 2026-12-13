@@ -10,7 +10,7 @@
   "explore": "Ontdek de speler",
   "source": "Broncode",
   "store": "Download in de Mac App Store",
-  "requires": "Vereist macOS 26 of nieuwer",
+  "requires": "Mac met Apple silicon · macOS 26+",
   "hero": "Beeld voor beeld",
   "lede": "Een gratis videospeler voor de Mac. Open een 4K-film, controleer of HDR aan staat en kijk de volgende aflevering met het audiospoor dat je wilt.",
   "prev": "Vorige still",
@@ -127,7 +127,7 @@
     ],
     [
       "Welke Macs worden ondersteund?",
-      "BitSpring Video vereist macOS 26 of nieuwer."
+      "Vereist een Mac met Apple silicon en macOS 26 of nieuwer. Voor HDR-weergave heb je een HDR-scherm nodig en moet HDR in macOS zijn ingeschakeld."
     ]
   ],
   "free": "Gratis",
@@ -151,8 +151,12 @@
       "De versie uit de Mac App Store onthoudt je toegangskeuzes en bewaart lokale bladwijzers voor goedgekeurde mappen en maximaal 200 recente bestanden. Je kunt toegang tot mappen weigeren en alleen het gekozen bestand bekijken."
     ],
     [
+      "Bewaren en verwijderen",
+      "De geschiedenis bevat maximaal 500 bestanden en 200 afspeellijsten. De oudste vermeldingen worden eerst vervangen. Instellingen, machtigingen en tv-koppelingen blijven op je Mac totdat je ze wijzigt of verwijdert. macOS kan de cache legen. Stop BitSpring Video om lokale gegevens te wissen en toegang tot mappen in de Mac App Store-versie in te trekken. Kies in de Finder ‘Ga naar map’ en verplaats de onderstaande appcontainer naar de prullenmand. Originele video's en apart geëxporteerde bestanden blijven behouden. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Optioneel delen met tv",
-      "Als je delen inschakelt, kan een gekoppelde Android TV met BitSpring Video via je vertrouwde thuisnetwerk media lezen in mappen die je kiest. Je keurt de tv goed op de Mac. Je kunt delen uitschakelen."
+      "Als je delen inschakelt, kan een gekoppelde Android TV met BitSpring Video via je vertrouwde thuisnetwerk media lezen in mappen die je kiest. Je keurt de tv goed op de Mac. Je kunt delen uitschakelen. De overdracht is niet versleuteld. Gebruik een vertrouwd netwerk. In het tv-paneel kun je een map verwijderen of een tv ontkoppelen."
     ],
     [
       "Deze website",
@@ -229,5 +233,6 @@
   "slowed": "12× vertraagd",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Films pauzeren",
-  "subtitleLine": "De lucht danst."
+  "subtitleLine": "De lucht danst.",
+  "emailSupport": "E-mail naar ondersteuning"
 }

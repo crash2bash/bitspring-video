@@ -10,7 +10,7 @@
   "explore": "Player entdecken",
   "source": "Quellcode",
   "store": "Laden im Mac App Store",
-  "requires": "Benötigt macOS 26 oder neuer",
+  "requires": "Mac mit Apple Chip · macOS 26+",
   "hero": "Bild für Bild",
   "lede": "Ein kostenloser Videoplayer für den Mac. Öffne einen 4K-Film, prüfe, ob HDR aktiv ist, und schau die nächste Folge mit deiner bevorzugten Tonspur.",
   "prev": "Vorheriges Standbild",
@@ -127,7 +127,7 @@
     ],
     [
       "Welche Macs werden unterstützt?",
-      "BitSpring Video benötigt macOS 26 oder neuer."
+      "Erfordert einen Mac mit Apple Chip und macOS 26 oder neuer. Für die HDR-Ausgabe muss ein HDR-Display angeschlossen und HDR in macOS aktiviert sein."
     ]
   ],
   "free": "Kostenlos",
@@ -151,8 +151,12 @@
       "Die Version aus dem Mac App Store merkt sich deine Zugriffsentscheidungen und speichert lokale Lesezeichen für freigegebene Ordner und bis zu 200 zuletzt verwendete Dateien. Du kannst den Ordnerzugriff ablehnen und nur die ausgewählte Datei ansehen."
     ],
     [
+      "Speicherdauer und Löschung",
+      "Der Verlauf umfasst bis zu 500 Dateien und 200 Wiedergabelisten. Die ältesten Einträge werden zuerst ersetzt. Einstellungen, Zugriffsrechte und TV-Kopplungen bleiben bis zur Änderung oder Löschung auf dem Mac. macOS kann den Cache leeren. Um lokale Daten und gespeicherte Ordnerfreigaben in der Mac App Store-Version zu entfernen, beende BitSpring Video. Wähle im Finder „Gehe zum Ordner“ und lege den folgenden App-Container in den Papierkorb. Originalvideos und separat exportierte Dateien bleiben erhalten. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Optionale TV-Freigabe",
-      "Wenn du die Freigabe aktivierst, kann ein gekoppelter Android TV mit BitSpring Video über dein vertrauenswürdiges Heimnetzwerk Medien in Ordnern lesen, die du auswählst. Du bestätigst den Fernseher auf dem Mac. Du kannst die Freigabe ausschalten."
+      "Wenn du die Freigabe aktivierst, kann ein gekoppelter Android TV mit BitSpring Video über dein vertrauenswürdiges Heimnetzwerk Medien in Ordnern lesen, die du auswählst. Du bestätigst den Fernseher auf dem Mac. Du kannst die Freigabe ausschalten. Dateien werden unverschlüsselt übertragen. Verwende ein vertrauenswürdiges Netzwerk. Im TV-Bereich kannst du Ordner entfernen und die Kopplung aufheben."
     ],
     [
       "Diese Website",
@@ -229,5 +233,6 @@
   "slowed": "12-fach verlangsamt",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Filme pausieren",
-  "subtitleLine": "Der Himmel tanzt."
+  "subtitleLine": "Der Himmel tanzt.",
+  "emailSupport": "E-Mail an den Support"
 }

@@ -10,7 +10,7 @@
   "explore": "Tutustu soittimeen",
   "source": "Lähdekoodi",
   "store": "Lataa Mac App Storesta",
-  "requires": "Edellyttää macOS 26:ta tai uudempaa",
+  "requires": "Applen sirulla varustettu Mac · macOS 26+",
   "hero": "Kuva kuvalta",
   "lede": "Ilmainen videosoitin Macille. Avaa 4K-elokuva, tarkista, onko HDR päällä, ja jatka seuraavaan jaksoon haluamallasi ääniraidalla.",
   "prev": "Edellinen kuva",
@@ -127,7 +127,7 @@
     ],
     [
       "Mitkä Macit ovat tuettuja?",
-      "BitSpring Video edellyttää macOS 26:ta tai uudempaa."
+      "Edellyttää Applen sirulla varustettua Macia ja macOS 26:ta tai uudempaa. HDR-toisto edellyttää HDR-näyttöä ja HDR:n käyttöönottoa macOS:ssä."
     ]
   ],
   "free": "Ilmainen",
@@ -151,8 +151,12 @@
       "Mac App Store -versio muistaa käyttöoikeusvalintasi ja säilyttää paikallisia kirjanmerkkejä hyväksytyille kansioille ja enintään 200 viimeaikaiselle tiedostolle. Voit kieltäytyä kansion käyttöoikeudesta ja katsoa vain valitun tiedoston."
     ],
     [
+      "Säilytys ja poistaminen",
+      "Historiassa on enintään 500 tiedostoa ja 200 soittolistaa. Vanhimmat merkinnät korvataan ensin. Asetukset, käyttöoikeudet ja TV-pariliitokset säilyvät Macissa, kunnes muutat tai poistat ne. macOS voi tyhjentää välimuistin. Voit poistaa paikalliset tiedot ja perua kansioiden käyttöoikeudet Mac App Store -versiossa sulkemalla BitSpring Videon. Valitse Finderissa Siirry kansioon ja siirrä alla oleva sovelluksen säiliö roskakoriin. Alkuperäiset videot ja erikseen viedyt tiedostot säilyvät. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Valinnainen jakaminen televisioon",
-      "Jos otat jakamisen käyttöön, pariliitetty Android TV, jossa on BitSpring Video, voi lukea mediaa valitsemistasi kansioista luotetun kotiverkkosi kautta. Hyväksyt television Macilla. Voit poistaa jakamisen käytöstä."
+      "Jos otat jakamisen käyttöön, pariliitetty Android TV, jossa on BitSpring Video, voi lukea mediaa valitsemistasi kansioista luotetun kotiverkkosi kautta. Hyväksyt television Macilla. Voit poistaa jakamisen käytöstä. Tiedostot siirretään salaamattomina. Käytä luotettua verkkoa. Voit poistaa kansion tai purkaa television pariliitoksen TV-paneelissa."
     ],
     [
       "Tämä sivusto",
@@ -229,5 +233,6 @@
   "slowed": "Hidastettu 12×",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Keskeytä elokuvat",
-  "subtitleLine": "Taivas tanssii."
+  "subtitleLine": "Taivas tanssii.",
+  "emailSupport": "Lähetä sähköpostia tukeen"
 }

@@ -36,6 +36,7 @@ npm test
 
 | Переменная | Исходное значение | Что изменить |
 | --- | --- | --- |
+| `SUPPORT_EMAIL` | пусто | Публичная почта поддержки для всех языков. Встраивается в HTML при сборке. |
 | `SITE_URL` | `https://video.bitspring.app` | Утверждённый HTTPS-адрес без пути. Используется для canonical, hreflang, Open Graph и sitemap. |
 | `INDEXABLE` | `false` | Только для основного домена после проверки задать `true`. Для Vercel Preview действует принудительный noindex. |
 | `RELEASED` | `false` | После подтверждения публикации приложения задать `true`. |

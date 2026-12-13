@@ -10,7 +10,7 @@
   "explore": "Conheça o player",
   "source": "Código-fonte",
   "store": "Baixar na Mac App Store",
-  "requires": "Requer macOS 26 ou posterior",
+  "requires": "Mac com chip da Apple · macOS 26+",
   "hero": "Quadro a quadro",
   "lede": "Um player de vídeo gratuito para Mac. Abra um filme em 4K, confira se o HDR está ligado e continue no próximo episódio com a sua faixa de áudio preferida.",
   "prev": "Quadro anterior",
@@ -127,7 +127,7 @@
     ],
     [
       "Quais Macs são compatíveis?",
-      "O BitSpring Video requer macOS 26 ou posterior."
+      "Requer um Mac com chip da Apple e macOS 26 ou posterior. Para reproduzir em HDR, use uma tela HDR e ative o HDR no macOS."
     ]
   ],
   "free": "Grátis",
@@ -151,8 +151,12 @@
       "A versão da Mac App Store lembra suas escolhas de acesso e mantém marcadores locais para as pastas aprovadas e até 200 arquivos recentes. Você pode recusar o acesso à pasta e assistir apenas ao arquivo selecionado."
     ],
     [
+      "Retenção e exclusão",
+      "O histórico mantém até 500 arquivos e 200 playlists, substituindo primeiro os registros mais antigos. Ajustes, permissões e emparelhamentos com TVs ficam no Mac até serem alterados ou removidos. O macOS pode limpar o cache. Para apagar dados locais e revogar o acesso às pastas na versão da Mac App Store, encerre o BitSpring Video. No Finder, escolha “Ir para a Pasta” e mova o contêiner abaixo para o Lixo. Os vídeos originais e os arquivos exportados separadamente serão preservados. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Compartilhamento opcional com a TV",
-      "Se você ativar o compartilhamento, uma Android TV pareada que esteja executando o BitSpring Video pode ler mídias nas pastas que você selecionar pela sua rede doméstica confiável. Você aprova a TV no Mac. Você pode desativar o compartilhamento."
+      "Se você ativar o compartilhamento, uma Android TV pareada que esteja executando o BitSpring Video pode ler mídias nas pastas que você selecionar pela sua rede doméstica confiável. Você aprova a TV no Mac. Você pode desativar o compartilhamento. Os arquivos são transferidos sem criptografia. Use uma rede confiável. No painel da TV, você pode remover uma pasta ou desemparelhar a TV."
     ],
     [
       "Este site",
@@ -229,5 +233,6 @@
   "slowed": "12 vezes mais lento",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Pausar filmes",
-  "subtitleLine": "O céu está dançando."
+  "subtitleLine": "O céu está dançando.",
+  "emailSupport": "Enviar e-mail ao suporte"
 }

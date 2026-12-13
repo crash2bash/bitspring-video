@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { INDEXABLE, LINKS, RELEASED } from "../config.ts";
+import { INDEXABLE, LINKS, RELEASED, SUPPORT_EMAIL } from "../config.ts";
 import { DEFAULT_LOCALE, LOCALES, localeUrl, type Locale } from "./locales.ts";
 import type en from "./locales/en.json";
 
@@ -76,10 +76,16 @@ function signalPath(t: typeof en, i: number) {
 }
 
 function article(t: typeof en, page: string) {
+  const contact = SUPPORT_EMAIL
+    ? `<h2>${t.emailSupport}</h2><p><a dir="ltr" href="mailto:${SUPPORT_EMAIL}">${SUPPORT_EMAIL}</a></p>`
+    : "";
   const body = {
-    "support/": `<h2>${t.help[0]}</h2><p>${t.help[1]}</p><p>${t.help[2]}</p><a class="btn btn-primary" href="{{github}}/issues">GitHub Issues ↗</a>`,
+    "support/": `${contact}<h2>${t.help[0]}</h2><p>${t.help[1]}</p><p>${t.help[2]}</p><a class="btn btn-primary" href="{{github}}/issues">GitHub Issues ↗</a>`,
     "privacy/":
-      t.policy.map(([heading, body]) => `<h2>${heading}</h2><p>${body}</p>`).join("") +
+      t.policy.map(([heading, body]) => `<h2>${heading}</h2><p>${body.replace(
+        "~/Library/Containers/app.bitspring.video",
+        '<code dir="ltr">~/Library/Containers/app.bitspring.video</code>',
+      )}</p>`).join("") +
       '<a href="{{home}}support/">{{support}}</a>',
     "credits/": `<h2>{{art}}</h2><p><a href="https://mango.blender.org/about/">Tears of Steel</a> (2012)<br>
       (CC) Blender Foundation | <a href="https://mango.blender.org/sharing/">mango.blender.org</a><br>
@@ -97,7 +103,7 @@ export function renderPage(template: string, locale: Locale, { site, page }: { s
   const t: typeof en = JSON.parse(JSON.stringify(dict, (_, v) => (typeof v === "string" ? escapeHtml(v) : v)));
   const addr = (l: Locale) => localeUrl(l) + page;
   const heading = { "support/": t.support, "privacy/": t.privacy, "credits/": t.credits }[page] || "";
-  // The player itself speaks English and Russian; other pages show the English window.
+  // The recorded UI is available in English and Russian.
   const shotLang = locale.tag === "ru" ? "ru" : "en";
   // The dub in the track example is in the page's language (Russian on English pages).
   const dubCode = locale.tag === "en" ? "RU" : locale.tag.split("-")[0].toUpperCase();

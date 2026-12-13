@@ -10,7 +10,7 @@
   "explore": "Poznaj odtwarzacz",
   "source": "Kod źródłowy",
   "store": "Pobierz z Mac App Store",
-  "requires": "Wymaga systemu macOS 26 lub nowszego",
+  "requires": "Mac z układem Apple · macOS 26+",
   "hero": "Klatka po klatce",
   "lede": "Darmowy odtwarzacz wideo na Maca. Otwórz film w 4K, sprawdź, czy HDR jest włączony, i obejrzyj kolejny odcinek z ulubioną ścieżką dźwiękową.",
   "prev": "Poprzedni kadr",
@@ -127,7 +127,7 @@
     ],
     [
       "Które Maki są obsługiwane?",
-      "BitSpring Video wymaga systemu macOS 26 lub nowszego."
+      "Wymagany jest Mac z układem Apple i systemem macOS 26 lub nowszym. Do odtwarzania w HDR potrzebny jest ekran HDR i włączona funkcja HDR w macOS."
     ]
   ],
   "free": "Bezpłatnie",
@@ -151,8 +151,12 @@
       "Wersja z Mac App Store zapamiętuje Twoje decyzje dotyczące dostępu i przechowuje lokalne zakładki do zatwierdzonych folderów oraz maksymalnie 200 ostatnich plików. Możesz odmówić dostępu do folderu i obejrzeć tylko wybrany plik."
     ],
     [
+      "Przechowywanie i usuwanie",
+      "Historia obejmuje do 500 plików i 200 list odtwarzania. Najstarsze wpisy są zastępowane jako pierwsze. Ustawienia, uprawnienia i dane parowania z telewizorem pozostają na Macu do czasu zmiany lub usunięcia. macOS może wyczyścić pamięć podręczną. Aby usunąć dane lokalne i cofnąć dostęp do folderów w wersji z Mac App Store, zamknij BitSpring Video. W Finderze wybierz „Idź do folderu” i przenieś poniższy kontener aplikacji do Kosza. Oryginalne filmy i osobno wyeksportowane pliki pozostaną na miejscu. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Opcjonalne udostępnianie na telewizor",
-      "Jeśli włączysz udostępnianie, sparowane urządzenie z Android TV, na którym działa BitSpring Video, może odczytywać multimedia z wybranych przez Ciebie folderów przez Twoją zaufaną sieć domową. Telewizor zatwierdzasz na Macu. Udostępnianie możesz wyłączyć."
+      "Jeśli włączysz udostępnianie, sparowane urządzenie z Android TV, na którym działa BitSpring Video, może odczytywać multimedia z wybranych przez Ciebie folderów przez Twoją zaufaną sieć domową. Telewizor zatwierdzasz na Macu. Udostępnianie możesz wyłączyć. Pliki są przesyłane bez szyfrowania. Korzystaj z zaufanej sieci. W panelu telewizora możesz usunąć folder lub rozłączyć sparowany telewizor."
     ],
     [
       "Ta witryna",
@@ -229,5 +233,6 @@
   "slowed": "Spowolnione 12×",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Wstrzymaj filmy",
-  "subtitleLine": "Niebo tańczy."
+  "subtitleLine": "Niebo tańczy.",
+  "emailSupport": "Napisz do pomocy technicznej"
 }

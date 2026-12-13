@@ -10,7 +10,7 @@
   "explore": "認識播放器",
   "source": "原始碼",
   "store": "從 Mac App Store 下載",
-  "requires": "需要 macOS 26 或以上版本",
+  "requires": "配備 Apple 晶片的 Mac · macOS 26+",
   "hero": "逐格細看",
   "lede": "免費的 Mac 影片播放器。打開一部 4K 電影，看看 HDR 有沒有開啟，再接著看下一集，音軌還是你選好的那一條。",
   "prev": "上一張劇照",
@@ -127,7 +127,7 @@
     ],
     [
       "支援哪些 Mac？",
-      "BitSpring Video 需要 macOS 26 或以上版本。"
+      "需要配備 Apple 晶片的 Mac 和 macOS 26 或以上版本。若要以 HDR 播放，請使用支援 HDR 的顯示器，並在 macOS 中開啟 HDR。"
     ]
   ],
   "free": "免費",
@@ -151,8 +151,12 @@
       "Mac App Store 版本會記住你的存取選擇，並在本機為已核准的資料夾和最多 200 個最近使用的檔案保存書籤。你可以拒絕資料夾存取，只觀看所選的檔案。"
     ],
     [
+      "保留與刪除",
+      "記錄最多包含 500 個檔案和 200 個播放清單，超出上限時會先取代最舊的記錄。設定、取用權限和電視配對資訊會保留在 Mac 上，直到你更改或刪除為止。macOS 可能會清除快取。 如要在 Mac App Store 版本中清除本機資料並撤銷檔案夾取用權限，請結束 BitSpring Video。在 Finder 中選擇「前往檔案夾」，將下方的 App 容器移到垃圾桶。原始影片和另外輸出的檔案會保留。 ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "選用的電視分享",
-      "如果你開啟分享，已配對且執行 BitSpring Video 的 Android TV 可以透過你信任的家用網路，讀取你所選資料夾中的媒體。你需要在 Mac 上核准這台電視。你可以關閉分享。"
+      "如果你開啟分享，已配對且執行 BitSpring Video 的 Android TV 可以透過你信任的家用網路，讀取你所選資料夾中的媒體。你需要在 Mac 上核准這台電視。你可以關閉分享。 檔案傳輸未經加密，請使用可信任的網路。你可以在電視面板中移除檔案夾或取消電視配對。"
     ],
     [
       "本網站",
@@ -229,5 +233,6 @@
   "slowed": "放慢 12 倍",
   "nitsUnit": "cd/m²",
   "pauseFilms": "暫停影片",
-  "subtitleLine": "天空在跳舞。"
+  "subtitleLine": "天空在跳舞。",
+  "emailSupport": "寄送電子郵件給支援團隊"
 }

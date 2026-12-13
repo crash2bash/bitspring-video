@@ -14,3 +14,8 @@ if (
   throw new Error("RELEASED requires a confirmed Mac App Store URL for BitSpring Video.");
 if (new URL(SITE_URL).origin !== SITE_URL || !SITE_URL.startsWith("https://"))
   throw new Error("Set SITE_URL to an HTTPS origin.");
+
+// Only a public support mailbox belongs here. The value is rendered into static HTML.
+export const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL?.trim() || "";
+if (SUPPORT_EMAIL && !/^[a-zA-Z0-9._+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(SUPPORT_EMAIL))
+  throw new Error("Set SUPPORT_EMAIL to a single public email address.");

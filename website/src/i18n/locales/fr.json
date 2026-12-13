@@ -10,7 +10,7 @@
   "explore": "Découvrir le lecteur",
   "source": "Code source",
   "store": "Télécharger dans le Mac App Store",
-  "requires": "Nécessite macOS 26 ou plus récent",
+  "requires": "Mac avec puce Apple · macOS 26+",
   "hero": "Image par image",
   "lede": "Un lecteur vidéo gratuit pour Mac. Ouvrez un film en 4K, vérifiez que le HDR est actif et passez à l’épisode suivant avec votre piste audio préférée.",
   "prev": "Image précédente",
@@ -127,7 +127,7 @@
     ],
     [
       "Quels Mac sont compatibles ?",
-      "BitSpring Video nécessite macOS 26 ou plus récent."
+      "Nécessite un Mac avec puce Apple et macOS 26 ou version ultérieure. La sortie HDR nécessite un écran HDR et l’activation du HDR dans macOS."
     ]
   ],
   "free": "Gratuit",
@@ -151,8 +151,12 @@
       "La version du Mac App Store mémorise vos choix d’accès et conserve localement des signets pour les dossiers autorisés et jusqu’à 200 fichiers récents. Vous pouvez refuser l’accès au dossier et regarder uniquement le fichier sélectionné."
     ],
     [
+      "Conservation et suppression",
+      "L’historique conserve jusqu’à 500 fichiers et 200 listes de lecture en remplaçant les entrées les plus anciennes. Réglages, autorisations et jumelages restent sur le Mac jusqu’à modification ou suppression. macOS peut vider le cache. Pour effacer les données locales et révoquer les accès aux dossiers dans la version du Mac App Store, quittez BitSpring Video. Dans le Finder, choisissez « Aller au dossier » et placez le conteneur ci-dessous dans la corbeille. Les vidéos originales et les fichiers exportés séparément sont conservés. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Partage facultatif avec un téléviseur",
-      "Si vous activez le partage, un Android TV associé sur lequel tourne BitSpring Video peut lire les médias des dossiers que vous sélectionnez, via votre réseau domestique de confiance. Vous approuvez le téléviseur sur le Mac. Vous pouvez désactiver le partage."
+      "Si vous activez le partage, un Android TV associé sur lequel tourne BitSpring Video peut lire les médias des dossiers que vous sélectionnez, via votre réseau domestique de confiance. Vous approuvez le téléviseur sur le Mac. Vous pouvez désactiver le partage. Les transferts ne sont pas chiffrés. Utilisez un réseau de confiance. Le panneau TV permet de retirer un dossier ou d’oublier un téléviseur."
     ],
     [
       "Ce site",
@@ -229,5 +233,6 @@
   "slowed": "Ralenti 12 fois",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Mettre les films en pause",
-  "subtitleLine": "Le ciel danse."
+  "subtitleLine": "Le ciel danse.",
+  "emailSupport": "Contacter l’assistance par e-mail"
 }

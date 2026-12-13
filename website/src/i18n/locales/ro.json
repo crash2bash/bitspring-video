@@ -10,7 +10,7 @@
   "explore": "Descoperă playerul",
   "source": "Cod sursă",
   "store": "Descarcă din Mac App Store",
-  "requires": "Necesită macOS 26 sau o versiune ulterioară",
+  "requires": "Mac cu cip Apple · macOS 26+",
   "hero": "Cadru cu cadru",
   "lede": "Un player video gratuit pentru Mac. Deschide un film 4K, verifică dacă HDR-ul este activ și continuă cu episodul următor pe pista audio preferată.",
   "prev": "Imaginea anterioară",
@@ -127,7 +127,7 @@
     ],
     [
       "Ce Mac-uri sunt compatibile?",
-      "BitSpring Video necesită macOS 26 sau o versiune ulterioară."
+      "Necesită un Mac cu cip Apple și macOS 26 sau o versiune ulterioară. Pentru redare HDR, folosește un ecran HDR și activează opțiunea HDR în macOS."
     ]
   ],
   "free": "Gratuit",
@@ -151,8 +151,12 @@
       "Versiunea din Mac App Store reține alegerile tale privind accesul și păstrează local marcaje pentru dosarele aprobate și pentru cel mult 200 de fișiere recente. Poți refuza accesul la dosar și poți viziona doar fișierul selectat."
     ],
     [
+      "Păstrarea și ștergerea datelor",
+      "Istoricul păstrează până la 500 de fișiere și 200 de liste de redare, înlocuind mai întâi cele mai vechi intrări. Configurările, permisiunile și asocierile cu televizoare rămân pe Mac până la modificare sau ștergere. macOS poate goli memoria cache. Pentru a șterge datele locale și a revoca accesul la dosare în versiunea din Mac App Store, închide BitSpring Video. În Finder, alege „Accesare dosar” și mută la Coș containerul aplicației indicat mai jos. Videoclipurile originale și fișierele exportate separat se păstrează. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Partajare opțională cu televizorul",
-      "Dacă activezi partajarea, un Android TV asociat pe care rulează BitSpring Video poate citi conținutul media din dosarele pe care le selectezi, prin rețeaua ta de acasă de încredere. Aprobi televizorul pe Mac. Poți dezactiva partajarea."
+      "Dacă activezi partajarea, un Android TV asociat pe care rulează BitSpring Video poate citi conținutul media din dosarele pe care le selectezi, prin rețeaua ta de acasă de încredere. Aprobi televizorul pe Mac. Poți dezactiva partajarea. Fișierele sunt transferate fără criptare. Folosește o rețea de încredere. În panoul TV poți elimina un dosar sau anula asocierea cu un televizor."
     ],
     [
       "Acest site",
@@ -229,5 +233,6 @@
   "slowed": "Încetinit de 12 ori",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Pune filmele pe pauză",
-  "subtitleLine": "Cerul dansează."
+  "subtitleLine": "Cerul dansează.",
+  "emailSupport": "Scrie echipei de asistență"
 }

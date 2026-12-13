@@ -10,7 +10,7 @@
   "explore": "Scopri il lettore",
   "source": "Codice sorgente",
   "store": "Scarica su Mac App Store",
-  "requires": "Richiede macOS 26 o successivo",
+  "requires": "Mac con chip Apple · macOS 26+",
   "hero": "Frame per frame",
   "lede": "Un lettore video gratuito per Mac. Apri un film in 4K, controlla se l’HDR è attivo e passa all’episodio successivo con la tua traccia audio preferita.",
   "prev": "Fotogramma precedente",
@@ -127,7 +127,7 @@
     ],
     [
       "Quali Mac sono supportati?",
-      "BitSpring Video richiede macOS 26 o successivo."
+      "Richiede un Mac con chip Apple e macOS 26 o successivo. Per la riproduzione in HDR servono uno schermo HDR e l’opzione HDR attiva in macOS."
     ]
   ],
   "free": "Gratis",
@@ -151,8 +151,12 @@
       "La versione di Mac App Store ricorda le tue scelte di accesso e conserva in locale dei segnalibri per le cartelle approvate e per un massimo di 200 file recenti. Puoi rifiutare l’accesso alla cartella e guardare solo il file selezionato."
     ],
     [
+      "Conservazione ed eliminazione",
+      "La cronologia contiene fino a 500 file e 200 playlist. Le voci più vecchie vengono sostituite per prime. Impostazioni, autorizzazioni e abbinamenti TV restano sul Mac finché non li modifichi o elimini. macOS può svuotare la cache. Per eliminare i dati locali e revocare gli accessi alle cartelle nella versione del Mac App Store, esci da BitSpring Video. Nel Finder scegli “Vai alla cartella” e sposta nel Cestino il contenitore indicato sotto. I video originali e i file esportati separatamente restano al loro posto. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Condivisione facoltativa con la TV",
-      "Se attivi la condivisione, una Android TV abbinata su cui è in esecuzione BitSpring Video può leggere i contenuti nelle cartelle che selezioni tramite la tua rete domestica attendibile. Approvi la TV sul Mac. Puoi disattivare la condivisione."
+      "Se attivi la condivisione, una Android TV abbinata su cui è in esecuzione BitSpring Video può leggere i contenuti nelle cartelle che selezioni tramite la tua rete domestica attendibile. Approvi la TV sul Mac. Puoi disattivare la condivisione. I file vengono trasferiti senza crittografia. Usa una rete fidata. Nel pannello TV puoi rimuovere una cartella o dissociare il televisore."
     ],
     [
       "Questo sito",
@@ -229,5 +233,6 @@
   "slowed": "Rallentato 12 volte",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Metti in pausa i film",
-  "subtitleLine": "Il cielo danza."
+  "subtitleLine": "Il cielo danza.",
+  "emailSupport": "Scrivi all’assistenza"
 }

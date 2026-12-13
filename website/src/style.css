@@ -1074,6 +1074,13 @@ body:has(.prose) .nav {
   color: var(--fg-2);
   margin-bottom: 14px;
 }
+.prose code {
+  display: block;
+  margin-block: 12px;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 .prose a {
   text-underline-offset: 3px;
 }

@@ -10,7 +10,7 @@
   "explore": "Oynatıcıyı keşfet",
   "source": "Kaynak kodu",
   "store": "Mac App Store’dan indirin",
-  "requires": "macOS 26 veya daha yenisini gerektirir",
+  "requires": "Apple çipli Mac · macOS 26+",
   "hero": "Kare kare",
   "lede": "Mac için ücretsiz bir video oynatıcı. 4K bir film aç, HDR’nin açık olup olmadığına bak ve sonraki bölümü tercih ettiğin ses parçasıyla izle.",
   "prev": "Önceki kare",
@@ -127,7 +127,7 @@
     ],
     [
       "Hangi Mac’ler destekleniyor?",
-      "BitSpring Video, macOS 26 veya daha yenisini gerektirir."
+      "Apple çipli bir Mac ve macOS 26 veya daha yeni bir sürüm gerekir. HDR oynatma için HDR ekran kullanın ve macOS’te HDR’yi açın."
     ]
   ],
   "free": "Ücretsiz",
@@ -151,8 +151,12 @@
       "Mac App Store sürümü erişim tercihlerini hatırlar ve onaylanan klasörler ile en fazla 200 son dosya için yerel yer işaretleri tutar. Klasör erişimini reddedip yalnızca seçtiğin dosyayı izleyebilirsin."
     ],
     [
+      "Saklama ve silme",
+      "Geçmişte en fazla 500 dosya ve 200 oynatma listesi tutulur. Önce en eski kayıtlar değiştirilir. Ayarlar, izinler ve TV eşlemeleri değiştirilene veya silinene kadar Mac'inizde kalır. macOS önbelleği temizleyebilir. Mac App Store sürümünde yerel verileri silmek ve klasör izinlerini kaldırmak için BitSpring Video'dan çıkın. Finder'da Klasöre Git'i seçin ve aşağıdaki uygulama kapsayıcısını Çöp Sepeti'ne taşıyın. Orijinal videolar ve ayrı olarak dışa aktarılan dosyalar korunur. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "İsteğe bağlı TV paylaşımı",
-      "Paylaşımı açarsan, BitSpring Video çalıştıran eşleştirilmiş bir Android TV, güvenilir ev ağın üzerinden seçtiğin klasörlerdeki medyayı okuyabilir. TV’yi Mac’te onaylarsın. Paylaşımı kapatabilirsin."
+      "Paylaşımı açarsan, BitSpring Video çalıştıran eşleştirilmiş bir Android TV, güvenilir ev ağın üzerinden seçtiğin klasörlerdeki medyayı okuyabilir. TV’yi Mac’te onaylarsın. Paylaşımı kapatabilirsin. Dosyalar şifrelenmeden aktarılır. Güvenilir bir ağ kullanın. TV panelinden klasörleri kaldırabilir veya TV eşlemesini silebilirsiniz."
     ],
     [
       "Bu web sitesi",
@@ -229,5 +233,6 @@
   "slowed": "12 kat yavaşlatıldı",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Filmleri duraklat",
-  "subtitleLine": "Gökyüzü dans ediyor."
+  "subtitleLine": "Gökyüzü dans ediyor.",
+  "emailSupport": "Desteğe e-posta gönder"
 }

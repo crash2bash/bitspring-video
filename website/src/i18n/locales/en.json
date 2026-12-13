@@ -10,7 +10,7 @@
   "explore": "Explore the player",
   "source": "View on GitHub",
   "store": "Download on the Mac App Store",
-  "requires": "Requires macOS 26 or later",
+  "requires": "Mac with Apple silicon · macOS 26+",
   "hero": "Frame by frame",
   "lede": "A free video player for Mac. Open a 4K movie, check whether HDR is on, and pick up the next episode with your preferred audio track.",
   "prev": "Previous still",
@@ -127,7 +127,7 @@
     ],
     [
       "Which Macs are supported?",
-      "BitSpring Video requires macOS 26 or later."
+      "Requires a Mac with Apple silicon and macOS 26 or later. HDR output requires an HDR display and HDR enabled in macOS."
     ]
   ],
   "free": "Free",
@@ -151,8 +151,12 @@
       "The Mac App Store version remembers your access choices and keeps local bookmarks for approved folders and up to 200 recent files. You may decline folder access and watch just the selected file."
     ],
     [
+      "Retention and deletion",
+      "History keeps up to 500 files and 200 playlists, replacing the oldest entries first. Settings, saved access permissions and TV pairings stay on your Mac until changed or removed. macOS may clear the cache. To clear local data and revoke saved folder access in the Mac App Store version, quit BitSpring Video. In Finder, choose Go to Folder and move the following app container to the Trash. This leaves original videos and separately exported files in place. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Optional TV sharing",
-      "If you enable sharing, a paired Android TV running BitSpring Video can read media in folders you select over your trusted home network. You approve the TV on the Mac. You can turn sharing off."
+      "If you enable sharing, a paired Android TV running BitSpring Video can read media in folders you select over your trusted home network. You approve the TV on the Mac. You can turn sharing off. Media is transferred without encryption. Use a trusted network. You can remove a folder or forget a TV in the TV panel."
     ],
     [
       "This website",
@@ -229,5 +233,6 @@
   "slowed": "Slowed down 12×",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Pause films",
-  "subtitleLine": "The sky is dancing."
+  "subtitleLine": "The sky is dancing.",
+  "emailSupport": "Email support"
 }

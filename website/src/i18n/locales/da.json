@@ -10,7 +10,7 @@
   "explore": "Udforsk afspilleren",
   "source": "Kildekode",
   "store": "Hent i Mac App Store",
-  "requires": "Kræver macOS 26 eller nyere",
+  "requires": "Mac med Apple-chip · macOS 26+",
   "hero": "Billede for billede",
   "lede": "En gratis videoafspiller til Mac. Åbn en film i 4K, tjek, om HDR er slået til, og se næste afsnit med det lydspor, du foretrækker.",
   "prev": "Forrige stillbillede",
@@ -127,7 +127,7 @@
     ],
     [
       "Hvilke Mac-computere understøttes?",
-      "BitSpring Video kræver macOS 26 eller nyere."
+      "Kræver en Mac med Apple-chip og macOS 26 eller nyere. HDR kræver en HDR-skærm og aktiveret HDR i macOS."
     ]
   ],
   "free": "Gratis",
@@ -151,8 +151,12 @@
       "Versionen fra Mac App Store husker dine valg om adgang og gemmer lokale bogmærker for godkendte mapper og op til 200 nylige filer. Du kan afvise adgang til mapper og kun se den valgte fil."
     ],
     [
+      "Opbevaring og sletning",
+      "Historikken rummer op til 500 filer og 200 afspilningslister. De ældste poster erstattes først. Indstillinger, tilladelser og parringer med tv bliver på din Mac, indtil du ændrer eller sletter dem. macOS kan rydde cachen. Luk BitSpring Video for at slette lokale data og tilbagekalde mappeadgang i Mac App Store-versionen. Vælg Gå til mappe i Finder, og flyt appbeholderen nedenfor til papirkurven. Originale videoer og særskilt eksporterede filer bevares. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Valgfri deling med tv",
-      "Hvis du slår deling til, kan et parret Android TV med BitSpring Video læse medier i mapper, du vælger, via dit betroede hjemmenetværk. Du godkender tv’et på din Mac. Du kan slå deling fra."
+      "Hvis du slår deling til, kan et parret Android TV med BitSpring Video læse medier i mapper, du vælger, via dit betroede hjemmenetværk. Du godkender tv’et på din Mac. Du kan slå deling fra. Filer overføres uden kryptering. Brug et netværk, du har tillid til. I tv-panelet kan du fjerne en mappe eller ophæve parringen med et tv."
     ],
     [
       "Dette websted",
@@ -229,5 +233,6 @@
   "slowed": "12× langsommere",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Sæt film på pause",
-  "subtitleLine": "Himlen danser."
+  "subtitleLine": "Himlen danser.",
+  "emailSupport": "Send en mail til support"
 }

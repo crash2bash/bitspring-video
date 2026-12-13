@@ -10,7 +10,7 @@
   "explore": "Ismerd meg a lejátszót",
   "source": "Forráskód",
   "store": "Letöltés a Mac App Store-ból",
-  "requires": "macOS 26 vagy újabb szükséges",
+  "requires": "Apple chippel rendelkező Mac · macOS 26+",
   "hero": "Kockáról kockára",
   "lede": "Ingyenes videólejátszó Macre. Nyiss meg egy 4K-filmet, ellenőrizd, be van-e kapcsolva a HDR, és nézd a következő epizódot a kedvenc hangsávoddal.",
   "prev": "Előző kép",
@@ -127,7 +127,7 @@
     ],
     [
       "Milyen Maceken működik?",
-      "A BitSpring Video futtatásához macOS 26 vagy újabb szükséges."
+      "Apple chippel rendelkező Mac és macOS 26 vagy újabb rendszer szükséges. A HDR-lejátszáshoz HDR-kijelzőre van szükség, és a macOS-ben be kell kapcsolni a HDR-t."
     ]
   ],
   "free": "Ingyenes",
@@ -151,8 +151,12 @@
       "A Mac App Store-os verzió megjegyzi a hozzáféréssel kapcsolatos döntéseidet, és helyi könyvjelzőket tárol a jóváhagyott mappákhoz, valamint legfeljebb 200 legutóbbi fájlhoz. A mappahozzáférést elutasíthatod, és csak a kiválasztott fájlt nézheted meg."
     ],
     [
+      "Adatmegőrzés és törlés",
+      "Az előzmények legfeljebb 500 fájl és 200 lejátszási lista adatait tárolják. Először a legrégebbi bejegyzések cserélődnek le. A beállítások, engedélyek és tévépárosítások módosításig vagy törlésig a Macen maradnak. A macOS törölheti a gyorsítótárat. A helyi adatok törléséhez és a mappákhoz való hozzáférés visszavonásához lépjen ki a BitSpring Video Mac App Store-ból telepített verziójából. A Finderben válassza az Ugrás mappához parancsot, majd helyezze az alábbi alkalmazástárolót a Kukába. Az eredeti videók és a külön exportált fájlok megmaradnak. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
       "Opcionális megosztás tévével",
-      "Ha bekapcsolod a megosztást, egy párosított Android TV, amelyen a BitSpring Video fut, a megbízható otthoni hálózatodon keresztül olvashatja az általad kiválasztott mappákban lévő médiát. A tévét a Macen hagyod jóvá. A megosztást kikapcsolhatod."
+      "Ha bekapcsolod a megosztást, egy párosított Android TV, amelyen a BitSpring Video fut, a megbízható otthoni hálózatodon keresztül olvashatja az általad kiválasztott mappákban lévő médiát. A tévét a Macen hagyod jóvá. A megosztást kikapcsolhatod. A fájlátvitel nincs titkosítva. Használjon megbízható hálózatot. A tévépanelen eltávolíthat egy mappát vagy megszüntetheti a párosítást."
     ],
     [
       "Ez a webhely",
@@ -229,5 +233,6 @@
   "slowed": "12-szeres lassítás",
   "nitsUnit": "cd/m²",
   "pauseFilms": "Filmek szüneteltetése",
-  "subtitleLine": "Táncol az ég."
+  "subtitleLine": "Táncol az ég.",
+  "emailSupport": "E-mail az ügyfélszolgálatnak"
 }
