@@ -38,7 +38,11 @@ for path in sorted(glob.glob(os.path.join(folder, "*.plane"))):
     drawn = np.fromfile(path, dtype=np.uint8).reshape(h, w)
     before, after = truth[left_out - 1], truth[left_out + 1]
     mixed = (before.astype(np.float64) + after) / 2
-    rows.append((left_out, psnr(drawn, truth[left_out]), psnr(before, truth[left_out]), psnr(mixed, truth[left_out])))
+    # The mean of drawn less truth, in 8-bit levels: a picture made lighter or darker as a
+    # whole (a range of levels taken for another, as a test clip once was) costs PSNR the way
+    # a wrong movement does, and is told apart by this.
+    offset = float(np.mean(drawn.astype(np.float64) - truth[left_out]))
+    rows.append((left_out, psnr(drawn, truth[left_out]), psnr(before, truth[left_out]), psnr(mixed, truth[left_out]), offset))
 
 pairs = (len(truth) - 1) // 2
 if not rows:
@@ -49,7 +53,9 @@ print(f"  brightness against the picture left out, PSNR in dB:")
 print(f"    drawn from the movement   {mean(1):6.2f}")
 print(f"    the picture before, held  {mean(2):6.2f}")
 print(f"    the two neighbours mixed  {mean(3):6.2f}")
+print(f"  drawn less the picture left out, mean of 8-bit levels: {mean(4):+.2f}"
+      f" (from {min(row[4] for row in rows):+.2f} to {max(row[4] for row in rows):+.2f})")
 worst = sorted(rows, key=lambda row: row[1] - max(row[2], row[3]))[:5]
 print("  where it did least for the picture (picture of the stretch: drawn, held, mixed):")
-for left_out, drawn, held, mixed in worst:
+for left_out, drawn, held, mixed, _ in worst:
     print(f"    {left_out:5d}: {drawn:6.2f} {held:6.2f} {mixed:6.2f}")
