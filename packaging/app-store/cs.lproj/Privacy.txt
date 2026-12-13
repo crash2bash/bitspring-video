@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Zásady ochrany osobních údajů · 2026-12-13
+
+BitSpring Video zobrazuje soubory, které vyberete. Nejsou potřeba účty. Nahrávání neodesílá vaše média, názvy souborů, historii zobrazení nebo informace o zařízení vývojáři. Není zde reklama, analýza nebo sledovací SDK.
+
+Na tomto Macu
+Nastavení, názvy souborů a cesty, pozice přehrávání, volby traků, náhledy a cache přehrávání jsou uloženy místně. Může být vypočítáno audio fingerprint pro porovnání otevřených sérií a měření hlasitosti. Historie obsahuje až 500 souborů a 200 seznamů. Nejstarší položky se nahrazují, když jsou dosaženy limity. macOS může zobrazovat aktuální název a postup přehrávání v „Nyní přehráváno“.
+
+Soubory a oprávnení
+Můžete odmítnout přístup k okolnímu složce a stále sledovat vybraný soubor. Přístup k složce pomáhá najít sousední soubory, titulky, zvuk a epizody. Verze z App Store ukládá volby složky a značky přístupu pro až 200 nejnovějších souborů. Při uložení rámečku se obrázek zachovává v Pictures/BitSpring Video. Seznamy se ukládají tam, kde jste je vybrali.
+
+Volitelné sdílení TV
+Sdílení je výchozí základní. Při povolení se tento Mac označí pro zařízení na místní síti. Po potvrzení TV může procházet složkami, které jste sdílel, a požádat o média, titulky, zvuk a náhledy. Připojení používá autentizaci. Média se přenáší bez šifrování, proto používejte důvěryhodnou síť. Můžete zastavit sdílení, odstranit složky nebo zahodit TV v panelu televize.
+
+Uchovávání a odstranění
+Nastavení, záložky a informace o párování zůstávají na tomto Macu, dokud nebudou změněny nebo odstraněny. macOS může cache vyprázdnit. Chcete-li odstranit všechny lokální data, ukončete aplikaci a přesuďte její sandboxový kontejner do Koše. V Finderu zvolte Průchod do složky a zadejte ~/Library/Containers/app.bitspring.video. Tím se obnoví funkce a oprávnění aplikace. Oddělené uložené snímky, záznamy a původní média zůstávají v místě, kde jste je uložil.
+
+Podpora
+Vývojář nemá na svém serveru záznamy vašeho prohlížení. Pokud chcete otevřít dotaz o podpoře, GitHub zpracuje vaši žádost podle své vlastní zásad ochrany osobních údajů. Dotazy jsou veřejné. Odstraňte osobní údaje, cesty a soukromé obrázky před odesláním.
+https://github.com/crash2bash/bitspring-video/issues

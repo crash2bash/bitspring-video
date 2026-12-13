@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Trova sottotitoli, soundtracks e episodi accanto al video che apri.";
+"NSDownloadsFolderUsageDescription" = "Trova sottotitoli, soundtracks e episodi accanto al video che apri.";
+"NSDesktopFolderUsageDescription" = "Trova sottotitoli, soundtracks e episodi accanto al video che apri.";
+"NSRemovableVolumesUsageDescription" = "Apri video e i loro file correlati su questo disco.";
+"NSNetworkVolumesUsageDescription" = "Apri video e i loro file correlati su questo disco di rete.";
+"NSLocalNetworkUsageDescription" = "Lascia che il TV trovi questo Mac e riproduca video dalle cartelle condivise dopo aver approvato il TV.";

@@ -267,9 +267,9 @@ final class InterfaceController {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.message = adding
-            ? L("Choose what to add to the list", "Выберите, что добавить в список")
-            : L("Choose a video, several, or a folder of them", "Выберите видео, несколько или папку с ними")
-        panel.prompt = adding ? L("Add", "Добавить") : L("Play", "Играть")
+            ? L("Choose what to add to the list")
+            : L("Choose a video, several, or a folder of them")
+        panel.prompt = adding ? L("Add") : L("Play")
         panel.beginSheetModal(for: window) { [weak self] response in
             let urls = panel.urls
             guard response == .OK, !urls.isEmpty else { return }
@@ -286,10 +286,8 @@ final class InterfaceController {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.message = L(
-            "Choose folders of films for the television. Everything in them, folders within folders too, can be watched there.",
-            "Выберите папки с фильмами для телевизора. Смотреть там можно будет всё, что в них лежит, включая вложенные папки.")
-        panel.prompt = L("Share", "Показывать")
+        panel.message = L("Choose folders of films for the television. Everything in them, folders within folders too, can be watched there.")
+        panel.prompt = L("Share")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK else { return }
             for url in panel.urls {
@@ -304,11 +302,9 @@ final class InterfaceController {
         guard let window = view.window, let queue = model.status.queue else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "m3u8") ?? .plainText]
-        panel.nameFieldStringValue = (queue.name.isEmpty ? L("Playlist", "Плейлист") : queue.name) + ".m3u8"
-        panel.message = L(
-            "The playlist is a text file that names the videos. They stay where they are.",
-            "Плейлист — текстовый файл с именами видео. Сами видео остаются на месте.")
-        panel.prompt = L("Save", "Сохранить")
+        panel.nameFieldStringValue = (queue.name.isEmpty ? L("Playlist") : queue.name) + ".m3u8"
+        panel.message = L("The playlist is a text file that names the videos. They stay where they are.")
+        panel.prompt = L("Save")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.model.send("queue-save \(url.path)")

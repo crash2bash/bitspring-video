@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Integritetspolicy · 2026-12-13
+
+BitSpring Video spelar filer du väljer. Inget konto krävs. Player skickar inte dina medier, filnamn, visningshistorik eller enhetsinformation till utvecklaren. Det innehåller inga annonser, analys eller spårningssystem.
+
+På denna Mac
+Spelaren lagrar inställningar, filnamn och sökvägar, spelningsskärmar, spelskärmar, spelförmedlingar, miniatyror och spelningsskärmar lokalt. Den kan beräkna ljudfingeravtryck för att matcha startsekvenser och mäta ljudintensitet. Historiken innehåller upp till 500 filer och 200 listor. De äldsta posterna ersätts när gränserna nås. macOS visar aktuellt titel och spelningsskärmar i "Nu spelar".
+
+Filer och behörigheter
+Du kan avvisa tillgång till omgivande mapp och fortfarande visa en vald fil. Att tillåta tillgång hjälper till att hitta närliggande underposter, ljud och episoder. Versionen från App Store minns mappval och tillgångsmerkningar för upp till 200 senaste filer. När du sparar en bild, finns bilden kvar i Pictures/BitSpring Video. Playlists sparas där du valt.
+
+Valfri tv-delning
+Delning är inaktiverad som standard. När den aktiveras identifierar denna Mac sig till enheter på lokala nätverk. När du godkänner en tv kan den bläddra genom mapparna du delat och begär medier, underposter, ljud och förteckningar. Kopplingen använder autentisering. Medier skickas utan kryptering, så använd en tillförlitlig nätverk. Du kan avsluta delning, ta bort mappar eller glömma en tv i tv-panelen.
+
+Lagring och radering
+Inställningar, bokmärken och paringsinformation finns kvar på denna Mac tills de ändras eller tas bort. macOS kan ta bort cache. För att ta bort all lokal speldata, stäng appen och flytta dess sandbox-kontainer till papperskorgen. I Finder väljer du Gå till mapp och anger ~/Library/Containers/app.bitspring.video. Det återställer spelaren och dess rättigheter. Separat sparade ramar, spellista och originalmedier finns kvar där du placerade dem.
+
+Support
+Utvecklaren har inget serverkopier av din speldata. Om du väljer att öppna en supportfråga hanterar GitHub din besök under sin egen personuppgångspolitik. Frågor är offentliga. Ta bort personlig information, sökvägar och privata bilder innan du publicerar.
+https://github.com/crash2bash/bitspring-video/issues

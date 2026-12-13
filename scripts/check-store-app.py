@@ -36,7 +36,9 @@ def check(app, team):
     require(re.fullmatch(r"[0-9]+(\.[0-9]+){0,2}", info["CFBundleShortVersionString"]),
             "Invalid marketing version")
     require((resources / info["CFBundleIconFile"]).with_suffix(".icns").is_file(), "Missing app icon")
-    for lang in ("en", "ru"):
+    subprocess.run(["python3", "scripts/check-localizations.py", str(resources)], check=True)
+    for source in Path("packaging/app-store").glob("*.lproj"):
+        lang = source.stem
         folder = resources / f"{lang}.lproj"
         require("https://github.com/crash2bash/bitspring-video/issues" in
                 (folder / "Privacy.txt").read_text(), f"Missing {lang} support contact")

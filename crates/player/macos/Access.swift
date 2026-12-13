@@ -99,10 +99,8 @@ enum Access {
         // lines are kept short enough for a small window, a long folder name shortened too.
         var name = folder.lastPathComponent
         if name.count > 40 { name = "\(name.prefix(24))…\(name.suffix(15))" }
-        panel.message = L(
-            "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “\(name)”.\nOr choose a folder above it, a whole disk say, to allow all within.",
-            "Чтобы найти субтитры, другие звуковые дорожки и следующие серии,\nBitSpring Video нужно видеть папку «\(name)».\nИли выберите папку выше, например весь диск, чтобы разрешить всё в ней.")
-        panel.prompt = L("Allow", "Разрешить")
+        panel.message = L("To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.", name)
+        panel.prompt = L("Allow")
         let answered: (NSApplication.ModalResponse) -> Void = { response in
             if response == .OK, let chosen = panel.url {
                 allow(folder: chosen)

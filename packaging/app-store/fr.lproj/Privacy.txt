@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Politique de confidentialité · 2026-12-13
+
+BitSpring Video joue les fichiers que vous sélectionnez. Aucun compte n'est nécessaire. Le lecteur ne transmet pas vos médias, les noms de fichiers, l'historique de visionnage ou les informations sur l'appareil au développeur. Il ne contient pas de publicité, d'analyses ou de SDK de suivi.
+
+Sur ce Mac
+Le lecteur enregistre les paramètres, les noms de fichiers et les chemins, les positions de lecture, les choix de pistes, les miniatures et les caches de lecture localement. Il peut calculer des empreintes sonores pour identifier les séquences d'ouverture et mesurer le niveau sonore. L'historique conserve jusqu'à 500 fichiers et 200 listes. Les entrées les plus anciennes sont supprimées lorsque les limites sont atteintes. macOS peut afficher le titre en cours et la progression de lecture dans Now Playing.
+
+Fichiers et permissions
+Vous pouvez refuser l'accès au dossier environnant tout en regardant un fichier sélectionné. L'accès permet de trouver des sous-titres, des pistes audio ou des épisodes voisins. La version du Store se souvient des choix de dossiers et des marques d'accès pour jusqu'à 200 fichiers récents. Quand vous enregistrez un cadre, l'image reste dans Pictures/BitSpring Video. Les playlists sont enregistrées où vous les avez choisies.
+
+Partage TV facultatif
+Le partage est désactivé par défaut. Lorsqu'il est activé, ce Mac se fait reconnaître sur les appareils du réseau local. Une fois que vous avez validé un écran TV, il peut parcourir les dossiers partagés et demander des fichiers, des sous-titres, des pistes audio et des prévisions. La connexion utilise une authentification. Les médias transitent sans chiffrement, donc utilisez un réseau fiable. Vous pouvez arrêter le partage, supprimer des dossiers ou oublier un écran TV dans le panneau TV.
+
+Conservation et suppression
+Les paramètres, les marque-pages et les informations de connexion restent sur ce Mac jusqu'à ce qu'ils soient modifiés ou supprimés. macOS peut vider les caches. Pour supprimer toutes les données locales, fermez l'application et déplacez son conteneur de sandbox dans la Corbeille. Dans Finder, sélectionnez Aller dans un dossier puis saisissez ~/Library/Containers/app.bitspring.video. Cela réinitialise le lecteur et ses autorisations. Les images enregistrées séparément, les playlists et les médias d'origine restent où vous les avez placées.
+
+Soutien
+Le développeur n'a pas de copie sur serveur de vos données de lecture. Si vous souhaitez ouvrir un ticket de support, GitHub gère votre demande selon sa politique de confidentialité. Les tickets sont publics. Supprimez toutes les informations personnelles, les chemins et les images privées avant de les publier.
+https://github.com/crash2bash/bitspring-video/issues

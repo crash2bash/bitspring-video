@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Polityka prywatności · 2026-12-13
+
+BitSpring Video odtwarza pliki, które wybierzesz. Nie potrzebujesz konta. Odtwarzacz nie wysyła Twoich mediów, nazw plików, historii oglądania ani informacji o urządzeniu do dewelopera. Nie ma reklam, analiz ani SDK do śledzenia.
+
+Na tym Macu
+Player przechowuje ustawienia, nazwy plików i ścieżki, pozycje odtwarzania, wybrane trasy, miniatury oraz buforowanie odtwarzania lokalnie. Może wykonywać analizę fingerprint audio, aby zidentyfikować otwierające sekwencje i zmierzać głośność. Historia przechowuje do 500 plików i 200 list. Najstarsze wpisy są zastępowane, gdy osiągnięte są ograniczenia. macOS może wyświetlać aktualny tytuł i postęp odtwarzania w panelu „Teraz odtwarzane”.
+
+Pliki i uprawnienia
+Możesz odmówić dostępu do folderu, ale nadal oglądaj wybrany plik. Umożliwienie dostępu pomaga znaleźć bliskie podtytyry, audio i odcinki. Wersja z App Store pamięta wybrane katalogi i znaczniki dostępu dla do 200 ostatnich plików. Gdy zapiszesz ramkę, obraz pozostaje w Pictures/BitSpring Video. Listy są zapisywane w miejscu, które zaznaczyłeś.
+
+Opcjonalne udostępnianie przez TV
+Udostępnianie jest domyślnie wyłączone. Gdy jest włączone, ten Mac identyfikuje się na urządzeniach w sieci lokalnej. Po zatwierdzeniu TV, może przeglądać katalogi udostępnione i żądać plików mediów, podtytyrów, audio i prewizji. Połączenie używa autoryzacji. Media przesyłane są bez szyfrowania, dlatego używaj zaufanej sieci. Możesz zakończyć udostępnianie, usunąć katalogi lub zapomnieć o TV w panelu TV.
+
+Przechowywanie i usuwanie
+Ustawienia, znaczniki i informacje o parach pozostają na tym Macu, dopóki nie zostaną zmienione lub usunięte. System macOS może oczyścić buforowanie. Aby usunąć wszystkie dane lokalne, zakończ aplikację i przenieś jej kontener sandbox do kosza. W Finderze wybierz „Przejdź do folderu” i wpisz ~/Library/Containers/app.bitspring.video. To zresetuje gracz i jego uprawnienia. Oddzielne zapisane ramy, playlisty i oryginalne pliki pozostaną w miejscu, gdzie je zapiszesz.
+
+Wsparcie
+Wykładowca nie posiada kopii danych o odtwarzaniu na serwerze. Jeśli zdecydujesz się otworzyć zgłoszenie dotyczące wsparcia, GitHub obsługuje Twoją wizytę zgodnie z własną polityką prywatności. Zgłoszenia są publiczne. Usuń informacje osobiste, ścieżki i obrazy prywatne przed ich publikowaniem.
+https://github.com/crash2bash/bitspring-video/issues

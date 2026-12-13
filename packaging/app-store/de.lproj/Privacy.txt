@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Datenschutzerklärung · 2026-12-13
+
+BitSpring Video spielt die von Ihnen ausgewählten Dateien. Ein Konto ist nicht erforderlich. Die Medien, die Dateinamen, die Ansichtsgeschichte oder Geräteinformationen werden nicht an den Entwickler gesendet. Es gibt keine Werbung, Analysen oder Tracking-SDKs.
+
+Auf diesem Mac
+Der Player speichert Einstellungen, Dateinamen und Pfade, Positionen beim Abspielen, Spurwahlen, Miniaturbilder und Abspieldatenpools lokal. Er kann Audio-Fingerprints berechnen, um Startsequenzen abzukoppeln und Lautstärke zu messen. Die Historie enthält bis zu 500 Dateien und 200 Listen. Die ältesten Einträge werden ersetzt, sobald die Grenzen erreicht sind. macOS zeigt den aktuellen Titel und den Abspieldurchlauf im „Now Playing“-Bereich an.
+
+Dateien und Berechtigungen
+Du kannst den Zugriff auf den umliegenden Ordner ablehnen und dennoch eine ausgewählte Datei abspielen. Ein erlaubter Zugriff hilft, benachbarte Untertitel, Audios und Episoden zu finden. Die App Store-Version erinnert sich an Ordnerwahl und Zugriffspunkte für bis zu 200 aktuelle Dateien. Sobald ein Frame gespeichert wird, bleibt das Bild in Pictures/BitSpring Video. Playlists werden an der gewünschten Stelle gespeichert.
+
+Optionale TV-Freigabe
+Teilung ist standardmäßig deaktiviert. Wenn aktiviert, identifiziert sich dieser Mac an Geräten im lokalen Netzwerk. Sobald ein TV bestätigt wurde, kann es die von dir geteilten Ordner durchsuchen und Medien, Untertitel, Audio- und Vorschauszen anfordern. Die Verbindung verwendet Authentifizierung. Medien werden ohne Verschlüsselung übertragen – daher sollst du ein vertrauenswürdiges Netzwerk verwenden. Du kannst die Teilung jederzeit beenden, Ordner entfernen oder ein TV aus dem TV-Panel vergessen.
+
+Speicherdauer und Löschung
+Einstellungen, Markierungen und Paarungsinformationen bleiben auf diesem Mac, solange nicht geändert oder entfernt. macOS kann Caches löschen. Um alle lokale Player-Daten zu entfernen, beenden Sie die App und verschieben Sie den Sandbox-Container in den Papierkorb. In Finder wählen Sie „Zu Ordner gehen“ und geben ~/Library/Containers/app.bitspring.video ein. Dadurch wird der Player und seine Berechtigungen neu gestartet. Trennt sich die gespeicherten Frames, Playlists und die ursprünglichen Medien, bleiben sie an ihrem ursprünglichen Speicherort.
+
+Support
+Der Entwickler besitzt keine Serverkopie Ihrer Wiedergabelisten. Falls Sie ein Supportproblem eröffnen, wird Ihr Beitrag von GitHub nach eigenen Datenschutzregeln verarbeitet. Probleme sind öffentlich. Entfernen Sie vor der Publikation persönliche Informationen, Pfade und private Bilder.
+https://github.com/crash2bash/bitspring-video/issues

@@ -31,7 +31,7 @@ struct SettingsCorner: View {
             .buttonStyle(.plain)
             .glassEffect(playerGlass(interactive: true), in: .circle)
             .glassEffectID("settings", in: glass)
-            .help(L("Settings", "Настройки"))
+            .help(L("Settings"))
         }
     }
 }
@@ -55,7 +55,7 @@ private struct SettingsPanel: View {
 
     /// The first choice of the output menu: whatever the system uses, named.
     private var systemChoice: String {
-        let base = L("As the system", "Как в системе")
+        let base = L("As the system")
         guard let name = settings.systemDevice else { return base }
         return "\(base) (\(name))"
     }
@@ -66,7 +66,7 @@ private struct SettingsPanel: View {
                 model.toggle(.settings)
             } label: {
                 HStack {
-                    Text(L("Settings", "Настройки"))
+                    Text(L("Settings"))
                         .font(.system(size: 15, weight: .semibold))
                     Spacer()
                     Image(systemName: "chevron.up")
@@ -77,14 +77,14 @@ private struct SettingsPanel: View {
             }
             .buttonStyle(.plain)
 
-            group(L("Picture", "Картинка")) {
+            group(L("Picture")) {
                 displayPeak
-                row(L("Rendering", "Обработка")) {
+                row(L("Rendering")) {
                     Choice(
                         options: [
-                            ("high", L("Best", "Лучшая")),
-                            ("balanced", L("Balanced", "Средняя")),
-                            ("fast", L("Fast", "Быстрая")),
+                            ("high", L("Best")),
+                            ("balanced", L("Balanced")),
+                            ("fast", L("Fast")),
                         ],
                         selected: settings.quality,
                         onSelect: { model.set("quality", $0) })
@@ -96,12 +96,12 @@ private struct SettingsPanel: View {
                         .foregroundStyle(Color.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                row(L("Upscaling", "Апскейлинг")) {
+                row(L("Upscaling")) {
                     Choice(
                         options: [
-                            ("off", L("Off", "Выкл")),
-                            ("faithful", L("Faithful", "Точный")),
-                            ("restoring", L("Restoring", "С очисткой")),
+                            ("off", L("Off")),
+                            ("faithful", L("Faithful")),
+                            ("restoring", L("Restoring")),
                         ],
                         selected: settings.upscaling,
                         onSelect: { model.set("upscaling", $0) })
@@ -112,11 +112,11 @@ private struct SettingsPanel: View {
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
                 if !settings.interpolations.isEmpty {
-                    row(L("Motion", "Плавность")) {
+                    row(L("Motion")) {
                         Choice(
-                            options: [("off", L("Off", "Выкл"))]
+                            options: [("off", L("Off"))]
                                 + settings.interpolations.map {
-                                    ($0, $0 == "fast" ? L("Fast", "Быстрая") : L("Neural", "Нейросеть"))
+                                    ($0, $0 == "fast" ? L("Fast") : L("Neural"))
                                 },
                             selected: settings.interpolation,
                             onSelect: { model.set("interpolation", $0) })
@@ -127,18 +127,18 @@ private struct SettingsPanel: View {
                         .foregroundStyle(Color.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                adjustment(L("Brightness", "Яркость"), "pictureBrightness", settings.pictureBrightness)
-                adjustment(L("Contrast", "Контраст"), "pictureContrast", settings.pictureContrast)
-                adjustment(L("Saturation", "Насыщенность"), "pictureSaturation", settings.pictureSaturation)
+                adjustment(L("Brightness"), "pictureBrightness", settings.pictureBrightness)
+                adjustment(L("Contrast"), "pictureContrast", settings.pictureContrast)
+                adjustment(L("Saturation"), "pictureSaturation", settings.pictureSaturation)
                 if settings.pictureBrightness != 0 || settings.pictureContrast != 0 || settings.pictureSaturation != 0 {
-                    Button(L("As made", "Как в фильме")) { model.set("pictureAdjustment", "reset") }
+                    Button(L("As made")) { model.set("pictureAdjustment", "reset") }
                         .font(.system(size: 11, weight: .medium))
                         .buttonStyle(.plain)
                         .padding(.horizontal, 10)
                         .frame(height: 22)
                         .background(Capsule().fill(Color.black.opacity(0.22)))
                 }
-                row(L("Display rate to suit the film", "Частота экрана под фильм")) {
+                row(L("Display rate to suit the film")) {
                     Toggle("", isOn: Binding(
                         get: { settings.matchRefresh },
                         set: { model.set("matchRefresh", $0 ? "1" : "0") }))
@@ -147,15 +147,13 @@ private struct SettingsPanel: View {
                         .labelsHidden()
                         .tint(Color.porcelain.opacity(0.85))
                 }
-                Text(L(
-                    "In full screen the display runs at a whole multiple of the film's frame rate, where it has such a rate, so every picture is shown for the same time. The screen goes dark for a moment as it changes, and goes back when the film stops.",
-                    "В полноэкранном режиме экран работает на частоте, кратной частоте кадров фильма, если такая у него есть: каждый кадр показывается одинаковое время. При смене экран на мгновение гаснет, а после фильма возвращается к прежней частоте."))
+                Text(L("In full screen the display runs at a whole multiple of the film's frame rate, where it has such a rate, so every picture is shown for the same time. The screen goes dark for a moment as it changes, and goes back when the film stops."))
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
                 row(
-                    L("The Mac's video decoder", "Аппаратный декодер"),
-                    note: L("From the next file", "Со следующего файла")
+                    L("The Mac's video decoder"),
+                    note: L("From the next file")
                 ) {
                     Toggle("", isOn: Binding(
                         get: { settings.hardwareDecoding },
@@ -167,37 +165,37 @@ private struct SettingsPanel: View {
                 }
             }
 
-            group(L("Subtitles", "Субтитры")) {
+            group(L("Subtitles")) {
                 slider(
-                    L("Size", "Размер"),
+                    L("Size"),
                     value: settings.subtitleScale, in: 0.5...2, step: 0.05,
                     text: { "\(Int(($0 * 100).rounded()))%" },
                     send: { model.set("subtitleScale", String(format: "%.2f", $0)) })
                 slider(
-                    L("Brightness in HDR", "Яркость в HDR"),
+                    L("Brightness in HDR"),
                     value: settings.subtitleNits, in: 60...400, step: 1,
                     text: { "\(nits($0)) \(nitsUnit)" },
                     send: { model.set("subtitleNits", String(format: "%.0f", $0)) })
                 slider(
-                    L("Height above the bottom", "Высота над краем"),
+                    L("Height above the bottom"),
                     value: settings.subtitleHeight, in: 0...25, step: 1,
                     text: { "\(Int($0.rounded()))%" },
                     send: { model.set("subtitleHeight", String(format: "%.0f", $0)) })
-                row(L("Colour", "Цвет")) {
+                row(L("Colour")) {
                     Choice(
-                        options: [("white", L("White", "Белые")), ("yellow", L("Yellow", "Жёлтые"))],
+                        options: [("white", L("White")), ("yellow", L("Yellow"))],
                         selected: settings.subtitleColor,
                         onSelect: { model.set("subtitleColor", $0) })
                         .frame(width: 180)
                 }
-                row(L("Background", "Фон")) {
+                row(L("Background")) {
                     Choice(
-                        options: [("outline", L("Outline", "Обводка")), ("box", L("Box", "Подложка"))],
+                        options: [("outline", L("Outline")), ("box", L("Box"))],
                         selected: settings.subtitleBackground,
                         onSelect: { model.set("subtitleBackground", $0) })
                         .frame(width: 180)
                 }
-                row(L("In the black bar", "В чёрной полосе")) {
+                row(L("In the black bar")) {
                     Toggle("", isOn: Binding(
                         get: { settings.subtitleInBars },
                         set: { model.set("subtitleInBars", $0 ? "1" : "0") }))
@@ -206,35 +204,31 @@ private struct SettingsPanel: View {
                         .labelsHidden()
                         .tint(Color.porcelain.opacity(0.85))
                 }
-                Text(L(
-                    "Colour and background are for plain subtitles: styled ones (ASS) and pictures (Blu-ray) keep their own look. The black bar is the one below a film wider than the window.",
-                    "Цвет и фон меняют простые субтитры: оформленные (ASS) и субтитры-картинки (Blu-ray) сохраняют свой вид. Чёрная полоса — та, что под фильмом шире окна."))
+                Text(L("Colour and background are for plain subtitles: styled ones (ASS) and pictures (Blu-ray) keep their own look. The black bar is the one below a film wider than the window."))
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            group(L("Sound", "Звук")) {
-                row(L("Output", "Вывод")) {
+            group(L("Sound")) {
+                row(L("Output")) {
                     PickMenu(
                         options: [("", systemChoice)] + settings.soundDevices.map { ($0.id, $0.name) }
                             + (settings.soundDeviceMissing
                                 ? [(settings.soundDevice, settings.soundDeviceName)] : []),
                         selected: settings.soundDevice,
                         title: settings.soundDevice.isEmpty
-                            ? L("As the system", "Как в системе")
+                            ? L("As the system")
                             : settings.soundDeviceName,
                         onSelect: { model.set("soundDevice", $0) })
                 }
                 if settings.soundDeviceMissing {
-                    Text(L(
-                        "\(settings.soundDeviceName) is not connected: sound plays through \(settings.systemDevice ?? "the system's output").",
-                        "Устройство «\(settings.soundDeviceName)» не подключено: звук идёт через \(settings.systemDevice ?? "системный вывод")."))
+                    Text(L("{0} is not connected: sound plays through {1}.", settings.soundDeviceName, settings.systemDevice ?? L("System audio output")))
                         .font(.system(size: 11))
                         .foregroundStyle(Color.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                row(L("Night sound", "Ночной звук")) {
+                row(L("Night sound")) {
                     Toggle("", isOn: Binding(
                         get: { settings.nightMode },
                         set: { model.set("nightMode", $0 ? "1" : "0") }))
@@ -243,13 +237,11 @@ private struct SettingsPanel: View {
                         .labelsHidden()
                         .tint(Color.porcelain.opacity(0.85))
                 }
-                Text(L(
-                    "Quiet speech raised and loud passages brought down, for late evenings and thin walls.",
-                    "Тихая речь громче, громкие сцены тише: для позднего вечера и тонких стен."))
+                Text(L("Quiet speech raised and loud passages brought down, for late evenings and thin walls."))
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
-                row(L("Clear speech", "Чёткая речь")) {
+                row(L("Clear speech")) {
                     Toggle("", isOn: Binding(
                         get: { settings.clearSpeech },
                         set: { model.set("clearSpeech", $0 ? "1" : "0") }))
@@ -262,7 +254,7 @@ private struct SettingsPanel: View {
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
-                row(L("Even loudness", "Ровная громкость")) {
+                row(L("Even loudness")) {
                     Toggle("", isOn: Binding(
                         get: { settings.levelLoudness },
                         set: { model.set("levelLoudness", $0 ? "1" : "0") }))
@@ -276,24 +268,22 @@ private struct SettingsPanel: View {
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
                 slider(
-                    L("Picture delay", "Задержка картинки"),
+                    L("Picture delay"),
                     value: settings.audioDelay, in: -200...500, step: 10,
-                    text: { "\(Int($0.rounded())) " + L("ms", "мс") },
+                    text: { "\(Int($0.rounded())) " + L("ms") },
                     send: { model.set("audioDelay", String(format: "%.0f", $0)) })
-                Text(L(
-                    "For a TV or receiver that delays sound.",
-                    "Для телевизора или ресивера, который задерживает звук."))
+                Text(L("For a TV or receiver that delays sound."))
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
             }
 
-            group(L("Series", "Сериалы")) {
-                row(L("Openings and credits", "Заставки и титры")) {
+            group(L("Series")) {
+                row(L("Openings and credits")) {
                     Choice(
                         options: [
-                            ("button", L("Button", "Кнопка")),
-                            ("auto", L("Skip", "Пропускать")),
-                            ("off", L("Off", "Не трогать")),
+                            ("button", L("Button")),
+                            ("auto", L("Skip")),
+                            ("off", L("Off")),
                         ],
                         selected: settings.skipSegments,
                         onSelect: { model.set("skipSegments", $0) })
@@ -305,14 +295,14 @@ private struct SettingsPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            group(L("Keys", "Клавиши")) {
+            group(L("Keys")) {
                 ForEach(settings.keys, id: \.action) { binding in
                     row(actionName(binding.action)) {
                         Button {
                             model.capturingKey = model.capturingKey == binding.action ? nil : binding.action
                         } label: {
                             Text(model.capturingKey == binding.action
-                                ? L("Press a key…", "Нажмите клавишу…")
+                                ? L("Press a key…")
                                 : keyLabel(binding.key))
                                 .font(.system(size: 12, weight: .medium).monospacedDigit())
                                 .foregroundStyle(binding.key.isEmpty ? Color.quiet : Color.porcelain)
@@ -326,14 +316,12 @@ private struct SettingsPanel: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Text(L(
-                    "Click a key, then press the new one; Escape keeps the old. Shift makes a step longer: a minute, a second.",
-                    "Нажмите на клавишу, затем новую; Esc оставит прежнюю. С Shift шаг длиннее: минута, секунда."))
+                Text(L("Click a key, then press the new one; Escape keeps the old. Shift makes a step longer: a minute, a second."))
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
                 if settings.keys.contains(where: { $0.key != $0.usual }) {
-                    Button(L("Usual keys", "Как было")) { model.set("keys", "default") }
+                    Button(L("Usual keys")) { model.set("keys", "default") }
                         .font(.system(size: 11, weight: .medium))
                         .buttonStyle(.plain)
                         .padding(.horizontal, 10)
@@ -344,22 +332,20 @@ private struct SettingsPanel: View {
 
             // Rules for files yet to be opened, kept apart from what acts on the one playing:
             // beside the size and the delay they read as a choice for the film on screen.
-            group(L("When a file opens", "При открытии файла")) {
-                row(L("Sound track", "Звуковая дорожка")) {
+            group(L("When a file opens")) {
+                row(L("Sound track")) {
                     LanguageMenu(
-                        none: L("As the file prefers", "Как в файле"),
+                        none: L("As the file prefers"),
                         selected: settings.audioLanguage,
                         onSelect: { model.set("audioLanguage", $0) })
                 }
-                row(L("Subtitles", "Субтитры")) {
+                row(L("Subtitles")) {
                     LanguageMenu(
-                        none: L("Only when forced", "Только форсированные"),
+                        none: L("Only when forced"),
                         selected: settings.subtitleLanguage,
                         onSelect: { model.set("subtitleLanguage", $0) })
                 }
-                Text(L(
-                    "Which tracks a file starts with. While it plays, change them from the bar below.",
-                    "С какими дорожками файл начинается. Во время просмотра они меняются на панели внизу."))
+                Text(L("Which tracks a file starts with. While it plays, change them from the bar below."))
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
@@ -372,30 +358,30 @@ private struct SettingsPanel: View {
 
     private func actionName(_ action: String) -> String {
         switch action {
-        case "pause": return L("Play and pause", "Пауза")
-        case "seek-back": return L("Back 5 s", "Назад на 5 с")
-        case "seek-forward": return L("Ahead 5 s", "Вперёд на 5 с")
-        case "volume-up": return L("Louder", "Громче")
-        case "volume-down": return L("Quieter", "Тише")
-        case "mute": return L("Sound off", "Без звука")
-        case "fullscreen": return L("Full screen", "Во весь экран")
-        case "next": return L("Next video", "Следующее видео")
-        case "previous": return L("Previous video", "Предыдущее видео")
-        case "chapter-next": return L("Next chapter", "Следующая глава")
-        case "chapter-previous": return L("Previous chapter", "Предыдущая глава")
-        case "skip": return L("Skip opening or credits", "Пропустить заставку или титры")
-        case "subtitles": return L("Next subtitles", "Другие субтитры")
-        case "sound": return L("Next sound track", "Другая дорожка")
-        case "subtitles-earlier": return L("Subtitles earlier", "Субтитры раньше")
-        case "subtitles-later": return L("Subtitles later", "Субтитры позже")
-        case "slower": return L("Slower", "Медленнее")
-        case "faster": return L("Faster", "Быстрее")
-        case "normal-speed": return L("Usual speed", "Обычная скорость")
-        case "frame-back": return L("Frame back", "Кадр назад")
-        case "frame-forward": return L("Frame ahead", "Кадр вперёд")
-        case "queue": return L("What plays next", "Список")
-        case "signal": return L("Signal panel", "Панель сигнала")
-        case "sleep": return L("Pause after this one", "Пауза после этого видео")
+        case "pause": return L("Play and pause")
+        case "seek-back": return L("Back 5 s")
+        case "seek-forward": return L("Ahead 5 s")
+        case "volume-up": return L("Louder")
+        case "volume-down": return L("Quieter")
+        case "mute": return L("Sound off")
+        case "fullscreen": return L("Full screen")
+        case "next": return L("Next video")
+        case "previous": return L("Previous video")
+        case "chapter-next": return L("Next chapter")
+        case "chapter-previous": return L("Previous chapter")
+        case "skip": return L("Skip opening or credits")
+        case "subtitles": return L("Next subtitles")
+        case "sound": return L("Next sound track")
+        case "subtitles-earlier": return L("Subtitles earlier")
+        case "subtitles-later": return L("Subtitles later")
+        case "slower": return L("Slower")
+        case "faster": return L("Faster")
+        case "normal-speed": return L("Usual speed")
+        case "frame-back": return L("Frame back")
+        case "frame-forward": return L("Frame ahead")
+        case "queue": return L("What plays next")
+        case "signal": return L("Signal panel")
+        case "sleep": return L("Pause after this one")
         default: return action
         }
     }
@@ -403,7 +389,7 @@ private struct SettingsPanel: View {
     private func keyLabel(_ name: String) -> String {
         switch name {
         case "": return "—"
-        case "Space": return L("Space", "Пробел")
+        case "Space": return L("Space")
         case "Left": return "←"
         case "Right": return "→"
         case "Up": return "↑"
@@ -442,87 +428,69 @@ private struct SettingsPanel: View {
     /// What clear speech does, and whether it does anything to the sound playing: only a
     /// track of more channels than the output has is folded down.
     private var clearSpeechNote: String {
-        let what = L(
-            "When 5.1 is folded down to stereo, voices louder and music and effects quieter.",
-            "Когда 5.1 сводится в стерео, голоса громче, а музыка и эффекты тише.")
+        let what = L("When 5.1 is folded down to stereo, voices louder and music and effects quieter.")
         guard settings.clearSpeech, let sound = model.status.sound else { return what }
         return what + " " + (sound.channels > sound.deviceChannels
-            ? L("At work now.", "Сейчас работает.")
-            : L("Not needed now: nothing is folded down.", "Сейчас не нужна: звук не сводится."))
+            ? L("At work now.")
+            : L("Not needed now: nothing is folded down."))
     }
 
     /// What evening out does, and what it does to the file playing.
     private var levelNote: String {
         guard settings.levelLoudness else {
-            return L("Each file plays as loud as it was mixed.", "Каждый файл играет с той громкостью, с какой его свели.")
+            return L("Each file plays as loud as it was mixed.")
         }
-        let what = L("Quiet files play louder and loud ones quieter. ", "Тихие файлы звучат громче, громкие тише. ")
+        let what = L("Quiet files play louder and loud ones quieter. ")
         let status = model.status
         guard status.file != nil else { return what }
         if let gain = status.levelGain {
             let db = trimmed(abs(gain), places: 1)
-            if abs(gain) < 0.5 { return what + L("This one is already at the usual level.", "Этот уже на обычном уровне.") }
+            if abs(gain) < 0.5 { return what + L("This one is already at the usual level.") }
             return what + (gain > 0
-                ? L("This one plays \(db) dB louder.", "Этот звучит на \(db) дБ громче.")
-                : L("This one plays \(db) dB quieter.", "Этот звучит на \(db) дБ тише."))
+                ? L("This one plays {0} dB louder.", db)
+                : L("This one plays {0} dB quieter.", db))
         }
-        return status.levelMeasuring ? what + L("Measuring this one…", "Этот измеряется…") : what
+        return status.levelMeasuring ? what + L("Measuring this one…") : what
     }
 
     private var skipNote: String {
-        let how = L(
-            "Found by the chapters' names, or by comparing the sound with the episodes beside it in the folder.",
-            "Находятся по названиям глав или по звуку соседних серий в папке.")
+        let how = L("Found by the chapters' names, or by comparing the sound with the episodes beside it in the folder.")
         switch settings.skipSegments {
         case "auto":
-            return L("Skipped as they begin. ", "Пропускаются сразу, как начнутся. ") + how
+            return L("Skipped as they begin. ") + how
         case "off":
-            return L("Played as they are, with no button.", "Играют как есть, без кнопки.")
+            return L("Played as they are, with no button.")
         default:
-            return L("A button over the picture skips them. ", "Кнопка поверх картинки пропускает их. ") + how
+            return L("A button over the picture skips them. ") + how
         }
     }
 
     /// One or two sentences for the preset that is on: what it does and what it is for.
     /// Said while the film playing is drawn at less than was chosen.
     private func qualityNote(_ now: String) -> String {
-        let name = now == "fast" ? L("Fast", "Быстрая") : L("Balanced", "Средняя")
-        return L(
-            "This film is drawn at “\(name)”: the GPU kept missing refreshes of the display. Choosing again draws it as chosen; the next film starts that way anyway.",
-            "Этот фильм идёт на «\(name)»: видеокарта не успевала за обновлениями экрана. Выберите заново, чтобы вернуть выбранное; следующий фильм и так начнётся с него.")
+        let name = now == "fast" ? L("Fast") : L("Balanced")
+        return L("This film is drawn at “{0}”: the GPU kept missing refreshes of the display. Choosing again draws it as chosen; the next film starts that way anyway.", name)
     }
 
     private var upscalingNote: String {
         switch settings.upscaling {
         case "faithful":
-            return L(
-                "Faithful: a neural network doubles a picture smaller than the window and adds nothing of its own. For good sources.",
-                "Точный: нейросеть удваивает картинку, которая меньше окна, и ничего не добавляет от себя. Для хороших источников.")
+            return L("Faithful: a neural network doubles a picture smaller than the window and adds nothing of its own. For good sources.")
         case "restoring":
-            return L(
-                "Restoring: doubles the picture and takes away noise and what compression left. For weak sources.",
-                "С очисткой: удваивает картинку и заодно убирает шум и следы сжатия. Для слабых источников.")
+            return L("Restoring: doubles the picture and takes away noise and what compression left. For weak sources.")
         default:
-            return L(
-                "A neural network can double a picture before it is fitted to the screen. It works when the window is at least 1.3 times the picture's size.",
-                "Нейросеть может удваивать картинку перед подгонкой под экран. Работает, когда окно больше картинки хотя бы в 1,3 раза.")
+            return L("A neural network can double a picture before it is fitted to the screen. It works when the window is at least 1.3 times the picture's size.")
         }
     }
 
     private var motionNote: String {
         switch settings.interpolation {
         case "fast":
-            return L(
-                "Fast: macOS itself makes a frame between every two, so 25 a second become 50. For 8-bit video up to 1080p and 30 a second.",
-                "Быстрая: macOS сама делает кадр между каждыми двумя, и 25 кадров в секунду становятся 50. Для 8-битного видео до 1080p и 30 кадр/с.")
+            return L("Fast: macOS itself makes a frame between every two, so 25 a second become 50. For 8-bit video up to 1080p and 30 a second.")
         case "neural":
-            return L(
-                "Neural: a neural network (RIFE) makes the frames. 8-bit video of any size, but heavy: when the graphics card cannot keep up, frames stop being added and the signal panel says so.",
-                "Нейросеть (RIFE) делает кадры сама. Подходит 8-битное видео любого размера, но это тяжело: если видеокарта не успевает, кадры перестают добавляться, и панель сигнала об этом скажет.")
+            return L("Neural: a neural network (RIFE) makes the frames. 8-bit video of any size, but heavy: when the graphics card cannot keep up, frames stop being added and the signal panel says so.")
         default:
-            return L(
-                "A frame can be made between every two: 25 pictures a second become 50. For videos at up to 30 a second.",
-                "Между каждыми двумя кадрами можно добавлять промежуточный: 25 кадров в секунду становятся 50. Для видео до 30 кадр/с.")
+            return L("A frame can be made between every two: 25 pictures a second become 50. For videos at up to 30 a second.")
         }
     }
 
@@ -536,7 +504,7 @@ private struct SettingsPanel: View {
         let fraction = log(min(max(shown, low), high) / low) / log(high / low)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(L("Display peak", "Пик дисплея"))
+                Text(L("Display peak"))
                     .font(.system(size: 12))
                     .foregroundStyle(Color.quiet)
                 Spacer()
@@ -548,9 +516,7 @@ private struct SettingsPanel: View {
                 model.set("displayPeak", String(format: "%.0f", value))
             }
             HStack(alignment: .firstTextBaseline) {
-                Text(L(
-                    "HDR is fitted to this level. Set it yourself if highlights clip or the picture looks dim.",
-                    "Под этот уровень подгоняется HDR. Задайте его сами, если света срезаются или картинка тусклая."))
+                Text(L("HDR is fitted to this level. Set it yourself if highlights clip or the picture looks dim."))
                     .font(.system(size: 11))
                     .foregroundStyle(Color.quiet)
                     .fixedSize(horizontal: false, vertical: true)
@@ -559,9 +525,7 @@ private struct SettingsPanel: View {
                     Button {
                         model.set("displayPeak", "auto")
                     } label: {
-                        Text(L(
-                            "Use the display's \(nits(settings.reportedPeak))",
-                            "Вернуть \(nits(settings.reportedPeak))"))
+                        Text(L("Use the display's {0}", nits(settings.reportedPeak)))
                             .font(.system(size: 11, weight: .medium))
                             .padding(.horizontal, 10)
                             .frame(height: 24)
@@ -589,6 +553,7 @@ private struct SettingsPanel: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(label)
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.quiet)
                 if let note {
@@ -612,6 +577,7 @@ private struct SettingsPanel: View {
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline) {
                 Text(label)
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.quiet)
                 Spacer()

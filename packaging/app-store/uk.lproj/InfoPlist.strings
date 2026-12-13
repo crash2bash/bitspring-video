@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Знайди підписи, субтитри, та епізоди поруч із відео, яке відкриваєш.";
+"NSDownloadsFolderUsageDescription" = "Знайди підписи, субтитри, та епізоди поруч із відео, яке відкриваєш.";
+"NSDesktopFolderUsageDescription" = "Знайди підписи, субтитри, та епізоди поруч із відео, яке відкриваєш.";
+"NSRemovableVolumesUsageDescription" = "Відкрити відео та пов’язані файли на цьому диску.";
+"NSNetworkVolumesUsageDescription" = "Відкрити відео та пов’язані файли на цьому мережному диску.";
+"NSLocalNetworkUsageDescription" = "Дозволь телевізору знайти цей Mac і відтворювати відео з папок, які ви поділили, після того, як ви підтверджуєте телевізор.";

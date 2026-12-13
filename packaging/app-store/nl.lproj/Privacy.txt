@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Privacybeleid · 2026-12-13
+
+BitSpring Video speelt de bestanden die je kiest. Een account is niet nodig. De speler stuurt geen media, bestandsnamen, viewinggeschiedenis of apparaatgegevens naar de ontwikkelaar. Het bevat geen advertenties, analytics of tracking SDK's.
+
+Op deze Mac
+De player slaat instellingen, bestandsnamen en paden, afspelposities, spelfouten, miniaturen en afspelcaches op. Hij kan audio-fingerprinten berekenen om openingsschermen te matchen en de luidheid te meten. De geschiedenis bevat maximaal 500 bestanden en 200 lijsten. De oudste items worden verwijderd zodra de limieten bereikt zijn. macOS toont de huidige titel en afspelprogress in 'Nu afspelen'.
+
+Bestanden en machtigingen
+Je kunt toegang tot de omgevende map weigeren en toch een geselecteerd bestand kunnen afspelen. Toegang verlenen helpt bij het vinden van naburige onderdelen zoals onderstellingen, audio en afleveringen. De versie van de App Store herinnert zich mapkeuzes en toegangspunten voor tot 200 recente bestanden. Wanneer je een frame opslaat, blijft het beeld in Pictures/BitSpring Video. Playlists worden opgeslagen waar je ze hebt geselecteerd.
+
+Delen met een tv
+Deelverdeling is standaard uitgeschakeld. Wanneer ingeschakeld is, herkent deze Mac zichzelf aan apparaten op het lokale netwerk. Zodra je een tv hebt goedgekeurd, kan het de mappen doorzoeken die je hebt gedeeld en media, onderstellingen, audio en voorbeelden aanvragen. De verbinding gebruikt authenticatie. De media worden zonder encryptie overgedragen, dus gebruik een betrouwbare netwerk. Je kunt de deling stoppen, mappen verwijderen of een tv vergeten in het televisiepaneel.
+
+Opslag en verwijdering
+Instellingen, favorieten en koppelingsoverzichten blijven op deze Mac bestaan tot ze worden gewijzigd of verwijderd. macOS kan caches wissen. Om alle lokale spelergegevens te verwijderen, sluit de app af en verplaatst de sandbox-container naar de Prullenbak. In Finder kies je Ga naar map en voer ~/Library/Containers/app.bitspring.video in. Dat herstelt de speler en de machtigingen. Aangepaste frames, afspeellijsten en originele media blijven waar je ze hebt opgeslagen.
+
+Ondersteuning
+De ontwikkelaar heeft geen serverkopie van jouw afspelgegevens. Als je een ondersteuningsvraag opent, beheert GitHub de vraag volgens zijn eigen privacybeleid. Vragen zijn openbaar. Verwijder persoonlijke gegevens, paden en privéafbeeldingen voordat je ze publiceert.
+https://github.com/crash2bash/bitspring-video/issues

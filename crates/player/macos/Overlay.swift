@@ -57,13 +57,7 @@ enum Layout {
 
 // MARK: - Words
 
-/// The system's first language, unless `BSV_LANG` names another (for trying a translation).
-private let russian = (ProcessInfo.processInfo.environment["BSV_LANG"] ?? Locale.preferredLanguages.first ?? "en")
-    .hasPrefix("ru")
-
-func L(_ en: String, _ ru: String) -> String { russian ? ru : en }
-
-let nitsUnit = L("cd/m²", "кд/м²")
+let nitsUnit = L("cd/m²")
 
 /// A number with at most `places` decimals and no trailing zeros.
 func trimmed(_ value: Double, places: Int = 3) -> String {
@@ -75,15 +69,15 @@ func trimmed(_ value: Double, places: Int = 3) -> String {
 func speedName(_ speed: Double) -> String { trimmed(speed, places: 2) + "×" }
 
 func speedNote(_ speed: Double) -> String {
-    speed == 1 ? L("Normal speed", "Обычная скорость") : L("Speed \(speedName(speed))", "Скорость \(speedName(speed))")
+    speed == 1 ? L("Normal speed") : L("Speed {0}", speedName(speed))
 }
 
 /// "Subtitles 0.3 s later".
 func subtitleDelayNote(_ delay: Double) -> String {
     let amount = trimmed(abs(delay), places: 1)
-    if delay > 0 { return L("Subtitles \(amount) s later", "Субтитры позже на \(amount) с") }
-    if delay < 0 { return L("Subtitles \(amount) s earlier", "Субтитры раньше на \(amount) с") }
-    return L("Subtitles on time", "Субтитры без сдвига")
+    if delay > 0 { return L("Subtitles {0} s later", amount) }
+    if delay < 0 { return L("Subtitles {0} s earlier", amount) }
+    return L("Subtitles on time")
 }
 
 func nits(_ value: Double) -> String {
@@ -123,9 +117,9 @@ func languageName(_ code: String) -> String? {
         "per": "fa", "slo": "sk", "ice": "is", "mac": "mk", "may": "ms", "arm": "hy", "baq": "eu",
         "bur": "my", "geo": "ka", "tib": "bo", "wel": "cy", "alb": "sq",
     ]
-    let locale = Locale(identifier: russian ? "ru" : "en")
+    let locale = UILanguage.locale
     guard let name = locale.localizedString(forLanguageCode: modern[code] ?? code) else { return code }
-    return name.prefix(1).uppercased() + name.dropFirst()
+    return name.prefix(1).uppercased(with: locale) + name.dropFirst()
 }
 
 extension TrackInfo {
@@ -149,17 +143,17 @@ extension TrackInfo {
         if let language = languageName(language) {
             parts.append(language)
         } else if id < 1000 || title.isEmpty {
-            parts.append(L("Track \(id)", "Дорожка \(id)"))
+            parts.append(L("Track {0}", id))
         }
         if !title.isEmpty { parts.append(title) }
-        if forced { parts.append(L("forced", "форсированные")) }
-        if hearingImpaired { parts.append(L("for the hard of hearing", "для слабослышащих")) }
+        if forced { parts.append(L("forced")) }
+        if hearingImpaired { parts.append(L("for the hard of hearing")) }
         return parts.joined(separator: ", ")
     }
 }
 
 func kilohertz(_ rate: Int) -> String {
-    trimmed(Double(rate) / 1000, places: 1) + L(" kHz", " кГц")
+    trimmed(Double(rate) / 1000, places: 1) + L(" kHz")
 }
 
 func clock(_ seconds: Double) -> String {
@@ -173,12 +167,12 @@ extension Treatment {
     /// The two or three words next to the format name in the lens.
     var short: String {
         switch self {
-        case .asIs: return L("as is", "как есть")
-        case .withinRange: return L("within range", "в диапазоне экрана")
-        case .unknownPeak: return L("HDR output", "вывод HDR")
-        case .passedThrough: return L("source range", "диапазон файла")
-        case .mapped(let peak): return L("mapped to \(nits(peak)) \(nitsUnit)", "сведено к \(nits(peak)) \(nitsUnit)")
-        case .toSdr: return L("mapped down to SDR", "сведено в SDR")
+        case .asIs: return L("as is")
+        case .withinRange: return L("within range")
+        case .unknownPeak: return L("HDR output")
+        case .passedThrough: return L("source range")
+        case .mapped(let peak): return L("mapped to {0} {1}", nits(peak), nitsUnit)
+        case .toSdr: return L("mapped down to SDR")
         }
     }
 }
@@ -186,6 +180,15 @@ extension Treatment {
 // MARK: - Root
 
 struct PlayerOverlay: View {
+    // AppKit positions the window buttons independently of the SwiftUI language override.
+    private var buttonsAtLeadingEdge: Bool {
+        (NSApp.userInterfaceLayoutDirection == .rightToLeft) == (UILanguage.code == "ar")
+    }
+
+    private var trailingInset: CGFloat {
+        model.status.fullscreen || buttonsAtLeadingEdge ? 20 : 92
+    }
+
     @ObservedObject var model: PlayerModel
     @Namespace private var glass
 
@@ -215,7 +218,7 @@ struct PlayerOverlay: View {
                         TelevisionCorner(model: model, glass: glass)
                         SettingsCorner(model: model, glass: glass)
                     }
-                    .padding(.trailing, 20)
+                    .padding(.trailing, trailingInset)
                     .padding(.top, Layout.topInset)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
@@ -244,7 +247,7 @@ struct PlayerOverlay: View {
                 // it goes on by itself.
                 HStack(spacing: 9) {
                     ProgressView().controlSize(.small)
-                    Text(L("Waiting for the download", "Ждём загрузку"))
+                    Text(L("Waiting for the download"))
                         .font(.system(size: 13, weight: .medium))
                 }
                 .padding(.horizontal, 16)
@@ -289,6 +292,8 @@ struct PlayerOverlay: View {
         .animation(.smooth(duration: 0.35), value: model.status.skipped)
         .animation(.smooth(duration: 0.35), value: model.status.waiting)
         .environment(\.colorScheme, .dark)
+        .environment(\.locale, UILanguage.locale)
+        .environment(\.layoutDirection, UILanguage.code == "ar" ? .rightToLeft : .leftToRight)
         .foregroundStyle(Color.porcelain)
         .onDrop(of: [.fileURL], isTargeted: $model.dropTargeted) { providers in
             guard !providers.isEmpty else { return false }
@@ -305,8 +310,7 @@ struct PlayerOverlay: View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let panel = model.panel
-            // The window's own close, minimise and zoom buttons sit top left unless in full screen.
-            let leading: CGFloat = model.status.fullscreen ? 20 : 92
+            let leading: CGFloat = model.status.fullscreen || !buttonsAtLeadingEdge ? 20 : 92
             // An open panel is 372 wide. In a window too narrow for it and everything else,
             // the lens on the other side steps out until the panel closes.
             let wide = panel == .settings || panel == .television
@@ -353,12 +357,14 @@ struct PlayerOverlay: View {
                         }
                     }
                     .padding(.leading, leading)
-                    .padding(.trailing, 20)
+                    .padding(.trailing, trailingInset)
                     .padding(.top, Layout.topInset)
 
                     Spacer(minLength: 0)
 
                     Transport(model: model)
+                        // Playback and the seek axis always progress to the right.
+                        .environment(\.layoutDirection, .leftToRight)
                         .onHover { model.hover("transport", $0) }
                         .frame(maxWidth: 820)
                         .padding(.horizontal, 24)
@@ -403,7 +409,7 @@ private struct MiniControls: View {
             }
             .buttonStyle(.plain)
             .glassEffect(playerGlass(interactive: true), in: .circle)
-            .help(L("Back to the big window (⌃⌘P)", "Обратно в большое окно (⌃⌘P)"))
+            .help(L("Back to the big window (⌃⌘P)"))
             .onHover { model.hover("mini-back", $0) }
             .padding(10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
@@ -430,11 +436,11 @@ private struct ResumeNote: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(L("Picked up from \(clock(from))", "Продолжено с \(clock(from))"))
+            Text(L("Picked up from {0}", clock(from)))
                 .font(.system(size: 13))
                 .foregroundStyle(Color.quiet)
             Button(action: restart) {
-                Text(L("From the start", "С начала"))
+                Text(L("From the start"))
                     .font(.system(size: 13, weight: .medium))
                     .padding(.horizontal, 12)
                     .frame(height: 26)
@@ -458,10 +464,10 @@ private struct SkipButton: View {
     let press: () -> Void
 
     private var title: String {
-        if skip.action == "next" { return L("Next episode", "Следующая серия") }
+        if skip.action == "next" { return L("Next episode") }
         return skip.kind == "opening"
-            ? L("Skip opening", "Пропустить заставку")
-            : L("Skip credits", "Пропустить титры")
+            ? L("Skip opening")
+            : L("Skip credits")
     }
 
     var body: some View {
@@ -496,12 +502,12 @@ private struct SkippedNote: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(kind == "opening"
-                ? L("Opening skipped", "Заставка пропущена")
-                : L("Credits skipped", "Титры пропущены"))
+                ? L("Opening skipped")
+                : L("Credits skipped"))
                 .font(.system(size: 13))
                 .foregroundStyle(Color.quiet)
             Button(action: back) {
-                Text(L("Watch it", "Смотреть"))
+                Text(L("Watch it"))
                     .font(.system(size: 13, weight: .medium))
                     .padding(.horizontal, 12)
                     .frame(height: 26)
@@ -542,7 +548,7 @@ private struct TitleCapsule: View {
         }
         .buttonStyle(.plain)
         .glassEffect(playerGlass(interactive: true), in: .capsule)
-        .help(L("Open another video, a folder or a playlist", "Открыть другое видео, папку или плейлист"))
+        .help(L("Open another video, a folder or a playlist"))
     }
 }
 
@@ -591,7 +597,7 @@ private struct SignalLens: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help(L("How the picture is being shown", "Как показывается картинка"))
+        .help(L("How the picture is being shown"))
     }
 }
 
@@ -655,7 +661,7 @@ private struct SignalPanel: View {
             // signal its base layer is.
             if let base = status.video?.baseLayer {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L("Play as", "Показывать как"))
+                    Text(L("Play as"))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.quiet)
                     Choice(
@@ -667,13 +673,13 @@ private struct SignalPanel: View {
 
             if status.isHdrSource {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L("HDR output", "Вывод HDR"))
+                    Text(L("HDR output"))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.quiet)
                     Choice(
                         options: [
-                            ("auto", L("Auto", "Авто")),
-                            ("passthrough", L("Source range", "Как в файле")),
+                            ("auto", L("Auto")),
+                            ("passthrough", L("Source range")),
                             ("sdr", "SDR"),
                         ],
                         selected: status.mode == "tonemap" ? "auto" : status.mode,
@@ -696,39 +702,25 @@ private struct SignalPanel: View {
         let peak = status.contentPeak.map(nits)
         switch status.treatment {
         case .none:
-            return L("Waiting for the first frame.", "Ждём первый кадр.")
+            return L("Waiting for the first frame.")
         case .asIs:
-            return L(
-                "An SDR video is shown as SDR. Nothing is stretched to look like HDR.",
-                "SDR-видео показывается как SDR. Ничего не растягивается под HDR.")
+            return L("An SDR video is shown as SDR. Nothing is stretched to look like HDR.")
         case .withinRange:
-            return L(
-                "The reported peak of \(peak ?? "?") \(nitsUnit) fits within the display’s range of \(nits(display.peak)) \(nitsUnit).",
-                "Заявленный пик \(peak ?? "?") \(nitsUnit) укладывается в диапазон дисплея до \(nits(display.peak)) \(nitsUnit).")
+            return L("The reported peak of {0} {1} fits within the display’s range of {2} {1}.", peak ?? "?", nitsUnit, nits(display.peak))
         case .unknownPeak:
-            return L(
-                "HDR output is active. There isn’t enough information to compare peak brightness.",
-                "Вывод HDR активен. Для сравнения пиковой яркости недостаточно данных.")
+            return L("HDR output is active. There isn’t enough information to compare peak brightness.")
         case .passedThrough:
-            return L(
-                "The player uses the source HDR range. macOS and the display determine the final brightness.",
-                "Плеер использует диапазон HDR из файла. Итоговая яркость зависит от macOS и дисплея.")
+            return L("The player uses the source HDR range. macOS and the display determine the final brightness.")
         case .mapped(let to):
-            return L(
-                "The reported peak is \(peak ?? "?") \(nitsUnit). The player maps highlights to \(nits(to)) \(nitsUnit).",
-                "Заявленный пик составляет \(peak ?? "?") \(nitsUnit). Плеер адаптирует яркие участки к диапазону до \(nits(to)) \(nitsUnit).")
+            return L("The reported peak is {0} {1}. The player maps highlights to {2} {1}.", peak ?? "?", nitsUnit, nits(to))
         case .toSdr:
             if display.hdr == "off" {
-                return L(
-                    "HDR is switched off for \(display.name), so the picture is mapped down to SDR. Turn it on in System Settings, Displays.",
-                    "HDR для \(display.name) выключен в системе, поэтому картинка сводится в SDR. Включите его в Системных настройках, раздел «Дисплеи».")
+                return L("HDR is switched off for {0}, so the picture is mapped down to SDR. Turn it on in System Settings, Displays.", display.name)
             }
             if status.mode == "sdr" {
-                return L("You chose SDR output: the HDR picture is mapped down.", "Выбран вывод в SDR: HDR-картинка сводится вниз.")
+                return L("You chose SDR output: the HDR picture is mapped down.")
             }
-            return L(
-                "\(display.name) shows SDR only, so the HDR picture is mapped down.",
-                "\(display.name) показывает только SDR, поэтому HDR-картинка сводится вниз.")
+            return L("{0} shows SDR only, so the HDR picture is mapped down.", display.name)
         }
     }
 
@@ -737,22 +729,18 @@ private struct SignalPanel: View {
         let neural = status.settings.interpolation == "neural"
         switch status.signal?.inBetween {
         case "on":
-            let doubled = fps > 0 ? ", " + trimmed(fps * 2) + L(" fps", " кадр/с") : ""
+            let doubled = fps > 0 ? ", " + trimmed(fps * 2) + L(" fps") : ""
             return neural
-                ? L("Frames added in between by a neural network (RIFE)", "Промежуточные кадры от нейросети (RIFE)") + doubled
-                : L("Frames added in between by the system", "Промежуточные кадры от системы") + doubled
+                ? L("Frames added in between by a neural network (RIFE)") + doubled
+                : L("Frames added in between by the system") + doubled
         case "unsuited":
             return neural
-                ? L("No frames in between: only for 8-bit video at up to 30 fps",
-                    "Промежуточных кадров нет: только для 8-битного видео до 30 кадр/с")
-                : L("No frames in between: only for 8-bit video up to 1080p and 30 fps",
-                    "Промежуточных кадров нет: только для 8-битного видео до 1080p и 30 кадр/с")
+                ? L("No frames in between: only for 8-bit video at up to 30 fps")
+                : L("No frames in between: only for 8-bit video up to 1080p and 30 fps")
         case "slow":
-            return L("Frames in between given up: this Mac cannot make them in time",
-                     "Промежуточные кадры отключены: этот Mac не успевает их делать")
+            return L("Frames in between given up: this Mac cannot make them in time")
         case "unavailable":
-            return L("No frames in between: the neural network did not start on this Mac",
-                     "Промежуточных кадров нет: нейросеть не запустилась на этом Mac")
+            return L("No frames in between: the neural network did not start on this Mac")
         default:
             return nil
         }
@@ -761,67 +749,64 @@ private struct SignalPanel: View {
     private var rows: [(String, String)] {
         var out: [(String, String)] = []
         if let v = status.video {
-            let fps = v.fps > 0 ? ", " + trimmed(v.fps) + L(" fps", " кадр/с") : ""
+            let fps = v.fps > 0 ? ", " + trimmed(v.fps) + L(" fps") : ""
             out.append((
-                L("Video", "Видео"),
-                "\(codecName(v.codec)), \(v.width) × \(v.height), \(v.bitDepth) " + L("bit", "бит") + fps))
+                L("Video"),
+                "\(codecName(v.codec)), \(v.width) × \(v.height), \(v.bitDepth) " + L("bit") + fps))
 
             var colour = "\(v.primaries) \(v.transfer)"
             if let min = v.masteringMin, let max = v.masteringMax {
-                colour += L(", mastered for \(nits(min))–\(nits(max)) \(nitsUnit)", ", мастер \(nits(min))–\(nits(max)) \(nitsUnit)")
+                colour += L(", mastered for {0}–{1} {2}", nits(min), nits(max), nitsUnit)
             }
             if let profile = v.dolbyVision {
-                colour += L(", Dolby Vision profile \(profile)", ", Dolby Vision, профиль \(profile)")
+                colour += L(", Dolby Vision profile {0}", profile)
                 if !status.playsAsDolbyVision {
-                    colour += L(" (not used)", " (не используется)")
+                    colour += L(" (not used)")
                 } else if v.enhancementLayer {
-                    colour += L(" (base layer only)", " (только базовый слой)")
+                    colour += L(" (base layer only)")
                 }
             }
-            out.append((L("Colour", "Цвет"), colour))
+            out.append((L("Colour"), colour))
             out.append((
-                L("Decoding", "Декодер"),
-                v.hardware ? L("The Mac's video decoder", "Аппаратный декодер Mac") : L("Software", "Программный")))
+                L("Decoding"),
+                v.hardware ? L("The Mac's video decoder") : L("Software")))
             if status.signal?.upscaled == true {
                 let size = "\(v.width * 2) × \(v.height * 2)"
                 out.append((
-                    L("Scaling", "Масштаб"),
-                    L("Doubled to \(size) by a neural network", "Удвоено до \(size) нейросетью")))
+                    L("Scaling"),
+                    L("Doubled to {0} by a neural network", size)))
             } else if status.signal?.upscalingSlow == true {
                 out.append((
-                    L("Scaling", "Масштаб"),
-                    L("Without the neural network for this video: the graphics card did not keep up with it",
-                      "Без нейросети для этого видео: видеокарта за ней не успевала")))
+                    L("Scaling"),
+                    L("Without the neural network for this video: the graphics card did not keep up with it")))
             }
             if let motion = motionRow(fps: v.fps) {
-                out.append((L("Motion", "Движение"), motion))
+                out.append((L("Motion"), motion))
             }
             if status.signal?.interlaced == true {
-                out.append((L("Fields", "Поля"), L("Interlaced, made whole", "Чересстрочное, поля склеены")))
+                out.append((L("Fields"), L("Interlaced, made whole")))
             }
         }
         if let s = status.signal {
-            var text = "\(s.outputPrimaries) \(s.outputTransfer), \(s.outputBits) " + L("bit", "бит")
+            var text = "\(s.outputPrimaries) \(s.outputTransfer), \(s.outputBits) " + L("bit")
             if s.outputTransfer != "SDR" && s.outputPeak > 0 {
-                text += L(", up to \(nits(s.outputPeak)) \(nitsUnit)", ", до \(nits(s.outputPeak)) \(nitsUnit)")
+                text += L(", up to {0} {1}", nits(s.outputPeak), nitsUnit)
             }
-            out.append((L("Output", "Вывод"), text))
+            out.append((L("Output"), text))
         }
         let d = status.display
         if !d.name.isEmpty {
             var text = d.name
             switch d.hdr {
             case "on":
-                text += L(", HDR on", ", HDR включён")
+                text += L(", HDR on")
                 if d.headroom > 1.05 {
-                    text += L(
-                        ", \(trimmed(d.headroom, places: 1))× above white in use",
-                        ", запас \(trimmed(d.headroom, places: 1))× над белым")
+                    text += L(", {0}× above white in use", trimmed(d.headroom, places: 1))
                 }
-            case "off": text += L(", HDR switched off", ", HDR выключен")
-            default: text += L(", SDR only", ", только SDR")
+            case "off": text += L(", HDR switched off")
+            default: text += L(", SDR only")
             }
-            out.append((L("Display", "Дисплей"), text))
+            out.append((L("Display"), text))
         }
         if let a = status.sound {
             var text = codecName(a.codec)
@@ -830,18 +815,18 @@ private struct SignalPanel: View {
             // "5.1(side)" is FFmpeg's way of saying which speakers; the count is what matters here.
             let layout = a.layout.replacingOccurrences(of: "\\(.*\\)", with: "", options: .regularExpression)
             text += " \(layout), \(kilohertz(a.sampleRate))"
-            out.append((L("Sound", "Звук"), text))
+            out.append((L("Sound"), text))
 
             var device = a.device
             if a.channels > a.deviceChannels {
                 device += a.deviceChannels == 2
-                    ? L(", mixed down to stereo", ", сведено в стерео")
-                    : L(", mixed down to \(a.deviceChannels) channels", ", сведено в \(a.deviceChannels) канала")
+                    ? L(", mixed down to stereo")
+                    : L(", mixed down to {0} channels", a.deviceChannels)
             }
             if a.sampleRate != a.deviceRate {
-                device += L(", resampled to \(kilohertz(a.deviceRate))", ", пересчитано в \(kilohertz(a.deviceRate))")
+                device += L(", resampled to {0}", kilohertz(a.deviceRate))
             }
-            out.append((L("Plays on", "Играет на"), device))
+            out.append((L("Plays on"), device))
         }
         return out
     }
@@ -861,6 +846,9 @@ struct Choice: View {
                     onSelect(option.0)
                 } label: {
                     Text(option.1)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                        .allowsTightening(true)
                         .font(.system(size: 12, weight: on ? .semibold : .regular))
                         .foregroundStyle(on ? Color.slate : Color.porcelain)
                         .frame(maxWidth: .infinity)
@@ -929,7 +917,7 @@ private struct LightRuler: View {
             case .toSdr: limit = 203
             default: limit = .infinity
             }
-            label(L("Video", "Видео"), at: CGPoint(x: 0, y: 10), anchor: .leading, color: .porcelain)
+            label(L("Video"), at: CGPoint(x: 0, y: 10), anchor: .leading, color: .porcelain)
             bar(contentMin, min(contentMax, limit), y: 6, color: .brass)
             if contentMax > limit {
                 bar(limit, contentMax, y: 6, color: .violet)
@@ -944,11 +932,12 @@ private struct LightRuler: View {
             // The display.
             let display = status.display
             let displayMax = display.hdr == "on" ? display.peak : 203
-            label(L("Display", "Дисплей"), at: CGPoint(x: 0, y: 30), anchor: .leading, color: .porcelain)
+            label(L("Display"), at: CGPoint(x: 0, y: 30), anchor: .leading, color: .porcelain)
             bar(display.min ?? 0.05, displayMax, y: 26, color: Color.porcelain.opacity(0.42))
         }
         .frame(height: 60)
-        .accessibilityLabel(L("Light range of the video and the display", "Диапазон яркости видео и дисплея"))
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityLabel(L("Light range of the video and the display"))
     }
 }
 
@@ -1017,7 +1006,7 @@ private struct Transport: View {
 
         return HStack(spacing: 12) {
             if let queue {
-                step("backward.end.fill", "previous", queue.hasPrevious, L("The one before", "Предыдущее"), key: "P")
+                step("backward.end.fill", "previous", queue.hasPrevious, L("The one before"), key: "P")
                     .padding(.trailing, -6)
             }
 
@@ -1033,10 +1022,10 @@ private struct Transport: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help(status.paused ? L("Play", "Играть") : L("Pause", "Пауза"))
+            .help(status.paused ? L("Play") : L("Pause"))
 
             if let queue {
-                step("forward.end.fill", "next", queue.hasNext, L("The next one", "Следующее"), key: "N")
+                step("forward.end.fill", "next", queue.hasNext, L("The next one"), key: "N")
                     .padding(.leading, -6)
             }
 
@@ -1073,7 +1062,7 @@ private struct Transport: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(L("Switch between length and time left", "Длительность или оставшееся время"))
+            .help(L("Switch between length and time left"))
 
             // The speed, as a figure beside the times: quiet at 1×, bright at any other.
             if shows(.speed) {
@@ -1088,7 +1077,7 @@ private struct Transport: View {
                 }
                 .barMenu()
                 .padding(.leading, -6)
-                .help(L("Speed ([ and ])", "Скорость ([ и ])"))
+                .help(L("Speed ([ and ])"))
                 .accessibilityLabel(speedNote(status.speed))
             }
 
@@ -1102,7 +1091,7 @@ private struct Transport: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(status.muted ? L("Unmute", "Включить звук") : L("Mute", "Без звука"))
+                .help(status.muted ? L("Unmute") : L("Mute"))
 
                 if shows(.volume) {
                     Track(
@@ -1116,13 +1105,13 @@ private struct Transport: View {
 
             if shows(.chapters) {
                 Menu {
-                    Section(L("Chapters", "Главы")) { chapterToggles }
+                    Section(L("Chapters")) { chapterToggles }
                 } label: {
                     icon("rectangle.split.3x1")
                 }
                 .barMenu()
-                .help(L("Chapters (Page Up, Page Down)", "Главы (Page Up, Page Down)"))
-                .accessibilityLabel(L("Chapters", "Главы"))
+                .help(L("Chapters (Page Up, Page Down)"))
+                .accessibilityLabel(L("Chapters"))
             }
 
             if shows(.subtitles) {
@@ -1132,7 +1121,7 @@ private struct Transport: View {
                     icon(status.subtitleTrack == nil ? "captions.bubble" : "captions.bubble.fill")
                 }
                 .barMenu()
-                .help(L("Subtitles", "Субтитры"))
+                .help(L("Subtitles"))
             }
 
             if shows(.sound) {
@@ -1142,7 +1131,7 @@ private struct Transport: View {
                     icon("waveform")
                 }
                 .barMenu()
-                .help(L("Sound track", "Звуковая дорожка"))
+                .help(L("Sound track"))
             }
 
             // The sleep timer: a pause after this file or after a while, the sound fading out.
@@ -1175,8 +1164,8 @@ private struct Transport: View {
                     icon("aspectratio")
                 }
                 .barMenu()
-                .help(L("Picture", "Картинка"))
-                .accessibilityLabel(L("Picture", "Картинка"))
+                .help(L("Picture"))
+                .accessibilityLabel(L("Picture"))
             }
 
             // What the window had no room for, each under its own name.
@@ -1187,8 +1176,8 @@ private struct Transport: View {
                     icon("ellipsis")
                 }
                 .barMenu()
-                .help(L("More", "Ещё"))
-                .accessibilityLabel(L("More", "Ещё"))
+                .help(L("More"))
+                .accessibilityLabel(L("More"))
             }
 
             if shows(.fullscreen) {
@@ -1208,28 +1197,28 @@ private struct Transport: View {
     }
 
     private var fullscreenNote: String {
-        status.fullscreen ? L("Leave full screen", "Выйти из полного экрана") : L("Full screen", "На весь экран")
+        status.fullscreen ? L("Leave full screen") : L("Full screen")
     }
 
     /// One of the bar's menus as a submenu of "…".
     @ViewBuilder
     private func moreItem(_ extra: Extra) -> some View {
         switch extra {
-        case .subtitles: Menu(L("Subtitles", "Субтитры")) { subtitleItems }
+        case .subtitles: Menu(L("Subtitles")) { subtitleItems }
         case .sound: soundPicker.pickerStyle(.menu)
-        case .chapters: Menu(L("Chapters", "Главы")) { chapterToggles }
+        case .chapters: Menu(L("Chapters")) { chapterToggles }
         case .speed: speedPicker.pickerStyle(.menu)
         case .sleep: Menu(sleepNote) { sleepItems }
-        case .picture: Menu(L("Picture", "Картинка")) { pictureItems }
+        case .picture: Menu(L("Picture")) { pictureItems }
         case .fullscreen: Button(fullscreenNote) { model.send("toggle-fullscreen") }
         case .mute:
-            Toggle(L("Mute", "Без звука"), isOn: Binding(
+            Toggle(L("Mute"), isOn: Binding(
                 get: { status.muted },
                 set: { _ in model.send("toggle-mute") }))
         case .queue:
-            Button(L("The one before", "Предыдущее")) { model.send("previous") }
+            Button(L("The one before")) { model.send("previous") }
                 .disabled(!(status.queue?.hasPrevious ?? false))
-            Button(L("The next one", "Следующее")) { model.send("next") }
+            Button(L("The next one")) { model.send("next") }
                 .disabled(!(status.queue?.hasNext ?? false))
             Divider()
         case .volume: EmptyView()
@@ -1247,9 +1236,9 @@ private struct Transport: View {
     // MARK: What the menus hold, on the bar or under "…"
 
     private var speedPicker: some View {
-        Picker(L("Speed", "Скорость"), selection: speedChoice) {
+        Picker(L("Speed"), selection: speedChoice) {
             ForEach(Self.speeds, id: \.self) { speed in
-                Text(speed == 1 ? L("Normal", "Обычная") : speedName(speed)).tag(speed)
+                Text(speed == 1 ? L("Normal") : speedName(speed)).tag(speed)
             }
         }
     }
@@ -1266,8 +1255,8 @@ private struct Transport: View {
 
     @ViewBuilder
     private var subtitleItems: some View {
-        Picker(L("Subtitles", "Субтитры"), selection: subtitleChoice) {
-            Text(L("Off", "Выключены")).tag(-1)
+        Picker(L("Subtitles"), selection: subtitleChoice) {
+            Text(L("Off")).tag(-1)
             ForEach(status.subtitleTracks) { track in
                 Text(track.subtitleLabel).tag(track.id)
             }
@@ -1275,8 +1264,8 @@ private struct Transport: View {
         .pickerStyle(.inline)
         // A second language at the top: text only, and not the track at the bottom.
         if status.subtitleTrack != nil && !secondTracks.isEmpty {
-            Picker(L("Also at the top", "Ещё сверху"), selection: secondChoice) {
-                Text(L("None", "Нет")).tag(-1)
+            Picker(L("Also at the top"), selection: secondChoice) {
+                Text(L("None")).tag(-1)
                 ForEach(secondTracks) { track in
                     Text(track.subtitleLabel).tag(track.id)
                 }
@@ -1286,21 +1275,21 @@ private struct Transport: View {
         // Moved to meet the speech when they come too early or too late.
         if status.subtitleTrack != nil {
             Section(subtitleDelayNote(status.subtitleDelay)) {
-                Button(L("Earlier by 0.1 s (Z)", "Раньше на 0.1 с (Z)")) {
+                Button(L("Earlier by 0.1 s (Z)")) {
                     model.send("subtitle-delay-by -0.1")
                 }
-                Button(L("Later by 0.1 s (X)", "Позже на 0.1 с (X)")) {
+                Button(L("Later by 0.1 s (X)")) {
                     model.send("subtitle-delay-by 0.1")
                 }
                 if status.subtitleDelay != 0 {
-                    Button(L("On time", "Без сдвига")) { model.send("subtitle-delay 0") }
+                    Button(L("On time")) { model.send("subtitle-delay 0") }
                 }
             }
         }
     }
 
     private var soundPicker: some View {
-        Picker(L("Sound", "Звук"), selection: soundChoice) {
+        Picker(L("Sound"), selection: soundChoice) {
             ForEach(status.audioTracks) { track in
                 Text(track.soundLabel).tag(track.id)
             }
@@ -1309,40 +1298,40 @@ private struct Transport: View {
 
     @ViewBuilder
     private var sleepItems: some View {
-        Button(L("After this one", "После этого видео")) { model.send("sleep end") }
+        Button(L("After this one")) { model.send("sleep end") }
         ForEach([15, 30, 60, 90], id: \.self) { minutes in
-            Button(L("In \(minutes) min", "Через \(minutes) мин")) { model.send("sleep \(minutes)") }
+            Button(L("In {0} min", minutes)) { model.send("sleep \(minutes)") }
         }
         if status.sleep != nil {
             Divider()
-            Button(L("Turn off", "Выключить")) { model.send("sleep off") }
+            Button(L("Turn off")) { model.send("sleep off") }
         }
     }
 
     @ViewBuilder
     private var pictureItems: some View {
-        Picker(L("Shape", "Форма"), selection: pictureChoice(\.shape, "picture-shape")) {
-            Text(L("As made", "Как в файле")).tag(0.0)
+        Picker(L("Shape"), selection: pictureChoice(\.shape, "picture-shape")) {
+            Text(L("As made")).tag(0.0)
             ForEach(Self.shapes, id: \.self) { shape in Text(shapeName(shape)).tag(shape) }
         }
         .pickerStyle(.inline)
-        Picker(L("Cut away bars", "Обрезать полосы"), selection: pictureChoice(\.cut, "picture-cut")) {
-            Text(L("None", "Нет")).tag(0.0)
+        Picker(L("Cut away bars"), selection: pictureChoice(\.cut, "picture-cut")) {
+            Text(L("None")).tag(0.0)
             ForEach(Self.shapes, id: \.self) { shape in
-                Text(L("To \(shapeName(shape))", "До \(shapeName(shape))")).tag(shape)
+                Text(L("To {0}", shapeName(shape))).tag(shape)
             }
         }
         .pickerStyle(.inline)
-        Toggle(L("Fill the window", "Заполнить окно"), isOn: Binding(
+        Toggle(L("Fill the window"), isOn: Binding(
             get: { status.picture.fill },
             set: { model.send("picture-fill \($0 ? 1 : 0)") }))
         Divider()
-        Toggle(L("Keep above other windows", "Поверх других окон"), isOn: Binding(
+        Toggle(L("Keep above other windows"), isOn: Binding(
             get: { model.onTop },
             set: { _ in model.send("on-top") }))
-        Button(L("Small, in a corner (⌃⌘P)", "Маленьким, в углу (⌃⌘P)")) { model.send("mini") }
+        Button(L("Small, in a corner (⌃⌘P)")) { model.send("mini") }
         Divider()
-        Button(L("Save this frame (⌘S)", "Сохранить кадр (⌘S)")) { model.send("save-frame") }
+        Button(L("Save this frame (⌘S)")) { model.send("save-frame") }
     }
 
     /// To the file before or after this one in the queue.
@@ -1417,10 +1406,10 @@ private struct Transport: View {
 
     /// What the sleep timer is doing, for its button's tip.
     private var sleepNote: String {
-        guard let sleep = status.sleep else { return L("Sleep timer", "Таймер сна") }
-        if sleep.kind == "end" { return L("Pauses when this one ends", "Пауза, когда это видео закончится") }
+        guard let sleep = status.sleep else { return L("Sleep timer") }
+        if sleep.kind == "end" { return L("Pauses when this one ends") }
         let minutes = Int((sleep.left / 60).rounded(.up))
-        return L("Pauses in \(minutes) min", "Пауза через \(minutes) мин")
+        return L("Pauses in {0} min", minutes)
     }
 
     private var soundChoice: Binding<Int> {
@@ -1550,6 +1539,7 @@ struct Track: View {
             }
         }
         .frame(height: height)
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -1561,7 +1551,7 @@ private struct RecentList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(L("Played lately", "Недавно смотрели"))
+            Text(L("Played lately"))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color.quiet)
                 .padding(.horizontal, 12)
@@ -1596,9 +1586,9 @@ private struct RecentList: View {
     /// Where it was left: "stopped at 42:10", or "watched".
     private func where_(_ file: RecentInfo) -> String {
         if file.position > 0 {
-            return L("stopped at \(clock(file.position))", "остановлено на \(clock(file.position))")
+            return L("stopped at {0}", clock(file.position))
         }
-        return file.duration > 0 ? L("watched", "досмотрено") : ""
+        return file.duration > 0 ? L("watched") : ""
     }
 }
 
@@ -1607,12 +1597,10 @@ private struct EmptyState: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(L("Drop a video here", "Перетащите сюда видео"))
+            Text(L("Drop a video here"))
                 .font(.system(size: 30, weight: .semibold))
 
-            Text(L(
-                "Or a folder of them, or a playlist. Subtitles can be dropped on a video that is playing.",
-                "Или папку с ними, или плейлист. Субтитры можно бросить на видео, которое уже играет."))
+            Text(L("Or a folder of them, or a playlist. Subtitles can be dropped on a video that is playing."))
                 .font(.system(size: 14))
                 .foregroundStyle(Color.quiet)
                 .multilineTextAlignment(.center)
@@ -1625,7 +1613,7 @@ private struct EmptyState: View {
                 .frame(maxWidth: 460)
 
             if let error = model.status.error {
-                Text(error)
+                Text(openError(error))
                     .font(.system(size: 13))
                     .foregroundStyle(Color.alarm)
                     .multilineTextAlignment(.center)
@@ -1635,7 +1623,7 @@ private struct EmptyState: View {
             Button {
                 model.send("open-dialog")
             } label: {
-                Text(L("Open…", "Открыть…"))
+                Text(L("Open…"))
                     .font(.system(size: 14, weight: .medium))
                     .padding(.horizontal, 20)
                     .frame(height: 38)
@@ -1653,6 +1641,16 @@ private struct EmptyState: View {
         .padding(40)
     }
 
+    private func openError(_ error: String) -> String {
+        switch error {
+        case "Subtitles go with a video: open the video first.":
+            return L("Open a video before adding subtitles.")
+        case "A sound file goes with a video: open the video first.":
+            return L("Open a video before adding an audio track.")
+        default: return error
+        }
+    }
+
     /// The first thing the player says is what the connected display can do.
     private var displayLine: String {
         let d = model.status.display
@@ -1660,14 +1658,12 @@ private struct EmptyState: View {
         switch d.hdr {
         case "on":
             return d.peakKnown
-                ? L("\(d.name) is showing HDR, up to \(nits(d.peak)) \(nitsUnit).", "\(d.name) показывает HDR, до \(nits(d.peak)) \(nitsUnit).")
-                : L("\(d.name) is showing HDR. It does not say how bright it gets.", "\(d.name) показывает HDR. Свою яркость он не сообщает.")
+                ? L("{0} is showing HDR, up to {1} {2}.", d.name, nits(d.peak), nitsUnit)
+                : L("{0} is showing HDR. It does not say how bright it gets.", d.name)
         case "off":
-            return L(
-                "\(d.name) can show HDR, but it is switched off. Turn it on in System Settings, Displays.",
-                "\(d.name) умеет HDR, но он выключен. Включите его в Системных настройках, раздел «Дисплеи».")
+            return L("{0} can show HDR, but it is switched off. Turn it on in System Settings, Displays.", d.name)
         default:
-            return L("\(d.name) shows SDR. HDR video will be mapped down to it.", "\(d.name) показывает SDR. HDR-видео будет сведено под него.")
+            return L("{0} shows SDR. HDR video will be mapped down to it.", d.name)
         }
     }
 }

@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Açtığınız video yanında alt metinler, sesler ve bölümler aranır.";
+"NSDownloadsFolderUsageDescription" = "Açtığınız video yanında alt metinler, sesler ve bölümler aranır.";
+"NSDesktopFolderUsageDescription" = "Açtığınız video yanında alt metinler, sesler ve bölümler aranır.";
+"NSRemovableVolumesUsageDescription" = "Bu cihazdaki videolar ve ilgili dosyaları açın.";
+"NSNetworkVolumesUsageDescription" = "Bu ağa bağlı cihazdaki videolar ve ilgili dosyaları açın.";
+"NSLocalNetworkUsageDescription" = "TV'niz bu Mac'i bulup, onaylandığında paylaştığınız klasörlerden videoları oynatabilir.";

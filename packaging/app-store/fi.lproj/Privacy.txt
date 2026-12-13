@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Tietosuojakäytäntö · 2026-12-13
+
+BitSpring Video toimii valitsemasi tiedostoilla. Käyttäjätiliä ei tarvita. Soittimen ei lähde mediaa, tiedoston nimeä, katselemaa historiaa tai laitetta tiedoista kehittäjälle. Se ei sisällä julkistusta, analyysiä tai seurata SDK:ia.
+
+Tämä Mac
+Toiminta tallentaa asetukset, tiedostojen nimet ja polut, toistosuoritukset, kenttävalinnat, kuvakuvat ja toistokäytännöt paikallisesti. Se voi laskea äänen jälkikuvia alku- ja kuvien vertailuun ja mitata äänen voimakkuutta. Historiaan tallennetaan enintään 500 tiedostoa ja 200 listaa. Pienimmät kohdat korvataan, kun rajat saavutetaan. macOS näyttää nykyisen tiedoston ja toistosuoritusten edistymisen Nyt toistetaan-ikkunassa.
+
+Tiedostot ja oikeudet
+Voit hylätä oikeuksia ympäröivästä kansioista ja katsoa valitun tiedoston. Oikeuksien antaminen auttaa löytämään lähellä olevia käännöksiä, ääniä ja osia. App Store-versio muistelee kansiovalintoja ja oikeuksien merkintöjä 200 viimeisimmän tiedoston osalta. Kun tallennat kuvan, kuvaa pysyy Pictures/BitSpring Video. Playlistit tallennetaan paikalle, jonka valitset.
+
+Valinnainen jako televisioon
+Jako on pois päältä oletuksena. Kun se on käytössä, tämä Mac tunnistaa itsensä laitteisiin ympäröivässä verkon. Kun hyväksyt TV:ä, se voi käydä kautta jakamiesi kansioita ja pyytää mediata, käännöksiä, ääniä ja esityksiä. Yhteys käyttää tunnistusta. Media kulkee ilman salausta, joten käytä luotettavaa verkon. Voit keskeyttää jakaminen, poistaa kansioita tai poistaa TV:stä televiisio-ikkunassa.
+
+Säilytys ja poistaminen
+Asetukset, merkinnät ja paritustiedot pysyvät tällä Macillä, kunnes ne muuttuvat tai poistetaan. macOS voi tyhjentää välimuistia. Kaikkien paikallisten toiminnan tiedojen poistamiseksi sulje sovellus ja siirrä sen sandbox-kansioon Jäännöksien kansioon. Finderissa valitse Go to Folder ja syötä ~/Library/Containers/app.bitspring.video. Tämä palauttaa toiminnan ja oikeudet. Erilliset tallennetut kuvat, soittokuvat ja alkuperäiset mediat pysyvät paikoillaan.
+
+Tuki
+Kehittäjällä ei ole palvelimilla olevaa kopioa toiminnan tiedoista. Jos haluat avata tuki-ongelman, GitHub käsittelee näkemystä omalla yksityisyytensä säännöillä. Ongelmat ovat julkisia. Poista henkilökohtaiset tiedot, polut ja yksityiset kuvat ennen postausta.
+https://github.com/crash2bash/bitspring-video/issues

@@ -7,13 +7,24 @@ final class Information: NSObject {
     private var window: NSWindow?
 
     func install() {
-        guard let menu = NSApp.mainMenu?.items.first?.submenu,
-              Bundle.main.url(forResource: "Privacy", withExtension: "txt") != nil,
+        guard let menu = NSApp.mainMenu?.items.first?.submenu else { return }
+        // winit supplies these titles in English, including on localized systems.
+        for item in menu.items {
+            switch item.action.map(NSStringFromSelector) {
+            case "hide:": item.title = L("Hide BitSpring Video")
+            case "hideOtherApplications:": item.title = L("Hide Others")
+            case "unhideAllApplications:": item.title = L("Show All")
+            case "terminate:": item.title = L("Quit BitSpring Video")
+            case "orderFrontStandardAboutPanel:": item.title = L("About BitSpring Video")
+            default: if item.submenu != nil && item.title == "Services" { item.title = L("Services") }
+            }
+        }
+        guard Bundle.main.url(forResource: "Privacy", withExtension: "txt") != nil,
               !menu.items.contains(where: { $0.target === self }) else { return }
         let items = [
-            (L("Privacy Policy", "Политика конфиденциальности"), #selector(privacy)),
-            (L("Third-Party Licenses", "Лицензии компонентов"), #selector(licenses)),
-            (L("Support on GitHub…", "Поддержка на GitHub…"), #selector(support))
+            (L("Privacy Policy"), #selector(privacy)),
+            (L("Third-Party Licenses"), #selector(licenses)),
+            (L("Support on GitHub…"), #selector(support))
         ]
         // Immediately after About, before the system services and window commands.
         let start = min(menu.numberOfItems, 1)
@@ -38,7 +49,7 @@ final class Information: NSObject {
 
     private func show(_ name: String, title: String) {
         guard let url = Bundle.main.url(forResource: name, withExtension: "txt",
-                                        subdirectory: nil, localization: L("en", "ru")) else { return }
+                                        subdirectory: nil, localization: UILanguage.code) else { return }
         do {
             let text = try String(contentsOf: url, encoding: .utf8)
             let panel = window ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 540),

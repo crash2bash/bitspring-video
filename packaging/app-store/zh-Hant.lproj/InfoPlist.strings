@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "在開啟的影片旁邊查詢字幕、音軌和集數。";
+"NSDownloadsFolderUsageDescription" = "在開啟的影片旁邊查詢字幕、音軌和集數。";
+"NSDesktopFolderUsageDescription" = "在開啟的影片旁邊查詢字幕、音軌和集數。";
+"NSRemovableVolumesUsageDescription" = "在該驅動器上開啟影片及其相關檔案。";
+"NSNetworkVolumesUsageDescription" = "在該網路驅動器上開啟影片及其相關檔案。";
+"NSLocalNetworkUsageDescription" = "讓電視發現此 Mac，並在您批准後從您共享的資料夾播放影片。";

@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Personvernerklaring · 2026-12-13
+
+BitSpring Video spiller filene du velger. En konto er ikke nødvendig. Spilleren sender ikke dine medier, filnavn, visningshistorikk eller enhetinformasjon til utvikleren. Det har ingen reklame, analytikk eller sporingssystemer.
+
+På denne Mac-en
+Spilleren lagrer innstillinger, filnavn og stier, spilleposisjoner, spillevalg, miniatyrrer og spillecache lokalt. Den kan regne ut lydfingerprøver for å matche startsekvenser og måle lydintensitet. Historikken holder opp til 500 filer og 200 lister. De eldste oppgjørene erstattes når grensene er nådd. macOS kan vise det nåværende titelen og spilleposisjonen i Now Playing.
+
+Filer og tilganger
+Du kan avvise tilgang til omgjørende mappe og likevel se en valgt fil. Å tillate tilgang hjelper med å finne tilsvarende understyringer, lyd og episoder. App Store-versjonen husker mappevalg og tilgangsmerker for opp til 200 siste filer. Når du lagrer en ramme, vil bilden forbløe i Pictures/BitSpring Video. Playlisten lages hvor du velger.
+
+Valgfri deling med TV
+Deling er avslått som standard. Når det er aktivert, identifiserer denne Mac-en seg til enheter på lokalt nettverk. Når du godkjenner en TV, kan den blaa mapper du har delte og forespørre mediefiler, understyringer, lyd og forhåndsvisninger. Forbindelsen bruker autentisering. Mediet beveger seg uten kryptering, så bruk et pålitelig nettverk. Du kan avslutte deling, fjerne mapper eller glemme en TV i TV-panelen.
+
+Lagring og sletting
+Innstillinger, bokmerker og paringsinformasjon holder seg på denne Mac-enheten helt til de endres eller fjernes. macOS kan fjerne cache. For å fjerne alle lokale spillerdata, lukker du appen og flytter deretter sin sandbox-kontainer til pappet. I Finder, velg Gå til mappa og skriv inn ~/Library/Containers/app.bitspring.video. Dette nullstill spilleren og tillatelsene. Separat lagrede rammer, spilleliste og originalmedia holder seg hvor du la dem.
+
+Støtte
+Utvikleren har ingen serverkopier av din spilledata. Hvis du ønsker å opprette en støttemelding, håndterer GitHub besøket under sin egen personvernpolitikk. Meldingene er offentlige. Fjern personlig informasjon, stier og private bilder før du sender dem.
+https://github.com/crash2bash/bitspring-video/issues

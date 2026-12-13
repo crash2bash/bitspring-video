@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "ابحث عن الترجمات، والموسيقى، ومقاطع الفيديو بجانب الفيديو الذي تفتحه.";
+"NSDownloadsFolderUsageDescription" = "ابحث عن الترجمات، والموسيقى، ومقاطع الفيديو بجانب الفيديو الذي تفتحه.";
+"NSDesktopFolderUsageDescription" = "ابحث عن الترجمات، والموسيقى، ومقاطع الفيديو بجانب الفيديو الذي تفتحه.";
+"NSRemovableVolumesUsageDescription" = "افتح الفيديوهات وملفاتها المرتبطة على هذا القرص.";
+"NSNetworkVolumesUsageDescription" = "افتح الفيديوهات وملفاتها المرتبطة على هذا القرص الشبكي.";
+"NSLocalNetworkUsageDescription" = "أعِد لشاشة التلفاز أن تكتشف هذه Mac وتنقل الفيديوهات من المجلدات التي تشاركها بعد الموافقة على الشاشة.";

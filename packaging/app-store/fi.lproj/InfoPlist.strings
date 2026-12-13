@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Etsi käännöksiä, ääniä ja osia videon puolesta.";
+"NSDownloadsFolderUsageDescription" = "Etsi käännöksiä, ääniä ja osia videon puolesta.";
+"NSDesktopFolderUsageDescription" = "Etsi käännöksiä, ääniä ja osia videon puolesta.";
+"NSRemovableVolumesUsageDescription" = "Avaa videot ja niiden liittyvät tiedostot tästä levyistä.";
+"NSNetworkVolumesUsageDescription" = "Avaa videot ja niiden liittyvät tiedostot tästä verkon levyistä.";
+"NSLocalNetworkUsageDescription" = "Salli, että TV löytää tämän Mac-asiota ja toimii videoiden toimintaan valitussa kansioissa, kun olet hyväksynyt TV:lle.";

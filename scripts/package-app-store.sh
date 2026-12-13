@@ -119,8 +119,8 @@ APP="$OUT/$NAME.app"
 rm -rf "$APP" "$OUT/bitspring-video.dSYM"
 ditto "target/bundle/$NAME.app" "$APP"
 ditto target/release/bitspring-video.dSYM "$OUT/bitspring-video.dSYM"
-for lang in en ru; do
-    ditto "packaging/app-store/$lang.lproj" "$APP/Contents/Resources/$lang.lproj"
+for folder in packaging/app-store/*.lproj; do
+    ditto "$folder" "$APP/Contents/Resources/${folder##*/}"
 done
 python3 scripts/store-licenses.py "$APP/Contents/Resources/Licenses.txt"
 

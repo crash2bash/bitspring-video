@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Política de Privacidade · 2026-12-13
+
+O BitSpring Video reproduz os arquivos que você escolher. Não é necessário conta. O player não envia seus vídeos, nomes de arquivos, histórico de visualização ou informações do dispositivo para o desenvolvedor. Não possui anúncios, análises ou SDKs de rastreamento.
+
+Nesse Mac
+O player armazena configurações, nomes e caminhos de arquivos, posições de reprodução, escolhas de trilhas, miniaturas e caches de reprodução localmente. Pode calcular impressões auditivas para identificar aberturas e medir a intensidade sonora. O histórico armazena até 500 arquivos e 200 listas. Os itens mais antigos são substituídos quando os limites são atingidos. O macOS pode exibir o título atual e o progresso de reprodução na tela de reprodução atual.
+
+Arquivos e permissões
+Você pode recusar o acesso ao diretório adjacente e ainda assistir a um arquivo selecionado. Permitir o acesso ajuda a encontrar legendas, áudios e episódios próximos. A versão do App Store lembra as escolhas de diretório e marcadores de acesso para até 200 arquivos recentes. Quando você salva um quadro, a imagem permanece em Pictures/BitSpring Video. As listas são salvas no local que você escolher.
+
+Compartilhamento opcional de TV
+O compartilhamento está desativado por padrão. Quando habilitado, este Mac se identifica aos dispositivos na rede local. Após você aprovar uma TV, ela poderá navegar pelos diretórios compartilhados e solicitar arquivos de mídia, legendas, áudios e prévias. A conexão utiliza autenticação. A mídia é transmitida sem criptografia, então use uma rede confiável. Você pode parar o compartilhamento, remover diretórios ou esquecer uma TV no painel de TV.
+
+Retenção e remoção
+Configurações, marcadores e informações de pareamento permanecem neste Mac até que sejam alteradas ou removidas. O macOS pode limpar caches. Para remover todos os dados locais do player, feche o aplicativo e mova seu container de sandbox para a Lixeira. No Finder, escolha Ir para Pasta e digite ~/Library/Containers/app.bitspring.video. Isso reinicia o player e seus permissões. Arquivos salvos separadamente, listas de reprodução e mídia original permanecem no local onde os colocou.
+
+Suporte
+O desenvolvedor não possui cópia no servidor dos dados de exibição. Se você optar por abrir um problema de suporte, o GitHub trata sua solicitação sob sua própria política de privacidade. Os problemas são públicos. Remova informações pessoais, caminhos e imagens privadas antes de publicar.
+https://github.com/crash2bash/bitspring-video/issues

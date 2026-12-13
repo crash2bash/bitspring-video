@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Gizlilik Politikası · 2026-12-13
+
+BitSpring Video, seçtiğiniz dosyaları oynatır. Hesap gerekmez. Oynatıcı, medya, dosya isimleri, izleme tarihleri veya cihaz bilgilerini geliştiriciye göndermez. Pazarlama, analiz ya da takip SDK'leri yoktur.
+
+Bu Mac'te
+Oynatıcı, ayarlar, dosya isimleri ve yollar, oynatma pozisyonları, takipçiler, küçük resimler ve oynatma önbelleklerini yerel olarak saklar. Ses parmak izleri hesaplanabilir ve başlangıç dizileriyle eşleştirilebilir; ses seviyesi ölçülür. Geçmiş, 500 dosya ve 200 listede tutulur. Bu sınırlar aşıldıkça en eski kayıtlar yer değiştirir. macOS, şu anda gösterilen başlık ve oynatma ilerlemesini "Şu An Oynatılıyor" sekmesinde gösterir.
+
+Dosyalar ve izinler
+Yakın klasör erişimini reddedebilirsiniz ve hâlâ seçilen bir dosyayı izleyebilirsiniz. Erişime izin vererek, komşu alt dosyalar, ses ve bölümler arar. Uygulama mağazası sürümü, 200 son dosyaya kadar klasör seçimlerini ve erişim kayıtlarını hatırlar. Bir çerçeve kaydettiğinizde, görüntü Pictures/BitSpring Video’de kalır. Oynatma listeleri seçtiğiniz yere kaydedilir.
+
+İsteğe bağlı televizyon paylaşımı
+Paylaşım varsayılan olarak devre dışıdır. Etkinleştirildiğinde, bu Mac, yerel ağ cihazlarına kendini tanıtır. Bir televizyon onaylandığında, bu cihaz, paylaştığınız klasörleri tarayabilir ve medya, alt metin, ses ve önizleme dosyalarını isteyebilir. Bağlantı kimlik doğrulamasıyla çalışır. Medya şifrelenmez, bu yüzden güvenilir bir ağ kullanın. Paylaşmayı durdurabilir, klasörleri kaldırabilir veya televizyonu unutabilirsiniz televizyon panelinde.
+
+Saklama ve silme
+Ayarlar, işaretlendirme bilgileri ve eşleştirme bilgileri, bu Mac'te değişiklik ya da silinmedikçe kalır. macOS, önceden oluşturulan verileri temizleyebilir. Tüm yerel oynatma verilerini silmek için uygulamayı kapatıp, sandbok kapsülü Geriye Döndür (Trash)'e taşıyın. Finder'da Git'e Git seçeneğini seçip ~/Library/Containers/app.bitspring.video değerini girin. Bu, oynatma motorunu ve izinlerini sıfırlar. Ayrı olarak kaydedilen çerçeveler, oynatma listeleri ve orijinal medya, koyduğunuz yerlerde kalır.
+
+Yardım
+Geliştirici, oynatma verilerinizi sunucuda saklamaz. Destek talebiniz varsa, GitHub, kendi gizlilik politikasına göre bu erişimi yönetir. Talepler genel olarak erişilebilirdir. Talep oluştururken kişisel bilgiler, yollar ve özel görüntülerin kaldırılması gerekir.
+https://github.com/crash2bash/bitspring-video/issues

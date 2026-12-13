@@ -76,16 +76,26 @@ acceptance by Apple. Validate with Transporter, then upload only when authorized
 TestFlight and App Review are separate steps. Choose manual release if the owner wants
 to control the launch date.
 
+## Localization checks
+
+Run `python3 scripts/check-localizations.py` from the repository root to compare
+Swift messages and placeholders with every Interface.json file. Run it again with
+the path to the built Contents/Resources to check the shipped files. The packaging
+check also validates each InfoPlist.strings and offline privacy policy.
+Use `BSV_LANG=ar`, `BSV_LANG=de` or another supported tag to inspect the interface
+without changing macOS preferences. System dialogs still follow macOS settings.
+
 ## App Store Connect
 
-- Copy the English and Russian fields from [metadata](metadata) and the private
+- Use the 24 localized listings in [metadata](metadata) and the private
   review instructions from [review-notes.txt](metadata/review-notes.txt). Provide a
   working reviewer phone and email privately in App Store Connect.
 - Suggested categories are Photo & Video and Entertainment. Confirm price and
   availability, answer the age-rating questionnaire and complete any applicable
   business, tax and trader declarations. No price or rating is assumed in the copy.
-- The proposed website paths are /privacy/ and /support/ (Russian /ru/privacy/ and
-  /ru/support/). Check HTTPS anonymously before using them. The published privacy page
+- Use https://video.bitspring.app/ with /privacy/ and /support/ for the policy and
+  support links. Use /ru/, /ru/privacy/ and /ru/support/ for Russian. Check these
+  pages anonymously before each submission. The published privacy page
   should include the retention, removal and unencrypted sharing details from
   [English](en.lproj/Privacy.txt) and [Russian](ru.lproj/Privacy.txt).
   Provide an actual support contact and a way to report private issues. Keep the

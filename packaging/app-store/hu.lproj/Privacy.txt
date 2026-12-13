@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Adatvédelmi tájékoztató · 2026-12-13
+
+A BitSpring Video a választott fájlokat játsza. Nincs szükség fiókra. A lejátszó nem küldi a médiafájlt, fájlnév, nézési történelmet vagy eszközadatokat a fejlesztőnek. Nincs reklám, elemzés vagy nyomkövetés.
+
+Ez a Mac
+A lejátszó helyi beállításokat, fájlnévket és útvonalakat, játszásbeli pozíciókat, nyomtatási választásokat, kisnézeti képeket és játszás-ütemeket tárol. Hangfingerprint-eket számít, hogy megfelelő kezdőképekkel és hangintenzitással számoljon. A történet 500 fájlt és 200 listát tartalmaz, az elsők lecserélődnek, amikor a határok elérhetőek. A macOS a jelenlegi címet és játszásfolyamatot megjelenítheti a Most Playing ablakban.
+
+Fájlok és jogosultságok
+Elvethető a környező mappához való hozzáférés, de a kiválasztott fájlt továbbá megjelenítheted. A hozzáférés engedélyezése segít a közvetlenül elérhető szöveg, hang és epizódok megtalálásában. A App Store verzió 200 legújabb fájlhoz hozzáférési pontokat és mappaválasztásokat emlékezhet. Amikor mentel egy képet, a kép marad Pictures/BitSpring Video-ben. A playlistek a megadott helyen mentődnek.
+
+Opcionális tévés megosztás
+A megosztás alapértelmezés szerint kikapcsolva. Amikor engedélyezve, ez a Mac azonosítja magát a helyi hálózat eszközein. Amint megengedted egy TV-t, meg tudja nézni a megosztott mappákat és kérelmezhet fájlokat, szövegeket, hangokat és előnézeteket. A kapcsolat hitelesítéses. A média nincs kódolva, így használj biztonságos hálózatot. A megosztást leállíthatod, mappákat eltávolíthatod vagy a TV-t elfelejtheted a televíziós panelen.
+
+Megőrzés és törlés
+A beállítások, megjegyzések és párologatás-adatai maradnak ezen a Mac-en, amíg nem változnak vagy eltávolítják. A macOS eltávolíthatja a gyorsítótárakat. Az összes helyi játszási adat törléséhez zárjuk be az alkalmazást, és mozgassuk a sandbox mappát a Próba mappába. A Finderben választson „Mappához menjen” és írjon be ~/Library/Containers/app.bitspring.video. Ez visszaállítja a játszót és jogosultságait. Külön megmaradt képek, lejátszások és eredeti média maradnak azokban a helyeken, ahol őket tárolták.
+
+Támogatás
+A fejlesztő nincs szerveren tárolva a játszási adataid. Ha támogatási kérdést választ, a GitHub kezeli a látogatásodat saját privátiság-irányelvei szerint. A kérdések nyilvánosak. Távolítsa el a személyes adatokat, útvonalakat és privát képeket a megosztás előtt.
+https://github.com/crash2bash/bitspring-video/issues

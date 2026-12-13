@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Găsește subtitrări, trăsături sonore și episoade lângă video-ul deschis.";
+"NSDownloadsFolderUsageDescription" = "Găsește subtitrări, trăsături sonore și episoade lângă video-ul deschis.";
+"NSDesktopFolderUsageDescription" = "Găsește subtitrări, trăsături sonore și episoade lângă video-ul deschis.";
+"NSRemovableVolumesUsageDescription" = "Deschide videoclipuri și fișierele legate de ele pe acest disc.";
+"NSNetworkVolumesUsageDescription" = "Deschide videoclipuri și fișierele legate de ele pe acest disc de rețea.";
+"NSLocalNetworkUsageDescription" = "Să permită televizorului să găsească acest Mac și să afișeze videoclipuri din folderele împărtășite după ce le aprobi.";

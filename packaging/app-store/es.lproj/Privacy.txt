@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Política de privacidad · 2026-12-13
+
+BitSpring Video reproduce los archivos que elijas. No se necesita cuenta. El reproductor no envía tus medios, nombres de archivos, historial de visualización ni información del dispositivo al desarrollador. No tiene publicidad, análisis ni SDKs de seguimiento.
+
+En este Mac
+El reproductor almacena configuraciones, nombres de archivos y rutas, posiciones de reproducción, selecciones de pistas, miniaturas y cachés de reproducción localmente. Puede calcular huellas auditivas para coincidir con secuencias de inicio y medir el volumen. El historial almacena hasta 500 archivos y 200 listas. Las entradas más antiguas se reemplazan cuando se alcanzan estos límites. macOS puede mostrar el título actual y el progreso de reproducción en Now Playing.
+
+Archivos y permisos
+Puedes rechazar el acceso al carpeta adjacente y seguir reproduciendo un archivo seleccionado. Permitir el acceso ayuda a encontrar subtítulos, audio y episodios cercanos. La versión de la App Store recuerda las opciones de carpeta y marcadores de acceso para hasta 200 archivos recientes. Al guardar un marco, la imagen permanece en Pictures/BitSpring Video. Las listas se guardan en el lugar que elijas.
+
+Compartir con el televisor
+La compartición está desactivada por defecto. Cuando está habilitada, este Mac se identifica a dispositivos en la red local. Una vez que apruebes un televisor, podrá navegar por las carpetas que compartiste y solicitar archivos de medios, subtítulos, audio y previsualizaciones. La conexión utiliza autenticación. Los medios se transmiten sin encriptación, por lo que usa una red de confianza. Puedes detener la compartición, eliminar carpetas o olvidar un televisor desde el panel de televisión.
+
+Retención y eliminación
+Los ajustes, marcadores y información de pareamiento permanecen en este Mac hasta que se modifican o eliminan. macOS puede eliminar caches. Para eliminar todos los datos del reproductor local, cierre la aplicación y mueva su contenedor de sandbox a la Papelera. En Finder, elige Ir a Carpeta y introduce ~/Library/Containers/app.bitspring.video. Esto reinicia el reproductor y sus permisos. Las imágenes guardadas por separado, listas de reproducción y medios originales permanecen en los lugares que los hayas almacenado.
+
+Soporte
+El desarrollador no conserva una copia en servidor de tus datos de reproducción. Si eliges abrir un caso de soporte, GitHub gestionará tu visita conforme a su propia política de privacidad. Los casos son públicos. Elimina información personal, rutas y imágenes privadas antes de publicar.
+https://github.com/crash2bash/bitspring-video/issues

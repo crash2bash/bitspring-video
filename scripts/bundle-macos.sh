@@ -157,6 +157,10 @@ $DOCUMENT_TYPES
 </plist>
 PLIST
 
+for folder in crates/player/macos/Locales/*.lproj; do
+  ditto "$folder" "$APP/Contents/Resources/${folder##*/}"
+done
+
 # Libraries. MoltenVK is not linked: the Vulkan loader opens it at run time through the
 # driver description written below, so it is named here by hand.
 python3 scripts/gather-libraries.py --licenses "$APP/Contents/Resources/Licenses.txt" \

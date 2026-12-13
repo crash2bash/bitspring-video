@@ -394,9 +394,9 @@ extension Status {
     func chapterName(_ n: Int) -> String {
         let title = chapters[n].title.trimmingCharacters(in: .whitespaces)
         if let match = title.wholeMatch(of: #/(?i)chapter\s*0*(\d+)/#) {
-            return L("Chapter \(match.1)", "Глава \(match.1)")
+            return L("Chapter {0}", match.1)
         }
-        return title.isEmpty ? L("Chapter \(n + 1)", "Глава \(n + 1)") : title
+        return title.isEmpty ? L("Chapter {0}", n + 1) : title
     }
 
     var isHdrSource: Bool { video.map { $0.transfer != "SDR" } ?? false }
@@ -545,12 +545,12 @@ final class PlayerModel: ObservableObject {
             if new.speed != status.speed { say(speedNote(new.speed)) }
             if new.subtitleDelay != status.subtitleDelay { say(subtitleDelayNote(new.subtitleDelay)) }
             if new.settings.nightMode != status.settings.nightMode {
-                say(new.settings.nightMode ? L("Night sound on", "Ночной звук включён") : L("Night sound off", "Ночной звук выключен"))
+                say(new.settings.nightMode ? L("Night sound on") : L("Night sound off"))
             }
             if new.savedFrames != status.savedFrames {
                 say(new.savedFrameError == nil
-                    ? L("Frame saved to Pictures", "Кадр сохранён в «Изображения»")
-                    : L("The frame could not be saved", "Кадр не сохранился"))
+                    ? L("Frame saved to Pictures")
+                    : L("The frame could not be saved"))
             }
         }
         let wasPlaying = isPlaying
