@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import { preview } from "vite";
+import { preview, runnerImport } from "vite";
 import { chromium, webkit } from "playwright";
+
+// Through Vite, so the TypeScript list loads on every Node that Vite supports.
+const { LOCALES } = (await runnerImport("/src/i18n/locales.ts")).module;
 
 const server = await preview({ preview: { host: "127.0.0.1", port: 4317 } });
 const origin = server.resolvedUrls.local[0];
@@ -155,6 +158,30 @@ try {
           assert.equal(await p.locator("article h1").count(), 1);
         }
         await p.close();
+      }
+      // Every other language: the layout at a phone and a laptop width, and its prose pages.
+      for (const l of LOCALES.filter((l) => l.tag !== "en" && l.tag !== "ru")) {
+        for (const [w, h] of [widths[0], widths[2]]) {
+          console.log(engine.name(), l.tag, w);
+          const p = await b.newPage({ viewport: { width: w, height: h } });
+          p.on("pageerror", (e) => failures.push(l.tag + ": " + e));
+          p.on("response", (r) => r.status() >= 400 && failures.push(r.url()));
+          await p.goto(origin + l.path + "/");
+          await layout(p);
+          assert.equal(await p.locator("html").getAttribute("lang"), l.tag);
+          assert.equal(await p.locator("html").getAttribute("dir"), l.dir ?? "ltr");
+          if (l.dir === "rtl") {
+            // The next tab sits to the left.
+            await p.locator("#mode-tab-0").press("ArrowLeft");
+            assert.ok(await p.locator("#mode-1").isVisible());
+          }
+          if (w === 375)
+            for (const page of ["credits", "privacy", "support"]) {
+              await p.goto(origin + l.path + "/" + page + "/");
+              await layout(p);
+            }
+          await p.close();
+        }
       }
     } finally {
       await b.close();

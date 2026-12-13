@@ -11,20 +11,7 @@ for (let i = 1; i <= 5; i++) {
       .toFile(out + "frame" + i + "-" + width + ".webp");
   }
 }
-const shots = {
-  film: join(source, "out/1-film.png"),
-  picture: join(source, "out/3-settings.png"),
-  tracks: process.argv[3],
-};
-for (const [key, path] of Object.entries(shots)) {
-  if (!path) continue;
-  for (const width of [800, 1600, 2560]) {
-    await sharp(path)
-      .resize(width)
-      .webp({ quality: 88 })
-      .toFile(out + key + "-" + width + ".webp");
-  }
-}
+// Gallery screenshots and share images come from scripts/shots.mjs.
 for (const [name, size] of [
   ["favicon", 64],
   ["apple-touch-icon", 180],

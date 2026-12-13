@@ -1,0 +1,233 @@
+{
+  "title": "BitSpring Video – ilmainen 4K-videosoitin Macille",
+  "description": "Toista elokuvia ja sarjoja Macilla. Näe, mitä näytöllesi päätyy, tarkista HDR ja pidä ääni- ja tekstitysvalinnat jaksosta toiseen.",
+  "nav": "Osiot",
+  "lang": "Kieli",
+  "menu": "Valikko",
+  "picture": "Kuva",
+  "series": "Sarjat",
+  "faq": "Kysymyksiä",
+  "explore": "Tutustu soittimeen",
+  "source": "Lähdekoodi",
+  "store": "Lataa Mac App Storesta",
+  "requires": "Edellyttää macOS 26:ta tai uudempaa",
+  "hero": "Kuva kuvalta",
+  "lede": "Ilmainen videosoitin Macille. Avaa 4K-elokuva, tarkista, onko HDR päällä, ja jatka seuraavaan jaksoon haluamallasi ääniraidalla.",
+  "prev": "Edellinen kuva",
+  "next": "Seuraava kuva",
+  "stills": "Kuvia elokuvasta Tears of Steel",
+  "zoom": "Suurenna kuvakaappaus",
+  "close": "Sulje",
+  "signal": "Mitä näyttösi saa?",
+  "demo": "Esimerkki soittimesta",
+  "disclaimer": "Nämä esimerkit eivät mittaa näyttöäsi.",
+  "modes": [
+    "HDR päällä",
+    "HDR pois",
+    "SDR-elokuva"
+  ],
+  "steps": [
+    "Tiedosto",
+    "BitSpring Video",
+    "Näyttö"
+  ],
+  "data": [
+    [
+      "Huippu 4 000 cd/m²",
+      "Kirkkaiden kohtien sovitus",
+      "Tavoite 1 300 cd/m²",
+      "Soitin sovittaa kirkkaat kohdat alueelle, jonka näyttösi pystyy näyttämään."
+    ],
+    [
+      "Huippu 4 000 cd/m²",
+      "Muunnos SDR:ksi",
+      "HDR pois macOS:ssä",
+      "Soitin muuntaa kuvan SDR:ksi ja näyttää, mistä HDR:n voi kytkeä päälle Järjestelmäasetusten Näytöt-kohdassa."
+    ],
+    [
+      "BT.709",
+      "Ei muunnosta",
+      "BT.709",
+      "SDR-elokuva pysyy SDR:nä myös HDR-näytöllä."
+    ]
+  ],
+  "gallery": "Yksi ikkuna, kaikki tiedot",
+  "tabs": [
+    "Toisto",
+    "Kuva",
+    "Raidat"
+  ],
+  "captions": [
+    "Säätimet häipyvät, kun elokuva toistuu.",
+    "Valitse pienemmille videoille neuroverkkoskaalaus. Koko näytön tilassa soitin voi sovittaa näytön virkistystaajuuden elokuvaan, kun sopiva tila on saatavilla.",
+    "Valitse ääniraita ja näytä tekstitykset kahdella kielellä yhtä aikaa."
+  ],
+  "alts": [
+    "Kuumailmapalloja vuorilaakson yllä Mac-soittimessa, toistosäätimet näkyvissä",
+    "Kuva-asetukset kääntyvän kultaisen veistoksen vieressä: renderöinti, skaalaus, liike ja näytön taajuus",
+    "Kaksi tekstitysraitaa revontulien ylä- ja alapuolella BitSpring Videossa"
+  ],
+  "folder": "Mac App Store -versio voi pyytää kansion käyttöoikeutta, kun se etsii ensimmäistä kertaa lähellä olevia tiedostoja.",
+  "skip": "Ohita alkutunnus",
+  "undo": "Toista alkutunnus",
+  "watched": "Katsottu",
+  "queue": "Esimerkki jaksojonosta",
+  "names": [
+    "Sarastus",
+    "Pitkä yö",
+    "Signaalin jälkeen"
+  ],
+  "formats": "Formaatit",
+  "specs": [
+    [
+      "Tiedostot",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Video",
+      "H.264, HEVC, AV1, VP9",
+      "Laitteistodekoodaus riippuu Macista ja tiedostosta."
+    ],
+    [
+      "Kuva",
+      "SDR, HDR10, HLG",
+      "Säädä kirkkautta, kontrastia ja värikylläisyyttä."
+    ],
+    [
+      "Ääni",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "Yötila pehmentää kovia kohtia. Puheen korostus tuo dialogin esiin."
+    ],
+    [
+      "Tekstitykset",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "Yläreunan toinen raita edellyttää tekstimuotoisia tekstityksiä."
+    ]
+  ],
+  "questions": [
+    [
+      "Tarvitsenko HDR-näytön?",
+      "Et. Tavallisella näytöllä soitin sovittaa HDR-elokuvat SDR-muotoon."
+    ],
+    [
+      "Mistä tiedän, onko HDR päällä?",
+      "Napsauta ilmaisinta ikkunan oikeassa yläkulmassa tai paina I. Paneeli näyttää videoformaatin, näytön tilan ja lähtösignaalin."
+    ],
+    [
+      "Miksi soitin pyytää kansion käyttöoikeutta?",
+      "Löytääkseen tekstitykset, ääniraidat ja seuraavat jaksot. App Store -versiossa voit kieltäytyä ja silti toistaa avaamasi tiedoston."
+    ],
+    [
+      "Voinko kytkeä käsittelyn pois?",
+      "Voit säätää skaalausta, liikkeen tasoitusta ja äänenkäsittelyä toisistaan riippumatta. HDR:lle voit valita, missä sävykartoitus tehdään."
+    ],
+    [
+      "Tarvitsenko tilin?",
+      "Omien tiedostojen toistamiseen ei tarvita tiliä."
+    ],
+    [
+      "Mitkä Macit ovat tuettuja?",
+      "BitSpring Video edellyttää macOS 26:ta tai uudempaa."
+    ]
+  ],
+  "free": "Ilmainen",
+  "music": "BitSpring Music",
+  "support": "Tuki",
+  "privacy": "Tietosuoja",
+  "credits": "Tekijät",
+  "back": "Takaisin ylös",
+  "help": [
+    "Kerro, mitä tapahtui",
+    "Tarkista GitHubissa jo tehdyt ilmoitukset tai tee uusi. Kerro sovelluksen versio, macOS-versio, Mac-malli, tiedostomuoto ja vaiheet, joilla ongelman saa toistettua. Jos ongelma koskee kuvaa, lisää näytön malli ja signaali, joka näkyy, kun painat I.",
+    "Ilmoitukset ovat julkisia. Poista kuvakaappauksista ja lokeista henkilökohtaiset tiedostopolut, nimet ja yksityiset tiedot."
+  ],
+  "policy": [
+    [
+      "Macisi",
+      "BitSpring Video toistaa tiedostosi ilman tiliä. Soitin säilyttää asetukset, toistohistorian, toistokohdat ja raitavalinnat paikallisesti. Se voi tallentaa Macillesi välimuistiin äänisormenjälkiä löytääkseen samanlaiset alkutunnukset. Se ei lähetä näitä tietoja tai mediaasi kehittäjälle."
+    ],
+    [
+      "Tiedostot ja kansiot",
+      "Mac App Store -versio muistaa käyttöoikeusvalintasi ja säilyttää paikallisia kirjanmerkkejä hyväksytyille kansioille ja enintään 200 viimeaikaiselle tiedostolle. Voit kieltäytyä kansion käyttöoikeudesta ja katsoa vain valitun tiedoston."
+    ],
+    [
+      "Valinnainen jakaminen televisioon",
+      "Jos otat jakamisen käyttöön, pariliitetty Android TV, jossa on BitSpring Video, voi lukea mediaa valitsemistasi kansioista luotetun kotiverkkosi kautta. Hyväksyt television Macilla. Voit poistaa jakamisen käytöstä."
+    ],
+    [
+      "Tämä sivusto",
+      "Sivusto tallentaa tähän selaimeen kielen, jonka valitsit itse. Se ei käytä analytiikkaa eikä seurantaevästeitä. Vercel käsittelee verkkopyyntöjä, IP-osoitteet mukaan lukien, sivuston tarjoamiseksi ja suojaamiseksi. Ulkoisiin sivustoihin, kuten GitHubiin, sovelletaan niiden omia tietosuojakäytäntöjä."
+    ]
+  ],
+  "art": "Kuvat elokuvasta",
+  "edits": "Olemme rajanneet, skaalanneet, värikorjanneet ja pakanneet kuvia, lisänneet kevyen hiukkastehosteen ja käyttäneet kuvia soittimen kuvakaappauksissa. Kaksikieliset tekstitykset ovat tätä esittelyä varten laadittua esimerkkitekstiä. Elokuva ei ole mukana.",
+  "code": "Koodi ja typografia",
+  "licenses": "BitSpring Video ja sivusto ovat saatavilla MIT-lisenssillä. Kolmannen osapuolen kirjastot ja fontit säilyttävät omat lisenssinsä.",
+  "chapters": "Luvut",
+  "jump": "Vieritä kuvaan",
+  "indexNames": [
+    "HDR ja näyttö",
+    "Soitin",
+    "Neuroverkkoskaalaus",
+    "Virkistystaajuus",
+    "Ääniraidat",
+    "Kaksoistekstitys",
+    "Yötila",
+    "Puheen korostus",
+    "Jaksot",
+    "Alkutunnuksen ohitus",
+    "Formaatit",
+    "Kysymyksiä"
+  ],
+  "scaleTitle": "Lähempää",
+  "scaleBody": "Kun elokuva on ikkunaa pienempi, BitSpring voi kaksinkertaistaa kuvan neuroverkolla ennen kuin sovittaa sen näytölle.",
+  "compare": "Vertaa vetämällä samaa 480 × 200 -kuvaa kaksinkertaisena.",
+  "compareLabel": "Vertaa skaalausmenetelmiä",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "Elokuvan tahdissa",
+  "motionBody": "Elokuvat kuvataan 24 kuvan sekuntinopeudella. 60 ei ole jaollinen 24:llä, joten 60 Hz:n näyttö pitää yhtä kuvaa kolmen päivityksen ajan ja seuraavaa kahden, ja kameran panoroinnit nykivät. Koko näytön tilassa BitSpring voi vaihtaa näytön esimerkiksi 120 Hz:n taajuudelle, jolla jokainen kuva pysyy näkyvissä yhtä kauan.",
+  "rate": "Näytön virkistystaajuus",
+  "hz": "Hz",
+  "fps": "kuvaa sekunnissa",
+  "cadenceEven": "Jokainen kuva näkyy 42 ms",
+  "cadenceOdd": "Kuvat vuorottelevat: 50 ms ja 33 ms",
+  "tracksTitle": "Tuttu ääni",
+  "tracksBody": "Valitse elokuvan raita tai avaa erillinen äänitiedosto. BitSpring muistaa valintasi, kun palaat.",
+  "trackChoices": [
+    "Alkuperäinen",
+    "Suomeksi puhuttu",
+    "Ulkoinen tiedosto"
+  ],
+  "trackLabel": "Esimerkki ääniraidan valinnasta",
+  "subsTitle": "Yksi kohtaus, kaksi kieltä",
+  "subsBody": "Seuraa dialogia alkuperäiskielellä ja vilkaise ylös käännöstä varten. Yläraidalle käyvät tekstimuotoiset tekstitykset, myös SRT ja ASS.",
+  "swap": "Vaihda kielet",
+  "nightTitle": "Puolenyön jälkeen",
+  "nightBody": "Yötila nostaa hiljaisia ääniä ja pehmentää kovaäänisiä kohtauksia. Kuulet kuiskauksen, eikä sinun tarvitse kurottaa äänenvoimakkuuteen, kun musiikki alkaa.",
+  "night": "Yötila",
+  "speechTitle": "Puhe etualalla",
+  "speechBody": "Kun tilaääniraita toistetaan stereona, puheen korostus antaa enemmän painoa keskikanavalle, johon dialogi yleensä miksataan, ja vähemmän tilakanaville.",
+  "speech": "Puheen korostus",
+  "voice": "Keski",
+  "ambience": "Tilakanavat",
+  "db": "dB",
+  "soft": "Kuiskaus",
+  "loud": "Musiikki",
+  "audioExample": "Havainnekuva miksauksesta",
+  "episodeTitle": "Siitä, mihin jäit",
+  "seriesText": "Avaa sarja uudelleen ja jatka samasta hetkestä. Kun seuraava jakso alkaa, BitSpring etsii saman ääniraidan.",
+  "episodeHint": "Esimerkki jaksojonosta",
+  "introTitle": "Suoraan asiaan",
+  "skipBody": "BitSpring etsii lukujen nimiä tai samanlaista ääntä viereisistä jaksoista. Kun se löytää alkutunnuksen, voit ohittaa sen yhdellä napsautuksella tai asettaa sen ohittumaan automaattisesti.",
+  "opening": "Alkutunnus",
+  "sceneLabel": "Ensimmäinen kohtaus",
+  "finalLine": "Elokuvasi. Macisi. Ei tiliä.",
+  "hintI": "Tarkista signaali painamalla soittimessa I.",
+  "frameRow": "Elokuvan kuvat",
+  "refreshRow": "Näytön päivitykset",
+  "ms": "ms",
+  "slowed": "Hidastettu 12×",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Keskeytä elokuvat",
+  "subtitleLine": "Taivas tanssii."
+}

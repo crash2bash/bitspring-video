@@ -63,9 +63,9 @@
     "Choose your audio track and show subtitles in two languages at once."
   ],
   "alts": [
-    "A launch scene in the Mac player with playback controls visible",
-    "Picture settings with upscaling, motion and display rate controls",
-    "Two subtitle tracks above and below a film in BitSpring Video"
+    "Hot-air balloons over a mountain valley in the Mac player, with the playback controls showing",
+    "Picture settings beside a turning golden sculpture: rendering, upscaling, motion and display rate",
+    "Two subtitle tracks above and below the northern lights in BitSpring Video"
   ],
   "folder": "The Mac App Store version may ask for folder access the first time it looks for nearby files.",
   "skip": "Skip intro",
@@ -228,5 +228,6 @@
   "ms": "ms",
   "slowed": "Slowed down 12×",
   "nitsUnit": "cd/m²",
-  "pauseFilms": "Pause films"
+  "pauseFilms": "Pause films",
+  "subtitleLine": "The sky is dancing."
 }

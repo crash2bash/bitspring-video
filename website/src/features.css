@@ -34,7 +34,7 @@
   position: absolute;
   z-index: 2;
   top: clamp(10px, 1.6vw, 24px);
-  right: clamp(10px, 1.6vw, 24px);
+  inset-inline-end: clamp(10px, 1.6vw, 24px);
   display: none;
   place-items: center;
   width: 40px;
@@ -282,7 +282,7 @@
   border-bottom: 1px solid var(--line);
   background: none;
   color: var(--fg-2);
-  text-align: left;
+  text-align: start;
   transition: color 0.2s;
 }
 .track-list button:hover,
@@ -413,7 +413,7 @@
   content: "";
   position: absolute;
   top: 3px;
-  left: 3px;
+  inset-inline-start: 3px;
   width: 18px;
   height: 18px;
   border-radius: 50%;
@@ -429,6 +429,9 @@
 .switch[aria-checked="true"] i::after {
   background: var(--inverse);
   transform: translateX(20px);
+}
+[dir="rtl"] .switch[aria-checked="true"] i::after {
+  transform: translateX(-20px);
 }
 .wave {
   margin-top: clamp(48px, 6vw, 96px);
@@ -576,7 +579,7 @@
 }
 .episode .skip {
   position: absolute;
-  right: clamp(14px, 2vw, 32px);
+  inset-inline-end: clamp(14px, 2vw, 32px);
   bottom: clamp(14px, 2vw, 32px);
   background: rgb(0 0 0 / 0.55);
   border-color: rgb(255 255 255 / 0.6);

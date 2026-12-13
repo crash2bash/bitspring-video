@@ -1,0 +1,233 @@
+{
+  "title": "BitSpring Video — player de vídeo 4K gratuito para Mac",
+  "description": "Assista a filmes e séries locais no macOS. Veja o que chega à sua tela, confira o HDR e mantenha suas escolhas de áudio e legendas de um episódio para o outro.",
+  "nav": "Seções",
+  "lang": "Idioma",
+  "menu": "Menu",
+  "picture": "Imagem",
+  "series": "Séries",
+  "faq": "Perguntas",
+  "explore": "Conheça o player",
+  "source": "Código-fonte",
+  "store": "Baixar na Mac App Store",
+  "requires": "Requer macOS 26 ou posterior",
+  "hero": "Quadro a quadro",
+  "lede": "Um player de vídeo gratuito para Mac. Abra um filme em 4K, confira se o HDR está ligado e continue no próximo episódio com a sua faixa de áudio preferida.",
+  "prev": "Quadro anterior",
+  "next": "Próximo quadro",
+  "stills": "Quadros de Tears of Steel",
+  "zoom": "Ampliar captura de tela",
+  "close": "Fechar",
+  "signal": "O que chega à sua tela?",
+  "demo": "Exemplo do player",
+  "disclaimer": "Estes exemplos não medem a sua tela.",
+  "modes": [
+    "Com HDR",
+    "Sem HDR",
+    "Filme SDR"
+  ],
+  "steps": [
+    "Arquivo",
+    "BitSpring Video",
+    "Tela"
+  ],
+  "data": [
+    [
+      "Pico de 4.000 cd/m²",
+      "Mapeamento de realces",
+      "Alvo de 1.300 cd/m²",
+      "O player ajusta os realces à faixa que a sua tela consegue exibir."
+    ],
+    [
+      "Pico de 4.000 cd/m²",
+      "Conversão para SDR",
+      "HDR desligado no macOS",
+      "O player converte a imagem para SDR e mostra onde ativar o HDR: em Ajustes do Sistema, na seção Telas."
+    ],
+    [
+      "BT.709",
+      "Sem conversão",
+      "BT.709",
+      "Um filme SDR continua em SDR, mesmo em uma tela HDR."
+    ]
+  ],
+  "gallery": "Uma janela, todos os detalhes",
+  "tabs": [
+    "Reprodução",
+    "Imagem",
+    "Faixas"
+  ],
+  "captions": [
+    "Os controles somem enquanto o filme é reproduzido.",
+    "Escolha o upscaling neural para vídeos menores. Em tela cheia, o player pode ajustar a taxa de atualização da tela à do filme quando houver um modo compatível.",
+    "Escolha a sua faixa de áudio e mostre legendas em dois idiomas ao mesmo tempo."
+  ],
+  "alts": [
+    "Balões de ar quente sobre um vale nas montanhas no player para Mac, com os controles de reprodução visíveis",
+    "Ajustes de imagem ao lado de uma escultura dourada girando: renderização, upscaling, movimento e taxa da tela",
+    "Duas faixas de legendas acima e abaixo da aurora boreal no BitSpring Video"
+  ],
+  "folder": "A versão da Mac App Store pode pedir acesso à pasta na primeira vez que procurar arquivos próximos.",
+  "skip": "Pular abertura",
+  "undo": "Rever abertura",
+  "watched": "Assistido",
+  "queue": "Exemplo de fila de episódios",
+  "names": [
+    "Primeira luz",
+    "A longa noite",
+    "Depois do sinal"
+  ],
+  "formats": "O que toca",
+  "specs": [
+    [
+      "Arquivos",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Vídeo",
+      "H.264, HEVC, AV1, VP9",
+      "A decodificação por hardware depende do seu Mac e do arquivo."
+    ],
+    [
+      "Imagem",
+      "SDR, HDR10, HLG",
+      "Ajuste brilho, contraste e saturação."
+    ],
+    [
+      "Áudio",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "O modo noturno suaviza as passagens altas. O realce de voz traz os diálogos para a frente."
+    ],
+    [
+      "Legendas",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "A segunda faixa, no alto, exige legendas em texto."
+    ]
+  ],
+  "questions": [
+    [
+      "Preciso de um monitor HDR?",
+      "Não. Em uma tela comum, o player adapta filmes HDR para SDR."
+    ],
+    [
+      "Como sei se o HDR está ligado?",
+      "Clique no indicador no canto superior direito da janela ou pressione I. O painel mostra o formato do vídeo, o estado da tela e o sinal de saída."
+    ],
+    [
+      "Por que o player pede acesso à pasta?",
+      "Para encontrar legendas, faixas de áudio e os próximos episódios. Na versão da Mac App Store, você pode recusar e ainda assim reproduzir o arquivo que abriu."
+    ],
+    [
+      "Posso desligar o processamento?",
+      "Você pode ajustar separadamente o upscaling, a suavização de movimento e o processamento de som. No HDR, você pode escolher onde acontece o mapeamento de tons."
+    ],
+    [
+      "Preciso de uma conta?",
+      "Nenhuma conta é necessária para reproduzir seus próprios arquivos."
+    ],
+    [
+      "Quais Macs são compatíveis?",
+      "O BitSpring Video requer macOS 26 ou posterior."
+    ]
+  ],
+  "free": "Grátis",
+  "music": "BitSpring Music",
+  "support": "Suporte",
+  "privacy": "Privacidade",
+  "credits": "Créditos",
+  "back": "Voltar ao topo",
+  "help": [
+    "Conte o que aconteceu",
+    "Confira as issues existentes no GitHub ou abra uma nova. Inclua a versão do app, a versão do macOS, o modelo do Mac, o formato do arquivo e os passos para reproduzir o problema. Para problemas de imagem, adicione o modelo da sua tela e o sinal mostrado ao pressionar I.",
+    "As issues são públicas. Remova caminhos de arquivos pessoais, nomes e informações privadas de capturas de tela e logs."
+  ],
+  "policy": [
+    [
+      "Seu Mac",
+      "O BitSpring Video reproduz seus arquivos sem conta. O player guarda localmente ajustes, histórico de reprodução, posições e escolhas de faixas. Ele pode armazenar em cache no seu Mac impressões digitais de áudio para encontrar aberturas correspondentes. Ele não envia essas informações nem as suas mídias ao desenvolvedor."
+    ],
+    [
+      "Arquivos e pastas",
+      "A versão da Mac App Store lembra suas escolhas de acesso e mantém marcadores locais para as pastas aprovadas e até 200 arquivos recentes. Você pode recusar o acesso à pasta e assistir apenas ao arquivo selecionado."
+    ],
+    [
+      "Compartilhamento opcional com a TV",
+      "Se você ativar o compartilhamento, uma Android TV pareada que esteja executando o BitSpring Video pode ler mídias nas pastas que você selecionar pela sua rede doméstica confiável. Você aprova a TV no Mac. Você pode desativar o compartilhamento."
+    ],
+    [
+      "Este site",
+      "O site armazena neste navegador a sua escolha manual de idioma. Ele não usa ferramentas de análise nem cookies de rastreamento. A Vercel processa as solicitações da web, incluindo endereços IP, para servir e proteger o site. Sites externos, como o GitHub, aplicam suas próprias políticas de privacidade."
+    ]
+  ],
+  "art": "Quadros do filme",
+  "edits": "Recortamos, redimensionamos, fizemos a correção de cor e comprimimos quadros, adicionamos um leve efeito de partículas e usamos quadros nas capturas de tela do player. As legendas bilíngues são um texto de exemplo criado para esta demonstração. O filme não está incluído.",
+  "code": "Código e tipografia",
+  "licenses": "O BitSpring Video e o site estão disponíveis sob a licença MIT. Bibliotecas e fontes de terceiros mantêm suas próprias licenças.",
+  "chapters": "Capítulos",
+  "jump": "Rolar até a imagem",
+  "indexNames": [
+    "HDR e tela",
+    "Player",
+    "Upscaling neural",
+    "Taxa de atualização",
+    "Faixas de áudio",
+    "Legendas duplas",
+    "Modo noturno",
+    "Voz clara",
+    "Episódios",
+    "Pular abertura",
+    "Formatos",
+    "Perguntas"
+  ],
+  "scaleTitle": "Mais de perto",
+  "scaleBody": "Quando um filme é menor que a janela, o BitSpring pode dobrar a imagem com uma rede neural antes de ajustá-la à tela.",
+  "compare": "Arraste para comparar o mesmo quadro de 480 × 200 com o dobro do tamanho.",
+  "compareLabel": "Comparar métodos de upscaling",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "No ritmo do filme",
+  "motionBody": "Filmes são gravados a 24 quadros por segundo. 60 não é divisível por 24, então uma tela de 60 Hz mantém um quadro por três atualizações e o seguinte por duas, e as panorâmicas da câmera engasgam. Em tela cheia, o BitSpring pode mudar a tela para uma taxa como 120 Hz, em que cada quadro fica o mesmo tempo na tela.",
+  "rate": "Taxa de atualização",
+  "hz": "Hz",
+  "fps": "quadros por segundo",
+  "cadenceEven": "Cada quadro fica 42 ms na tela",
+  "cadenceOdd": "Os quadros alternam entre 50 ms e 33 ms",
+  "tracksTitle": "A voz que você conhece",
+  "tracksBody": "Escolha uma faixa do filme ou abra um arquivo de áudio separado. O BitSpring lembra a sua escolha quando você volta.",
+  "trackChoices": [
+    "Original",
+    "Dublado",
+    "Arquivo externo"
+  ],
+  "trackLabel": "Exemplo de faixa de áudio",
+  "subsTitle": "Uma cena, dois idiomas",
+  "subsBody": "Acompanhe o diálogo no idioma original e olhe para cima para ver a tradução. A faixa de cima aceita legendas em texto, incluindo SRT e ASS.",
+  "swap": "Trocar idiomas",
+  "nightTitle": "De madrugada",
+  "nightBody": "O modo noturno realça as vozes baixas e suaviza as cenas barulhentas. Acompanhe um sussurro sem precisar mexer no volume quando a música entrar.",
+  "night": "Modo noturno",
+  "speechTitle": "Diálogos em destaque",
+  "speechBody": "Quando uma faixa surround toca em estéreo, a opção de voz clara dá mais peso ao canal central, onde os diálogos costumam ser mixados, e menos aos canais surround.",
+  "speech": "Voz clara",
+  "voice": "Centro",
+  "ambience": "Surround",
+  "db": "dB",
+  "soft": "Sussurro",
+  "loud": "Música",
+  "audioExample": "Ilustração da mixagem",
+  "episodeTitle": "De onde você parou",
+  "seriesText": "Reabra uma série e continue do mesmo instante. Quando o próximo episódio começa, o BitSpring procura a mesma faixa de áudio.",
+  "episodeHint": "Exemplo de fila de episódios",
+  "introTitle": "Direto para a história",
+  "skipBody": "O BitSpring procura nomes de capítulos ou áudio igual nos episódios próximos. Quando encontra a abertura, você pode pulá-la com um clique ou fazer com que ela seja pulada automaticamente.",
+  "opening": "Abertura",
+  "sceneLabel": "Primeira cena",
+  "finalLine": "Seus filmes. Seu Mac. Sem conta.",
+  "hintI": "Pressione I no player para conferir o sinal.",
+  "frameRow": "Quadros do filme",
+  "refreshRow": "Atualizações da tela",
+  "ms": "ms",
+  "slowed": "12 vezes mais lento",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Pausar filmes",
+  "subtitleLine": "O céu está dançando."
+}

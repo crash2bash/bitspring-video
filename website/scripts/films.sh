@@ -1,10 +1,10 @@
 #!/bin/bash
 # Web versions of the storefront films: H.264, no sound, 2:1 crops (Aurora keeps its 2.37:1),
 # two widths each, and a first-frame WebP poster at both widths.
-# Usage, from website/: scripts/films.sh /path/to/storefront
+# Usage, from website/: scripts/films.sh /path/to/Demo/Film (Codex's release set)
 # Needs ffmpeg with libx264 and lut3d. Orbit is HDR10 and goes through scripts/pq2sdr.py.
 set -eu
-SRC=${1:?storefront folder}
+SRC=${1:?folder with the films}
 OUT=public
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -26,10 +26,10 @@ film() { # name source filters small large crf-large crf-small
 }
 
 mkdir -p "$OUT/video"
-film daybreak "$SRC/films/work/2/movie/Daybreak.mp4" "$HALF" 960 1920 25 27
-film aurora "$SRC/films/work/3/movie/Aurora.mkv" "" 960 1920 28 27
-film moonrise "$SRC/films/work/5/movie/Moonrise.mp4" "$HALF" 960 1920 25 27
+film daybreak "$SRC/Daybreak.mp4" "$HALF" 960 1920 25 27
+film aurora "$SRC/Aurora.mkv" "" 960 1920 28 27
+film moonrise "$SRC/Moonrise.mp4" "$HALF" 960 1920 25 27
 # The skip-intro pair plays in a column, so they stop at 1280.
-film spiral "$SRC/films/work/4/movie/Spiral.mp4" "$HALF" 640 1280 29 29
-film orbit "$SRC/orbit/Film/Orbit.mp4" "$HDR$HALF" 640 1280 26 26
+film spiral "$SRC/Spiral.mp4" "$HALF" 640 1280 29 29
+film orbit "$SRC/Orbit.mp4" "$HDR$HALF" 640 1280 26 26
 ls -la "$OUT/video"

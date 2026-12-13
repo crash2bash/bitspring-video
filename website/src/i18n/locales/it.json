@@ -1,0 +1,233 @@
+{
+  "title": "BitSpring Video — lettore video 4K gratuito per Mac",
+  "description": "Riproduci film e serie in locale su macOS. Scopri cosa arriva al tuo schermo, controlla l’HDR e mantieni le tue scelte di audio e sottotitoli da un episodio all’altro.",
+  "nav": "Sezioni",
+  "lang": "Lingua",
+  "menu": "Menu",
+  "picture": "Immagine",
+  "series": "Serie",
+  "faq": "Domande",
+  "explore": "Scopri il lettore",
+  "source": "Codice sorgente",
+  "store": "Scarica su Mac App Store",
+  "requires": "Richiede macOS 26 o successivo",
+  "hero": "Frame per frame",
+  "lede": "Un lettore video gratuito per Mac. Apri un film in 4K, controlla se l’HDR è attivo e passa all’episodio successivo con la tua traccia audio preferita.",
+  "prev": "Fotogramma precedente",
+  "next": "Fotogramma successivo",
+  "stills": "Fotogrammi da Tears of Steel",
+  "zoom": "Ingrandisci la schermata",
+  "close": "Chiudi",
+  "signal": "Cosa arriva al tuo schermo?",
+  "demo": "Esempio del lettore",
+  "disclaimer": "Questi esempi non misurano il tuo schermo.",
+  "modes": [
+    "Con HDR",
+    "Senza HDR",
+    "Film SDR"
+  ],
+  "steps": [
+    "File",
+    "BitSpring Video",
+    "Schermo"
+  ],
+  "data": [
+    [
+      "Picco 4.000 cd/m²",
+      "Mappatura delle alte luci",
+      "Obiettivo 1.300 cd/m²",
+      "Il lettore adatta le alte luci alla gamma che il tuo schermo può mostrare."
+    ],
+    [
+      "Picco 4.000 cd/m²",
+      "Conversione in SDR",
+      "HDR disattivato in macOS",
+      "Il lettore converte l’immagine in SDR e ti mostra dove attivare l’HDR: in Impostazioni di Sistema, nella sezione Monitor."
+    ],
+    [
+      "BT.709",
+      "Nessuna conversione",
+      "BT.709",
+      "Un film SDR resta in SDR, anche su uno schermo HDR."
+    ]
+  ],
+  "gallery": "Una finestra, tutti i dettagli",
+  "tabs": [
+    "Riproduzione",
+    "Immagine",
+    "Tracce"
+  ],
+  "captions": [
+    "I controlli scompaiono mentre il film è in riproduzione.",
+    "Scegli l’upscaling neurale per i video più piccoli. A tutto schermo, il lettore può adattare la frequenza di aggiornamento dello schermo al film quando è disponibile una modalità compatibile.",
+    "Scegli la traccia audio e mostra i sottotitoli in due lingue contemporaneamente."
+  ],
+  "alts": [
+    "Mongolfiere sopra una valle di montagna nel lettore per Mac, con i controlli di riproduzione visibili",
+    "Impostazioni dell’immagine accanto a una scultura dorata che ruota: rendering, upscaling, movimento e frequenza dello schermo",
+    "Due tracce di sottotitoli sopra e sotto l’aurora boreale in BitSpring Video"
+  ],
+  "folder": "La versione di Mac App Store può chiedere l’accesso alla cartella la prima volta che cerca i file vicini.",
+  "skip": "Salta intro",
+  "undo": "Rivedi intro",
+  "watched": "Visto",
+  "queue": "Esempio di coda di episodi",
+  "names": [
+    "Prima luce",
+    "La lunga notte",
+    "Dopo il segnale"
+  ],
+  "formats": "Cosa riproduce",
+  "specs": [
+    [
+      "File",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Video",
+      "H.264, HEVC, AV1, VP9",
+      "La decodifica hardware dipende dal tuo Mac e dal file."
+    ],
+    [
+      "Immagine",
+      "SDR, HDR10, HLG",
+      "Regola luminosità, contrasto e saturazione."
+    ],
+    [
+      "Audio",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "La modalità notte attenua i passaggi forti. Il miglioramento del parlato porta i dialoghi in primo piano."
+    ],
+    [
+      "Sottotitoli",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "La seconda traccia in alto richiede sottotitoli di testo."
+    ]
+  ],
+  "questions": [
+    [
+      "Serve un monitor HDR?",
+      "No. Su uno schermo standard il lettore converte i film HDR in SDR."
+    ],
+    [
+      "Come faccio a sapere se l’HDR è attivo?",
+      "Fai clic sull’indicatore in alto a destra nella finestra o premi I. Il pannello mostra il formato video, lo stato dello schermo e il segnale in uscita."
+    ],
+    [
+      "Perché il lettore chiede l’accesso alla cartella?",
+      "Per trovare sottotitoli, tracce audio e gli episodi successivi. Nella versione di Mac App Store puoi rifiutare e riprodurre comunque il file che hai aperto."
+    ],
+    [
+      "Posso disattivare l’elaborazione?",
+      "Puoi regolare separatamente upscaling, fluidità del movimento ed elaborazione del suono. Per l’HDR puoi scegliere dove avviene il tone mapping."
+    ],
+    [
+      "Serve un account?",
+      "Non serve alcun account per riprodurre i tuoi file."
+    ],
+    [
+      "Quali Mac sono supportati?",
+      "BitSpring Video richiede macOS 26 o successivo."
+    ]
+  ],
+  "free": "Gratis",
+  "music": "BitSpring Music",
+  "support": "Assistenza",
+  "privacy": "Privacy",
+  "credits": "Crediti",
+  "back": "Torna su",
+  "help": [
+    "Raccontaci cosa è successo",
+    "Controlla le segnalazioni già presenti su GitHub o aprine una nuova. Indica la versione dell’app, la versione di macOS, il modello di Mac, il formato del file e i passaggi per riprodurre il problema. Per problemi di immagine, aggiungi il modello del tuo schermo e il segnale mostrato quando premi I.",
+    "Le segnalazioni sono pubbliche. Rimuovi da screenshot e log i percorsi dei file personali, i nomi e qualsiasi informazione privata."
+  ],
+  "policy": [
+    [
+      "Il tuo Mac",
+      "BitSpring Video riproduce i tuoi file senza account. Il lettore conserva in locale impostazioni, cronologia di riproduzione, posizioni e scelte delle tracce. Può memorizzare nella cache del tuo Mac impronte audio per trovare intro corrispondenti. Non invia queste informazioni né i tuoi contenuti multimediali allo sviluppatore."
+    ],
+    [
+      "File e cartelle",
+      "La versione di Mac App Store ricorda le tue scelte di accesso e conserva in locale dei segnalibri per le cartelle approvate e per un massimo di 200 file recenti. Puoi rifiutare l’accesso alla cartella e guardare solo il file selezionato."
+    ],
+    [
+      "Condivisione facoltativa con la TV",
+      "Se attivi la condivisione, una Android TV abbinata su cui è in esecuzione BitSpring Video può leggere i contenuti nelle cartelle che selezioni tramite la tua rete domestica attendibile. Approvi la TV sul Mac. Puoi disattivare la condivisione."
+    ],
+    [
+      "Questo sito",
+      "Il sito memorizza in questo browser la lingua che hai scelto manualmente. Non usa strumenti di analisi né cookie di tracciamento. Vercel elabora le richieste web, compresi gli indirizzi IP, per fornire e proteggere il sito. I siti esterni come GitHub applicano le proprie informative sulla privacy."
+    ]
+  ],
+  "art": "Fotogrammi del film",
+  "edits": "Abbiamo ritagliato, ridimensionato, sottoposto a color grading e compresso i fotogrammi, aggiunto un leggero effetto di particelle e usato i fotogrammi negli screenshot del lettore. I sottotitoli bilingui sono un testo di esempio creato per questa dimostrazione. Il film non è incluso.",
+  "code": "Codice e tipografia",
+  "licenses": "BitSpring Video e il sito web sono disponibili con licenza MIT. Le librerie e i font di terze parti mantengono le proprie licenze.",
+  "chapters": "Capitoli",
+  "jump": "Scorri all’immagine",
+  "indexNames": [
+    "HDR e schermo",
+    "Lettore",
+    "Upscaling neurale",
+    "Frequenza dello schermo",
+    "Tracce audio",
+    "Doppi sottotitoli",
+    "Modalità notte",
+    "Voce chiara",
+    "Episodi",
+    "Salta intro",
+    "Formati",
+    "Domande"
+  ],
+  "scaleTitle": "Più da vicino",
+  "scaleBody": "Quando un film è più piccolo della finestra, BitSpring può raddoppiare l’immagine con una rete neurale prima di adattarla allo schermo.",
+  "compare": "Trascina per confrontare lo stesso fotogramma 480 × 200 ingrandito al doppio.",
+  "compareLabel": "Confronta i metodi di upscaling",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "Al passo con il film",
+  "motionBody": "I film vengono girati a 24 fotogrammi al secondo. 60 non è divisibile per 24, quindi uno schermo a 60 Hz tiene un fotogramma per tre aggiornamenti e il successivo per due, e le panoramiche vanno a scatti. A tutto schermo, BitSpring può portare lo schermo a una frequenza come 120 Hz, dove ogni fotogramma resta visibile per lo stesso tempo.",
+  "rate": "Frequenza di aggiornamento",
+  "hz": "Hz",
+  "fps": "fotogrammi al secondo",
+  "cadenceEven": "Ogni fotogramma resta visibile per 42 ms",
+  "cadenceOdd": "I fotogrammi alternano 50 ms e 33 ms",
+  "tracksTitle": "La voce che conosci",
+  "tracksBody": "Scegli una traccia del film o apri un file audio separato. BitSpring ricorda la tua scelta quando torni.",
+  "trackChoices": [
+    "Originale",
+    "Doppiaggio italiano",
+    "File esterno"
+  ],
+  "trackLabel": "Esempio di traccia audio",
+  "subsTitle": "Una scena, due lingue",
+  "subsBody": "Segui i dialoghi in lingua originale e alza lo sguardo per la traduzione. La traccia superiore accetta sottotitoli di testo, inclusi SRT e ASS.",
+  "swap": "Inverti le lingue",
+  "nightTitle": "Dopo mezzanotte",
+  "nightBody": "La modalità notte alza le voci sommesse e attenua le scene rumorose. Segui un sussurro senza dover toccare il volume quando parte la musica.",
+  "night": "Modalità notte",
+  "speechTitle": "Voci in primo piano",
+  "speechBody": "Quando una traccia surround viene riprodotta in stereo, l’opzione voce chiara dà più peso al canale centrale, dove di solito sono mixati i dialoghi, e meno ai canali surround.",
+  "speech": "Voce chiara",
+  "voice": "Centro",
+  "ambience": "Surround",
+  "db": "dB",
+  "soft": "Sussurro",
+  "loud": "Musica",
+  "audioExample": "Illustrazione del mix",
+  "episodeTitle": "Da dove avevi interrotto",
+  "seriesText": "Riapri una serie e riprendi dallo stesso istante. Quando inizia l’episodio successivo, BitSpring cerca la stessa traccia audio.",
+  "episodeHint": "Esempio di coda di episodi",
+  "introTitle": "Dritti alla storia",
+  "skipBody": "BitSpring cerca i nomi dei capitoli o un audio corrispondente negli episodi vicini. Quando trova la sigla iniziale, puoi saltarla con un clic o farla saltare in automatico.",
+  "opening": "Sigla iniziale",
+  "sceneLabel": "Prima scena",
+  "finalLine": "I tuoi film. Il tuo Mac. Nessun account.",
+  "hintI": "Premi I nel lettore per controllare il segnale.",
+  "frameRow": "Fotogrammi del film",
+  "refreshRow": "Aggiornamenti dello schermo",
+  "ms": "ms",
+  "slowed": "Rallentato 12 volte",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Metti in pausa i film",
+  "subtitleLine": "Il cielo danza."
+}

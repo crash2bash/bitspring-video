@@ -65,7 +65,7 @@ function signalPath(t: typeof en, i: number) {
   return panel(
     "mode",
     i,
-    `<ol class="path">${steps
+    `<ol class="path" dir="ltr">${steps
       .map(
         ([value, detail], n) => `<li>
     <h3>${t.steps[n]}</h3><div class="value">${value}</div><span>${detail}</span>
@@ -97,6 +97,10 @@ export function renderPage(template: string, locale: Locale, { site, page }: { s
   const t: typeof en = JSON.parse(JSON.stringify(dict, (_, v) => (typeof v === "string" ? escapeHtml(v) : v)));
   const addr = (l: Locale) => localeUrl(l) + page;
   const heading = { "support/": t.support, "privacy/": t.privacy, "credits/": t.credits }[page] || "";
+  // The player itself speaks English and Russian; other pages show the English window.
+  const shotLang = locale.tag === "ru" ? "ru" : "en";
+  // The dub in the track example is in the page's language (Russian on English pages).
+  const dubCode = locale.tag === "en" ? "RU" : locale.tag.split("-")[0].toUpperCase();
   const strings: Record<string, unknown> = {
     ...t,
     heading,
@@ -107,6 +111,11 @@ export function renderPage(template: string, locale: Locale, { site, page }: { s
       ? { "support/": t.help[1], "privacy/": t.policy[0][1], "credits/": t.licenses }[page]
       : t.description,
     origin: site,
+    ogImage: `og-${shotLang}.jpg`,
+    // The subtitle demo: the page's own language over the English original (Russian on English pages).
+    subTop: locale.tag === "en" ? "Небо танцует." : t.subtitleLine,
+    subLang: locale.tag === "en" ? "ru" : locale.tag,
+    dir: locale.dir ?? "ltr",
     canonical: site + addr(locale),
     home: localeUrl(locale),
     robots: INDEXABLE ? "index, follow" : "noindex, nofollow",
@@ -132,7 +141,6 @@ export function renderPage(template: string, locale: Locale, { site, page }: { s
       <a class="btn btn-primary" href="{{primary}}">${RELEASED ? "" : play}{{primaryLabel}}</a>
       ${RELEASED ? `<a class="btn" href="#player">${play}{{explore}}</a>` : `<a class="btn" href="{{github}}">${git}{{source}}</a>`}
     </div><p class="note">{{requires}}</p></div>`,
-    window: screenshot("film", ""),
     tabs: tabs("shot", t.gallery, t.tabs),
     modes: tabs("mode", t.demo, t.modes),
     paths: t.modes.map((_, i) => signalPath(t, i)).join(""),
@@ -141,7 +149,7 @@ export function renderPage(template: string, locale: Locale, { site, page }: { s
         panel(
           "shot",
           i,
-          `<button class="shot" data-image="${name}" aria-label="{{zoom}} — ${t.tabs[i]}">${screenshot(name, t.alts[i])}<span aria-hidden="true">⤢</span></button><p>${t.captions[i]}</p>`,
+          `<button class="shot" data-image="${name}-${shotLang}" aria-label="{{zoom}} — ${t.tabs[i]}">${screenshot(`${name}-${shotLang}`, t.alts[i])}<span aria-hidden="true">⤢</span></button><p>${t.captions[i]}</p>`,
         ),
       )
       .join(""),
@@ -158,7 +166,7 @@ export function renderPage(template: string, locale: Locale, { site, page }: { s
     audioTracks: t.trackChoices
       .map(
         (name, i) =>
-          `<button role="radio" aria-checked="${i === 0}"><i aria-hidden="true"></i><b>${name}</b><span>${["EN · 5.1", "RU · 2.0", "film.flac"][i]}</span></button>`,
+          `<button role="radio" aria-checked="${i === 0}"><i aria-hidden="true"></i><b>${name}</b><span>${["EN · 5.1", dubCode + " · 2.0", "film.flac"][i]}</span></button>`,
       )
       .join(""),
     queue: t.names

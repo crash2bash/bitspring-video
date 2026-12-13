@@ -41,7 +41,9 @@ function segmented(
     b.tabIndex = b.getAttribute(attr) === "true" ? 0 : -1;
     b.addEventListener("click", () => pick(b));
     b.addEventListener("keydown", (e) => {
-      const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
+      // Right to left, the next option sits to the left, so the horizontal arrows swap.
+      const back = getComputedStyle(root).direction === "rtl" ? -1 : 1;
+      const step = ({ ArrowRight: back, ArrowDown: 1, ArrowLeft: -back, ArrowUp: -1 } as Record<string, number>)[e.key];
       if (!step && e.key !== "Home" && e.key !== "End") return;
       e.preventDefault();
       const next =
@@ -132,7 +134,7 @@ function gallery() {
       zoom.alt = $<HTMLImageElement>("img", button).alt;
       dialog.showModal();
       const pan = $(".pan");
-      pan.scrollLeft = (pan.scrollWidth - pan.clientWidth) * (button.dataset.image === "picture" ? 0.78 : 0.5);
+      pan.scrollLeft = (pan.scrollWidth - pan.clientWidth) * (button.dataset.image!.startsWith("picture") ? 0.78 : 0.5);
       pan.scrollTop = 0;
     };
   }

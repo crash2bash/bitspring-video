@@ -1,0 +1,233 @@
+{
+  "title": "BitSpring Video – ingyenes 4K-videólejátszó Macre",
+  "description": "Nézd a saját filmjeidet és sorozataidat macOS-en. Lásd, mi jut el a kijelződig, ellenőrizd a HDR-t, és tartsd meg a választott hangsávot és feliratot epizódról epizódra.",
+  "nav": "Szakaszok",
+  "lang": "Nyelv",
+  "menu": "Menü",
+  "picture": "Kép",
+  "series": "Sorozatok",
+  "faq": "Kérdések",
+  "explore": "Ismerd meg a lejátszót",
+  "source": "Forráskód",
+  "store": "Letöltés a Mac App Store-ból",
+  "requires": "macOS 26 vagy újabb szükséges",
+  "hero": "Kockáról kockára",
+  "lede": "Ingyenes videólejátszó Macre. Nyiss meg egy 4K-filmet, ellenőrizd, be van-e kapcsolva a HDR, és nézd a következő epizódot a kedvenc hangsávoddal.",
+  "prev": "Előző kép",
+  "next": "Következő kép",
+  "stills": "Képek a Tears of Steel című filmből",
+  "zoom": "Képernyőkép nagyítása",
+  "close": "Bezárás",
+  "signal": "Mi jut el a kijelzőig?",
+  "demo": "Példa a lejátszó működésére",
+  "disclaimer": "Ezek a példák nem a te kijelződet mérik.",
+  "modes": [
+    "HDR be",
+    "HDR ki",
+    "SDR-film"
+  ],
+  "steps": [
+    "Fájl",
+    "BitSpring Video",
+    "Kijelző"
+  ],
+  "data": [
+    [
+      "Csúcs 4000 cd/m²",
+      "Csúcsfény-leképezés",
+      "Cél 1300 cd/m²",
+      "A lejátszó a fényes részleteket abba a tartományba illeszti, amelyet a kijelződ meg tud jeleníteni."
+    ],
+    [
+      "Csúcs 4000 cd/m²",
+      "Átalakítás SDR-re",
+      "HDR kikapcsolva a macOS-ben",
+      "A lejátszó SDR-re alakítja a képet, és megmutatja, hol kapcsolhatod be a HDR-t: a Rendszerbeállításokban, a Kijelzők alatt."
+    ],
+    [
+      "BT.709",
+      "Nincs átalakítás",
+      "BT.709",
+      "Az SDR-film SDR marad, HDR-kijelzőn is."
+    ]
+  ],
+  "gallery": "Egy ablak, minden részlet",
+  "tabs": [
+    "Lejátszás",
+    "Kép",
+    "Sávok"
+  ],
+  "captions": [
+    "A vezérlők eltűnnek, amíg a film megy.",
+    "Kisebb videókhoz neurális felskálázást választhatsz. Teljes képernyőn a lejátszó a filmhez igazíthatja a kijelző frissítési frekvenciáját, ha van megfelelő mód.",
+    "Válaszd ki a hangsávot, és jeleníts meg egyszerre két nyelven feliratot."
+  ],
+  "alts": [
+    "Hőlégballonok egy hegyi völgy felett a Macen futó lejátszóban, látható lejátszásvezérlőkkel",
+    "Képbeállítások egy forgó arany szobor mellett: renderelés, felskálázás, mozgás és frissítési frekvencia",
+    "Két feliratsáv a sarki fény felett és alatt a BitSpring Video lejátszóban"
+  ],
+  "folder": "A Mac App Store-os verzió hozzáférést kérhet a mappához, amikor először keres a közelben lévő fájlokat.",
+  "skip": "Főcím átugrása",
+  "undo": "Főcím újra",
+  "watched": "Megnézve",
+  "queue": "Példa az epizódsorra",
+  "names": [
+    "Első fény",
+    "A hosszú éjszaka",
+    "A jel után"
+  ],
+  "formats": "Mit nyit meg",
+  "specs": [
+    [
+      "Fájlok",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Videó",
+      "H.264, HEVC, AV1, VP9",
+      "A hardveres dekódolás a Mactől és a fájltól függ."
+    ],
+    [
+      "Kép",
+      "SDR, HDR10, HLG",
+      "Állítsd be a fényerőt, a kontrasztot és a telítettséget."
+    ],
+    [
+      "Hang",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "Az éjszakai mód tompítja a hangos részeket. A beszédkiemelés előtérbe hozza a párbeszédet."
+    ],
+    [
+      "Feliratok",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "A felső, második sávhoz szöveges felirat kell."
+    ]
+  ],
+  "questions": [
+    [
+      "Kell hozzá HDR-monitor?",
+      "Nem. Hagyományos kijelzőn a lejátszó SDR-re képezi le a HDR-filmeket."
+    ],
+    [
+      "Honnan tudom, hogy be van-e kapcsolva a HDR?",
+      "Kattints az ablak jobb felső sarkában lévő jelzőre, vagy nyomd meg az I billentyűt. A panel mutatja a videó formátumát, a kijelző állapotát és a kimenő jelet."
+    ],
+    [
+      "Miért kér a lejátszó hozzáférést a mappához?",
+      "Hogy megtalálja a feliratokat, a hangsávokat és a következő epizódokat. Az App Store-os verzióban elutasíthatod, és a megnyitott fájlt így is lejátszhatod."
+    ],
+    [
+      "Kikapcsolható a feldolgozás?",
+      "A felskálázást, a mozgássimítást és a hangfeldolgozást egymástól függetlenül állíthatod. HDR esetén kiválaszthatod, hol történjen a tónusleképezés."
+    ],
+    [
+      "Kell hozzá fiók?",
+      "A saját fájljaid lejátszásához nem kell fiók."
+    ],
+    [
+      "Milyen Maceken működik?",
+      "A BitSpring Video futtatásához macOS 26 vagy újabb szükséges."
+    ]
+  ],
+  "free": "Ingyenes",
+  "music": "BitSpring Music",
+  "support": "Támogatás",
+  "privacy": "Adatvédelem",
+  "credits": "Stáblista",
+  "back": "Vissza a tetejére",
+  "help": [
+    "Mondd el, mi történt",
+    "Nézd meg a GitHubon a meglévő hibajegyeket, vagy nyiss egy újat. Add meg az alkalmazás verzióját, a macOS verzióját, a Mac típusát, a fájlformátumot és a hiba előidézésének lépéseit. Képpel kapcsolatos hibáknál írd meg a kijelződ típusát és azt a jelet is, amelyet az I megnyomásakor látsz.",
+    "A hibajegyek nyilvánosak. A képernyőképekről és a naplókból távolítsd el a személyes fájlútvonalakat, a neveket és a magánjellegű adatokat."
+  ],
+  "policy": [
+    [
+      "A Maced",
+      "A BitSpring Video fiók nélkül játssza le a fájljaidat. A lejátszó a beállításokat, a lejátszási előzményeket, a pozíciókat és a sávválasztásokat helyben tárolja. Az egyező főcímek megtalálásához hangujjlenyomatokat tárolhat gyorsítótárban a Maceden. Ezeket az adatokat és a médiafájljaidat nem küldi el a fejlesztőnek."
+    ],
+    [
+      "Fájlok és mappák",
+      "A Mac App Store-os verzió megjegyzi a hozzáféréssel kapcsolatos döntéseidet, és helyi könyvjelzőket tárol a jóváhagyott mappákhoz, valamint legfeljebb 200 legutóbbi fájlhoz. A mappahozzáférést elutasíthatod, és csak a kiválasztott fájlt nézheted meg."
+    ],
+    [
+      "Opcionális megosztás tévével",
+      "Ha bekapcsolod a megosztást, egy párosított Android TV, amelyen a BitSpring Video fut, a megbízható otthoni hálózatodon keresztül olvashatja az általad kiválasztott mappákban lévő médiát. A tévét a Macen hagyod jóvá. A megosztást kikapcsolhatod."
+    ],
+    [
+      "Ez a webhely",
+      "A webhely ebben a böngészőben tárolja a kézzel választott nyelvet. Nem használ analitikát vagy követő sütiket. A Vercel a webhely kiszolgálásához és védelméhez feldolgozza a webes kéréseket, az IP-címeket is beleértve. A külső webhelyekre, például a GitHubra, a saját adatvédelmi szabályzatuk vonatkozik."
+    ]
+  ],
+  "art": "Filmkockák",
+  "edits": "A képkockákat körbevágtuk, átméreteztük, színkorrigáltuk és tömörítettük, enyhe részecske-effektust adtunk hozzájuk, és felhasználtuk őket a lejátszóról készült képernyőképeken. A kétnyelvű feliratok ehhez a bemutatóhoz készült mintaszövegek. A film nincs mellékelve.",
+  "code": "Kód és tipográfia",
+  "licenses": "A BitSpring Video és a webhely MIT-licenc alatt érhető el. A külső könyvtárakra és betűtípusokra a saját licencük vonatkozik.",
+  "chapters": "Fejezetek",
+  "jump": "Görgetés a képhez",
+  "indexNames": [
+    "HDR és kijelző",
+    "Lejátszó",
+    "Neurális felskálázás",
+    "Frissítési frekvencia",
+    "Hangsávok",
+    "Kettős felirat",
+    "Éjszakai mód",
+    "Beszédkiemelés",
+    "Epizódok",
+    "Főcím átugrása",
+    "Formátumok",
+    "Kérdések"
+  ],
+  "scaleTitle": "Közelebbről",
+  "scaleBody": "Ha a film kisebb az ablakánál, a BitSpring neurális hálóval kétszeresére nagyíthatja a képet, mielőtt a képernyőhöz igazítja.",
+  "compare": "Húzd el, és hasonlítsd össze ugyanazt a 480 × 200-as képkockát kétszeres méretben.",
+  "compareLabel": "Felskálázási módszerek összehasonlítása",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "A film ritmusában",
+  "motionBody": "A filmeket másodpercenként 24 képkockával veszik fel. A 60 nem osztható 24-gyel, ezért egy 60 Hz-es kijelző az egyik képkockát három frissítésen át tartja, a következőt kettőn át, és a kameramozgások akadoznak. Teljes képernyőn a BitSpring átkapcsolhatja a kijelződet például 120 Hz-re, ahol minden képkocka ugyanannyi ideig látszik.",
+  "rate": "Frissítési frekvencia",
+  "hz": "Hz",
+  "fps": "képkocka/másodperc",
+  "cadenceEven": "Minden képkocka 42 ms-ig látszik",
+  "cadenceOdd": "A képkockák felváltva 50 és 33 ms-ig látszanak",
+  "tracksTitle": "Az ismerős hang",
+  "tracksBody": "Válassz egy hangsávot a filmből, vagy nyiss meg egy külön hangfájlt. Amikor visszatérsz, a BitSpring emlékszik a választásodra.",
+  "trackChoices": [
+    "Eredeti",
+    "Magyar szinkron",
+    "Külső fájl"
+  ],
+  "trackLabel": "Példa a hangsáv kiválasztására",
+  "subsTitle": "Egy jelenet, két nyelv",
+  "subsBody": "Kövesd a párbeszédet eredeti nyelven, és a fordításért pillants fel. A felső sáv szöveges feliratokat fogad, köztük SRT-t és ASS-t.",
+  "swap": "Nyelvek felcserélése",
+  "nightTitle": "Éjfél után",
+  "nightBody": "Az éjszakai mód felerősíti a halk hangokat, és tompítja a hangos jeleneteket. Hallod a suttogást, és nem kell a hangerőért nyúlnod, amikor megszólal a zene.",
+  "night": "Éjszakai mód",
+  "speechTitle": "Előtérben a párbeszéd",
+  "speechBody": "Ha egy térhatású hangsáv sztereóban szól, a beszédkiemelés nagyobb súlyt ad a középső csatornának, ahová a párbeszédet általában keverik, és kisebbet a térhatású csatornáknak.",
+  "speech": "Beszédkiemelés",
+  "voice": "Közép",
+  "ambience": "Térhatás",
+  "db": "dB",
+  "soft": "Suttogás",
+  "loud": "Zene",
+  "audioExample": "A keverés szemléltetése",
+  "episodeTitle": "Ott, ahol abbahagytad",
+  "seriesText": "Nyisd meg újra a sorozatot, és pontosan ugyanott folytathatod. Amikor elindul a következő epizód, a BitSpring ugyanazt a hangsávot keresi.",
+  "episodeHint": "Példa az epizódsorra",
+  "introTitle": "Egyenesen a történethez",
+  "skipBody": "A BitSpring a fejezetcímek vagy a szomszédos epizódokban egyező hang alapján keresi a főcímet. Ha megtalálja, egy kattintással átugorhatod, vagy beállíthatod, hogy magától ugorja át.",
+  "opening": "Főcím",
+  "sceneLabel": "Első jelenet",
+  "finalLine": "A te filmjeid. A te Maced. Fiók nélkül.",
+  "hintI": "Nyomd meg az I billentyűt a lejátszóban, és ellenőrizd a jelet.",
+  "frameRow": "Filmkockák",
+  "refreshRow": "Kijelzőfrissítések",
+  "ms": "ms",
+  "slowed": "12-szeres lassítás",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Filmek szüneteltetése",
+  "subtitleLine": "Táncol az ég."
+}

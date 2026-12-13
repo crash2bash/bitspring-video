@@ -28,6 +28,48 @@
   --t-h3: clamp(21px, 1.7vw, 26px);
   --t-h2: clamp(54px, 8.6vw, 156px);
 }
+/* Scripts Roboto Flex doesn't draw (Arabic, Chinese, Japanese, Korean) come from the system's
+   own faces; Latin letters and digits on those pages stay in Roboto Flex. */
+html:lang(ar) {
+  --face: "Roboto Flex Variable", "SF Arabic", "Geeza Pro", "Segoe UI", "Noto Sans Arabic", Tahoma, sans-serif;
+}
+html:lang(zh-Hans) {
+  --face: "Roboto Flex Variable", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+}
+html:lang(zh-Hant) {
+  --face: "Roboto Flex Variable", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+}
+html:lang(ja) {
+  --face: "Roboto Flex Variable", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "Noto Sans JP", sans-serif;
+}
+html:lang(ko) {
+  --face: "Roboto Flex Variable", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+}
+html:lang(ko) {
+  word-break: keep-all;
+}
+:is(html:lang(ja), html:lang(zh-Hans), html:lang(zh-Hant)) {
+  line-break: strict;
+}
+/* Headlines break between phrases, not inside a word (Chrome reads Japanese phrases itself). */
+html:lang(ja) :is(h1, h2, h3) {
+  word-break: auto-phrase;
+}
+/* A phrase wider than a phone still breaks rather than running off the page. */
+:is(html:lang(ja), html:lang(ko)) :is(h1, h2, h3) {
+  overflow-wrap: anywhere;
+}
+:is(html:lang(ja), html:lang(zh-Hans), html:lang(zh-Hant), html:lang(ko)) :is(h1, h2, h3) {
+  text-wrap: balance;
+}
+/* Tracking would break Arabic's joined letters and crowd CJK glyphs. */
+:is(html:lang(ar), html:lang(zh-Hans), html:lang(zh-Hant), html:lang(ja), html:lang(ko)) * {
+  letter-spacing: normal !important;
+}
+/* Arabic text inside the left-to-right diagrams still reads right to left. */
+[dir="rtl"] [dir="ltr"] :is(span, small, b, strong, output, p, li) {
+  unicode-bidi: plaintext;
+}
 
 *,
 *::before,
@@ -261,7 +303,7 @@ output {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  margin-right: auto;
+  margin-inline-end: auto;
   font-size: 15px;
   font-weight: 600;
   font-stretch: 112%;
@@ -304,7 +346,7 @@ output {
   min-width: 15ch;
   color: var(--fg);
   font-variant-numeric: tabular-nums;
-  text-align: left;
+  text-align: start;
 }
 .menu-cta {
   display: none;
@@ -448,7 +490,7 @@ output {
 .gallery .close {
   position: absolute;
   top: 18px;
-  right: var(--gutter);
+  inset-inline-end: var(--gutter);
   width: 44px;
   height: 44px;
   border: 1px solid var(--line-strong);
@@ -529,8 +571,7 @@ output {
 .hero-copy {
   position: absolute;
   inset: auto 0 0;
-  left: 50%;
-  translate: -50% 0;
+  margin-inline: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
@@ -802,7 +843,7 @@ output {
 .shot span {
   position: absolute;
   top: 16px;
-  right: 16px;
+  inset-inline-end: 16px;
   display: grid;
   place-items: center;
   width: 44px;
@@ -1151,11 +1192,11 @@ body:has(.prose) .nav {
     line-height: 1.3;
   }
   .signal .explain {
-    text-align: left;
+    text-align: start;
     margin-inline: 0;
   }
   .signal > .note {
-    text-align: left;
+    text-align: start;
   }
   #formats dl > div {
     grid-template-columns: minmax(0, 1fr);

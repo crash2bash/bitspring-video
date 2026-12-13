@@ -1,0 +1,233 @@
+{
+  "title": "BitSpring Video — gratis 4K-videospeler voor Mac",
+  "description": "Speel lokale films en series af op macOS. Zie wat er op je scherm aankomt, controleer HDR en houd je keuze voor audio en ondertitels vast tussen afleveringen.",
+  "nav": "Secties",
+  "lang": "Taal",
+  "menu": "Menu",
+  "picture": "Beeld",
+  "series": "Series",
+  "faq": "Vragen",
+  "explore": "Ontdek de speler",
+  "source": "Broncode",
+  "store": "Download in de Mac App Store",
+  "requires": "Vereist macOS 26 of nieuwer",
+  "hero": "Beeld voor beeld",
+  "lede": "Een gratis videospeler voor de Mac. Open een 4K-film, controleer of HDR aan staat en kijk de volgende aflevering met het audiospoor dat je wilt.",
+  "prev": "Vorige still",
+  "next": "Volgende still",
+  "stills": "Stills uit Tears of Steel",
+  "zoom": "Screenshot vergroten",
+  "close": "Sluiten",
+  "signal": "Wat bereikt je scherm?",
+  "demo": "Voorbeeld van de speler",
+  "disclaimer": "Deze voorbeelden meten je scherm niet.",
+  "modes": [
+    "HDR aan",
+    "HDR uit",
+    "SDR-film"
+  ],
+  "steps": [
+    "Bestand",
+    "BitSpring Video",
+    "Scherm"
+  ],
+  "data": [
+    [
+      "Piek 4.000 cd/m²",
+      "Hooglichten aanpassen",
+      "Doel 1.300 cd/m²",
+      "De speler past heldere hooglichten aan het bereik aan dat je scherm kan tonen."
+    ],
+    [
+      "Piek 4.000 cd/m²",
+      "Omzetten naar SDR",
+      "HDR uit in macOS",
+      "De speler zet het beeld om naar SDR en laat zien waar je HDR aanzet in Systeeminstellingen onder Beeldschermen."
+    ],
+    [
+      "BT.709",
+      "Geen omzetting",
+      "BT.709",
+      "Een SDR-film blijft SDR, ook op een HDR-scherm."
+    ]
+  ],
+  "gallery": "Eén venster, alle details",
+  "tabs": [
+    "Afspelen",
+    "Beeld",
+    "Sporen"
+  ],
+  "captions": [
+    "De bediening verdwijnt terwijl de film speelt.",
+    "Kies neurale upscaling voor kleinere video’s. Op volledig scherm kan de speler de verversingsfrequentie van het scherm afstemmen op de film als er een geschikte modus beschikbaar is.",
+    "Kies je audiospoor en toon ondertitels in twee talen tegelijk."
+  ],
+  "alts": [
+    "Heteluchtballonnen boven een bergdal in de Mac-speler, met de afspeelknoppen in beeld",
+    "Beeldinstellingen naast een draaiende gouden sculptuur: weergave, upscaling, beweging en verversingsfrequentie",
+    "Twee ondertitelsporen boven en onder het noorderlicht in BitSpring Video"
+  ],
+  "folder": "De versie uit de Mac App Store kan om toegang tot de map vragen wanneer hij voor het eerst naar bestanden in dezelfde map zoekt.",
+  "skip": "Intro overslaan",
+  "undo": "Intro opnieuw",
+  "watched": "Bekeken",
+  "queue": "Voorbeeld van een afleveringenlijst",
+  "names": [
+    "Eerste licht",
+    "De lange nacht",
+    "Na het signaal"
+  ],
+  "formats": "Wat werkt",
+  "specs": [
+    [
+      "Bestanden",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Video",
+      "H.264, HEVC, AV1, VP9",
+      "Hardwaredecodering hangt af van je Mac en het bestand."
+    ],
+    [
+      "Beeld",
+      "SDR, HDR10, HLG",
+      "Pas helderheid, contrast en verzadiging aan."
+    ],
+    [
+      "Audio",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "De nachtmodus maakt luide passages zachter. Spraakverbetering haalt dialogen naar voren."
+    ],
+    [
+      "Ondertitels",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "Het tweede spoor bovenaan vereist tekstondertitels."
+    ]
+  ],
+  "questions": [
+    [
+      "Heb ik een HDR-monitor nodig?",
+      "Nee. Op een standaardscherm zet de speler HDR-films om naar SDR."
+    ],
+    [
+      "Hoe weet ik of HDR aan staat?",
+      "Klik op de indicator rechtsboven in het venster of druk op I. Het paneel toont het videoformaat, de status van het scherm en het uitgangssignaal."
+    ],
+    [
+      "Waarom vraagt de speler om toegang tot mappen?",
+      "Om ondertitels, audiosporen en de volgende afleveringen te vinden. In de versie uit de store kun je weigeren en het geopende bestand toch afspelen."
+    ],
+    [
+      "Kan ik de verwerking uitzetten?",
+      "Je kunt upscaling, bewegingsvereffening en geluidsverwerking los van elkaar instellen. Bij HDR kun je kiezen waar de tone mapping plaatsvindt."
+    ],
+    [
+      "Heb ik een account nodig?",
+      "Je hebt geen account nodig om je eigen bestanden af te spelen."
+    ],
+    [
+      "Welke Macs worden ondersteund?",
+      "BitSpring Video vereist macOS 26 of nieuwer."
+    ]
+  ],
+  "free": "Gratis",
+  "music": "BitSpring Music",
+  "support": "Support",
+  "privacy": "Privacy",
+  "credits": "Credits",
+  "back": "Terug naar boven",
+  "help": [
+    "Vertel ons wat er gebeurde",
+    "Bekijk de bestaande issues op GitHub of open een nieuwe. Vermeld de appversie, de macOS-versie, het Mac-model, het bestandsformaat en de stappen om het probleem te reproduceren. Voeg bij beeldproblemen je schermmodel toe en het signaal dat wordt getoond als je op I drukt.",
+    "Issues zijn openbaar. Verwijder persoonlijke bestandspaden, namen en privégegevens uit screenshots en logs."
+  ],
+  "policy": [
+    [
+      "Je Mac",
+      "BitSpring Video speelt je bestanden af zonder account. De speler bewaart instellingen, afspeelgeschiedenis, posities en spoorkeuzes lokaal. Hij kan audiovingerafdrukken in een cache op je Mac bewaren om overeenkomende intro’s te vinden. Hij stuurt deze informatie en je media niet naar de ontwikkelaar."
+    ],
+    [
+      "Bestanden en mappen",
+      "De versie uit de Mac App Store onthoudt je toegangskeuzes en bewaart lokale bladwijzers voor goedgekeurde mappen en maximaal 200 recente bestanden. Je kunt toegang tot mappen weigeren en alleen het gekozen bestand bekijken."
+    ],
+    [
+      "Optioneel delen met tv",
+      "Als je delen inschakelt, kan een gekoppelde Android TV met BitSpring Video via je vertrouwde thuisnetwerk media lezen in mappen die je kiest. Je keurt de tv goed op de Mac. Je kunt delen uitschakelen."
+    ],
+    [
+      "Deze website",
+      "De site bewaart je handmatige taalkeuze in deze browser. Hij gebruikt geen analytics en geen trackingcookies. Vercel verwerkt webverzoeken, inclusief IP-adressen, om de site aan te bieden en te beschermen. Externe sites zoals GitHub hanteren hun eigen privacybeleid."
+    ]
+  ],
+  "art": "Filmbeelden",
+  "edits": "We hebben stills bijgesneden, geschaald, kleurgecorrigeerd en gecomprimeerd, een licht deeltjeseffect toegevoegd en stills gebruikt in screenshots van de speler. De tweetalige ondertitels zijn voorbeeldtekst die voor deze demonstratie is gemaakt. De film zelf is niet inbegrepen.",
+  "code": "Code en typografie",
+  "licenses": "BitSpring Video en de website zijn beschikbaar onder de MIT-licentie. Bibliotheken en lettertypen van derden behouden hun eigen licenties.",
+  "chapters": "Hoofdstukken",
+  "jump": "Scroll naar beeld",
+  "indexNames": [
+    "HDR en scherm",
+    "Speler",
+    "Neurale upscaling",
+    "Verversingsfrequentie",
+    "Audiosporen",
+    "Dubbele ondertitels",
+    "Nachtmodus",
+    "Heldere spraak",
+    "Afleveringen",
+    "Intro overslaan",
+    "Formaten",
+    "Vragen"
+  ],
+  "scaleTitle": "Van dichtbij",
+  "scaleBody": "Als een film kleiner is dan zijn venster, kan BitSpring het beeld met een neuraal netwerk verdubbelen voordat het aan het scherm wordt aangepast.",
+  "compare": "Sleep om hetzelfde beeld van 480 × 200 op dubbele grootte te vergelijken.",
+  "compareLabel": "Upscalingmethoden vergelijken",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "In de maat met de film",
+  "motionBody": "Films worden opgenomen met 24 beelden per seconde. 60 is niet deelbaar door 24, dus een scherm van 60 Hz houdt het ene beeld drie verversingen vast en het volgende twee, en camerapans haperen. Op volledig scherm kan BitSpring je scherm overschakelen naar een frequentie zoals 120 Hz, waarbij elk beeld even lang blijft staan.",
+  "rate": "Verversingsfrequentie",
+  "hz": "Hz",
+  "fps": "beelden per seconde",
+  "cadenceEven": "Elk beeld blijft 42 ms staan",
+  "cadenceOdd": "Beelden wisselen tussen 50 ms en 33 ms",
+  "tracksTitle": "De stem die je kent",
+  "tracksBody": "Kies een spoor in de film of open een apart audiobestand. BitSpring onthoudt je keuze als je terugkomt.",
+  "trackChoices": [
+    "Origineel",
+    "Nederlandse dub",
+    "Extern bestand"
+  ],
+  "trackLabel": "Voorbeeld van een audiospoor",
+  "subsTitle": "Eén scène, twee talen",
+  "subsBody": "Volg de dialoog in de originele taal en kijk omhoog voor de vertaling. Het bovenste spoor werkt met tekstondertitels, waaronder SRT en ASS.",
+  "swap": "Talen omwisselen",
+  "nightTitle": "Na middernacht",
+  "nightBody": "De nachtmodus maakt zachte stemmen luider en luide scènes zachter. Volg een fluistering zonder naar het volume te grijpen als de muziek inzet.",
+  "night": "Nachtmodus",
+  "speechTitle": "Dialoog vooraan",
+  "speechBody": "Als een surroundspoor in stereo speelt, kan de speler voor heldere spraak het middenkanaal, waar dialoog meestal in gemixt is, meer gewicht geven en de surroundkanalen minder.",
+  "speech": "Heldere spraak",
+  "voice": "Midden",
+  "ambience": "Surround",
+  "db": "dB",
+  "soft": "Fluistering",
+  "loud": "Muziek",
+  "audioExample": "Illustratie van de mix",
+  "episodeTitle": "Precies waar je was",
+  "seriesText": "Open een serie opnieuw en ga verder op precies hetzelfde moment. Als de volgende aflevering begint, zoekt BitSpring naar hetzelfde audiospoor.",
+  "episodeHint": "Voorbeeld van een afleveringenlijst",
+  "introTitle": "Meteen naar het verhaal",
+  "skipBody": "BitSpring zoekt naar hoofdstuknamen of overeenkomend geluid in naburige afleveringen. Als het de intro vindt, kun je die met één klik overslaan of automatisch laten overslaan.",
+  "opening": "Begintitels",
+  "sceneLabel": "Eerste scène",
+  "finalLine": "Je films. Je Mac. Geen account nodig.",
+  "hintI": "Druk op I in de speler om het signaal te controleren.",
+  "frameRow": "Filmbeelden",
+  "refreshRow": "Schermverversingen",
+  "ms": "ms",
+  "slowed": "12× vertraagd",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Films pauzeren",
+  "subtitleLine": "De lucht danst."
+}

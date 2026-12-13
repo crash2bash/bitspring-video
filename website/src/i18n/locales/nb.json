@@ -1,0 +1,233 @@
+{
+  "title": "BitSpring Video – gratis 4K-videospiller for Mac",
+  "description": "Spill av filmer og serier på Macen. Se hva som når skjermen, sjekk HDR og behold valgene for lyd og undertekster fra episode til episode.",
+  "nav": "Seksjoner",
+  "lang": "Språk",
+  "menu": "Meny",
+  "picture": "Bilde",
+  "series": "Serier",
+  "faq": "Spørsmål",
+  "explore": "Se spilleren",
+  "source": "Kildekode",
+  "store": "Last ned fra Mac App Store",
+  "requires": "Krever macOS 26 eller nyere",
+  "hero": "Bilde for bilde",
+  "lede": "En gratis videospiller for Mac. Åpne en film i 4K, sjekk om HDR er på, og fortsett med neste episode med lydsporet du foretrekker.",
+  "prev": "Forrige stillbilde",
+  "next": "Neste stillbilde",
+  "stills": "Stillbilder fra Tears of Steel",
+  "zoom": "Forstørr skjermbildet",
+  "close": "Lukk",
+  "signal": "Hva når skjermen din?",
+  "demo": "Eksempel fra spilleren",
+  "disclaimer": "Disse eksemplene måler ikke skjermen din.",
+  "modes": [
+    "HDR på",
+    "HDR av",
+    "SDR-film"
+  ],
+  "steps": [
+    "Fil",
+    "BitSpring Video",
+    "Skjerm"
+  ],
+  "data": [
+    [
+      "Topp 4 000 cd/m²",
+      "Tilpasning av høylys",
+      "Mål 1 300 cd/m²",
+      "Spilleren tilpasser de lyseste partiene til området skjermen din kan vise."
+    ],
+    [
+      "Topp 4 000 cd/m²",
+      "Konvertering til SDR",
+      "HDR av i macOS",
+      "Spilleren konverterer bildet til SDR og viser deg hvor du slår på HDR i Systeminnstillinger under Skjermer."
+    ],
+    [
+      "BT.709",
+      "Ingen konvertering",
+      "BT.709",
+      "En SDR-film forblir i SDR, også på en HDR-skjerm."
+    ]
+  ],
+  "gallery": "Ett vindu, alle detaljer",
+  "tabs": [
+    "Avspilling",
+    "Bilde",
+    "Spor"
+  ],
+  "captions": [
+    "Kontrollene forsvinner mens filmen spilles.",
+    "Velg nevral oppskalering for mindre videoer. I fullskjerm kan spilleren tilpasse skjermens oppdateringsfrekvens til filmen når en passende modus er tilgjengelig.",
+    "Velg lydspor og vis undertekster på to språk samtidig."
+  ],
+  "alts": [
+    "Luftballonger over en fjelldal i spilleren på Mac, med avspillingskontrollene synlige",
+    "Bildeinnstillinger ved siden av en roterende gullskulptur: gjengivelse, oppskalering, bevegelse og oppdateringsfrekvens",
+    "To undertekstspor over og under nordlyset i BitSpring Video"
+  ],
+  "folder": "Versjonen fra Mac App Store kan be om tilgang til mappen første gang den leter etter filer i nærheten.",
+  "skip": "Hopp over intro",
+  "undo": "Spill intro igjen",
+  "watched": "Sett",
+  "queue": "Eksempel på episodekø",
+  "names": [
+    "Første lys",
+    "Den lange natten",
+    "Etter signalet"
+  ],
+  "formats": "Formater",
+  "specs": [
+    [
+      "Filer",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Video",
+      "H.264, HEVC, AV1, VP9",
+      "Maskinvaredekoding avhenger av Macen og filen."
+    ],
+    [
+      "Bilde",
+      "SDR, HDR10, HLG",
+      "Juster lysstyrke, kontrast og metning."
+    ],
+    [
+      "Lyd",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "Nattmodus demper høylytte partier. Taleforsterkning løfter frem dialogen."
+    ],
+    [
+      "Undertekster",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "Det andre sporet øverst krever tekstbaserte undertekster."
+    ]
+  ],
+  "questions": [
+    [
+      "Trenger jeg en HDR-skjerm?",
+      "Nei. På en vanlig skjerm tilpasser spilleren HDR-filmer til SDR."
+    ],
+    [
+      "Hvordan vet jeg om HDR er på?",
+      "Klikk på indikatoren øverst til høyre i vinduet, eller trykk på I. Panelet viser videoformatet, skjermstatusen og utgangssignalet."
+    ],
+    [
+      "Hvorfor ber spilleren om tilgang til mapper?",
+      "For å finne undertekster, lydspor og de neste episodene. I App Store-versjonen kan du si nei og likevel spille av filen du åpnet."
+    ],
+    [
+      "Kan jeg slå av behandlingen?",
+      "Du kan justere oppskalering, bevegelsesutjevning og lydbehandling hver for seg. For HDR kan du velge hvor tonemappingen skjer."
+    ],
+    [
+      "Trenger jeg en konto?",
+      "Du trenger ingen konto for å spille av dine egne filer."
+    ],
+    [
+      "Hvilke Mac-maskiner støttes?",
+      "BitSpring Video krever macOS 26 eller nyere."
+    ]
+  ],
+  "free": "Gratis",
+  "music": "BitSpring Music",
+  "support": "Støtte",
+  "privacy": "Personvern",
+  "credits": "Kreditering",
+  "back": "Til toppen",
+  "help": [
+    "Fortell oss hva som skjedde",
+    "Se gjennom eksisterende saker på GitHub, eller opprett en ny. Ta med appversjon, macOS-versjon, Mac-modell, filformat og trinnene som gjenskaper problemet. Gjelder det bildet, legger du til skjermmodellen og signalet som vises når du trykker på I.",
+    "Sakene er offentlige. Fjern personlige filbaner, navn og privat informasjon fra skjermbilder og logger."
+  ],
+  "policy": [
+    [
+      "Din Mac",
+      "BitSpring Video spiller av filene dine uten konto. Spilleren lagrer innstillinger, avspillingshistorikk, posisjoner og sporvalg lokalt. Den kan mellomlagre lydfingeravtrykk på Macen for å finne like introer. Den sender ikke denne informasjonen eller mediene dine til utvikleren."
+    ],
+    [
+      "Filer og mapper",
+      "Versjonen fra Mac App Store husker tilgangsvalgene dine og lagrer lokale bokmerker for godkjente mapper og opptil 200 nylige filer. Du kan avslå mappetilgang og bare se den valgte filen."
+    ],
+    [
+      "Valgfri deling med TV",
+      "Hvis du slår på deling, kan en sammenkoblet Android TV som kjører BitSpring Video, lese medier i mapper du velger, over det betrodde hjemmenettverket ditt. Du godkjenner TV-en på Macen. Du kan slå av delingen."
+    ],
+    [
+      "Dette nettstedet",
+      "Nettstedet lagrer språket du har valgt manuelt, i denne nettleseren. Det bruker verken analyseverktøy eller informasjonskapsler for sporing. Vercel behandler nettforespørsler, inkludert IP-adresser, for å levere og beskytte nettstedet. Eksterne nettsteder som GitHub har sine egne personvernregler."
+    ]
+  ],
+  "art": "Stillbilder fra filmen",
+  "edits": "Vi har beskåret stillbildene, endret størrelsen på dem, fargegradert og komprimert dem, lagt til en lett partikkeleffekt og brukt stillbilder i skjermbilder av spilleren. De tospråklige undertekstene er eksempeltekst laget for denne demonstrasjonen. Filmen følger ikke med.",
+  "code": "Kode og typografi",
+  "licenses": "BitSpring Video og nettstedet er tilgjengelige under MIT-lisensen. Tredjepartsbiblioteker og skrifter beholder sine egne lisenser.",
+  "chapters": "Kapitler",
+  "jump": "Bla til bildet",
+  "indexNames": [
+    "HDR og skjerm",
+    "Spiller",
+    "Nevral oppskalering",
+    "Oppdateringsfrekvens",
+    "Lydspor",
+    "Doble undertekster",
+    "Nattmodus",
+    "Taleforsterkning",
+    "Episoder",
+    "Hopp over intro",
+    "Formater",
+    "Spørsmål"
+  ],
+  "scaleTitle": "Tett på",
+  "scaleBody": "Når en film er mindre enn vinduet, kan BitSpring doble bildet med et nevralt nettverk før det tilpasses skjermen.",
+  "compare": "Dra for å sammenligne det samme bildet på 480 × 200 i dobbel størrelse.",
+  "compareLabel": "Sammenlign oppskaleringsmetoder",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "I takt med filmen",
+  "motionBody": "Filmer tas opp med 24 bilder per sekund. 60 er ikke delelig med 24, så en skjerm på 60 Hz holder ett bilde i tre oppdateringer og det neste i to, og kamerapanoreringer hakker. I fullskjerm kan BitSpring sette skjermen til en frekvens som 120 Hz, der hvert bilde vises like lenge.",
+  "rate": "Skjermens oppdateringsfrekvens",
+  "hz": "Hz",
+  "fps": "bilder per sekund",
+  "cadenceEven": "Hvert bilde vises i 42 ms",
+  "cadenceOdd": "Bildene veksler mellom 50 ms og 33 ms",
+  "tracksTitle": "Stemmen du kjenner",
+  "tracksBody": "Velg et spor i filmen, eller åpne en egen lydfil. BitSpring husker valget ditt når du kommer tilbake.",
+  "trackChoices": [
+    "Original",
+    "Norsk tale",
+    "Ekstern fil"
+  ],
+  "trackLabel": "Eksempel på lydspor",
+  "subsTitle": "Én scene, to språk",
+  "subsBody": "Følg dialogen på originalspråket, og løft blikket for oversettelsen. Det øvre sporet tar tekstbaserte undertekster, blant annet SRT og ASS.",
+  "swap": "Bytt språk",
+  "nightTitle": "Etter midnatt",
+  "nightBody": "Nattmodus løfter stille stemmer og demper høylytte scener. Få med deg en hvisking uten å strekke deg etter volumet når musikken setter inn.",
+  "night": "Nattmodus",
+  "speechTitle": "Dialogen i front",
+  "speechBody": "Når et surroundspor spilles av i stereo, gir taleforsterkningen mer vekt til senterkanalen, der dialogen vanligvis er mikset, og mindre til surroundkanalene.",
+  "speech": "Taleforsterkning",
+  "voice": "Senter",
+  "ambience": "Surround",
+  "db": "dB",
+  "soft": "Hvisking",
+  "loud": "Musikk",
+  "audioExample": "Illustrasjon av miksen",
+  "episodeTitle": "Der du slapp",
+  "seriesText": "Åpne en serie igjen og fortsett på samme sekund. Når neste episode starter, ser BitSpring etter det samme lydsporet.",
+  "episodeHint": "Eksempel på episodekø",
+  "introTitle": "Rett til historien",
+  "skipBody": "BitSpring ser etter kapittelnavn eller lik lyd i episodene rundt. Når den finner introen, kan du hoppe over den med ett klikk eller la den hoppes over automatisk.",
+  "opening": "Intro",
+  "sceneLabel": "Første scene",
+  "finalLine": "Dine filmer. Din Mac. Ingen konto.",
+  "hintI": "Trykk på I i spilleren for å sjekke signalet.",
+  "frameRow": "Filmbilder",
+  "refreshRow": "Skjermoppdateringer",
+  "ms": "ms",
+  "slowed": "Bremset ned 12×",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Sett filmene på pause",
+  "subtitleLine": "Himmelen danser."
+}
