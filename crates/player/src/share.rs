@@ -1192,11 +1192,7 @@ fn file(
 /// What this computer is called, for a television to list it by.
 pub fn computer_name() -> String {
     let asked = if cfg!(target_os = "macos") {
-        std::process::Command::new("scutil")
-            .args(["--get", "ComputerName"])
-            .output()
-            .ok()
-            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+        mac_computer_name()
     } else if cfg!(windows) {
         // Not by running a program: that would flash a console window over the player.
         std::env::var("COMPUTERNAME").ok()
@@ -1209,6 +1205,49 @@ pub fn computer_name() -> String {
     asked
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "Computer".into())
+}
+
+/// The name set in System Settings > General > Sharing. Asked of the system itself, not of
+/// `scutil`: a program started from the App Store's sandbox would inherit it, and is let run
+/// no other.
+#[cfg(target_os = "macos")]
+fn mac_computer_name() -> Option<String> {
+    use std::ffi::{CStr, c_char, c_void};
+    #[link(name = "SystemConfiguration", kind = "framework")]
+    unsafe extern "C" {
+        fn SCDynamicStoreCopyComputerName(
+            store: *const c_void,
+            encoding: *mut u32,
+        ) -> *const c_void;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFStringGetCString(s: *const c_void, buf: *mut c_char, len: isize, encoding: u32) -> u8;
+        fn CFRelease(cf: *const c_void);
+    }
+    const UTF8: u32 = 0x0800_0100;
+    // SAFETY: a question with no store of our own (null asks the system's); the string it
+    // gives is ours to release, and the buffer is as long as it is said to be.
+    unsafe {
+        let name = SCDynamicStoreCopyComputerName(std::ptr::null(), std::ptr::null_mut());
+        if name.is_null() {
+            return None;
+        }
+        let mut buf = [0 as c_char; 256];
+        let ok = CFStringGetCString(name, buf.as_mut_ptr(), buf.len() as isize, UTF8) != 0;
+        CFRelease(name);
+        ok.then(|| {
+            CStr::from_ptr(buf.as_ptr())
+                .to_string_lossy()
+                .trim()
+                .to_string()
+        })
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn mac_computer_name() -> Option<String> {
+    None
 }
 
 /// The addresses of this computer on its networks, for telling a person where it is served.
@@ -1232,6 +1271,18 @@ pub fn addresses() -> Vec<Ipv4Addr> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_mac_is_called_what_its_sharing_settings_say() {
+        let scutil = std::process::Command::new("scutil")
+            .args(["--get", "ComputerName"])
+            .output()
+            .expect("scutil");
+        let name = String::from_utf8_lossy(&scutil.stdout).trim().to_string();
+        assert!(!name.is_empty());
+        assert_eq!(super::computer_name(), name);
+    }
 
     #[test]
     fn a_path_is_plain_names_or_nothing() {

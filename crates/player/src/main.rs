@@ -18,6 +18,12 @@ use bsv_engine::{Decoded, LogLevel, Loopback, Quality, Read, Source, VideoDecode
 use bitspring_video::app;
 use bitspring_video::{launch, prefs, report};
 
+/// The lines of [`USAGE`] on the loopback stream.
+const STREAM_USAGE: &str = "  bitspring-video [options] http://127.0.0.1:<port>/...
+                     a video that another program on this machine (BitSpring Torrent)
+                     is still downloading, at the address it serves it from
+";
+
 const USAGE: &str = "\
 BitSpring Video
 
@@ -258,7 +264,9 @@ fn share(args: &Args) -> Result<(), String> {
 fn print_info(path: &str, args: &Args) -> Result<(), String> {
     // A file, or a video still being downloaded at an address on this machine: that one may
     // take as long to answer as its beginning takes to arrive.
-    let mut source = match Loopback::parse(path) {
+    // The App Store's build takes no such address (see `stream::to_play`).
+    let address = Loopback::parse(path).filter(|_| !cfg!(feature = "app-store"));
+    let mut source = match address {
         Some(address) => Source::open_stream(&address, || false),
         None => Source::open(path),
     }
@@ -415,12 +423,25 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) if e.is_empty() => {
-            print!("{USAGE}");
+            if cfg!(feature = "app-store") {
+                // That build plays no torrent's download (see `stream::to_play`).
+                print!("{}", USAGE.replace(STREAM_USAGE, ""));
+            } else {
+                print!("{USAGE}");
+            }
             ExitCode::from(2)
         }
         Err(e) => {
             eprintln!("bitspring-video: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_app_store_build_finds_the_stream_lines_to_leave_out() {
+        assert!(super::USAGE.contains(super::STREAM_USAGE));
     }
 }

@@ -40,7 +40,8 @@ APP="target/bundle/$NAME.app"
 MOLTENVK="$(brew --prefix molten-vk)/lib/libMoltenVK.dylib"
 
 echo "Building $NAME $VERSION"
-cargo build --release -p bitspring-video
+# BSV_CARGO_FEATURES: "app-store" for the App Store's build (scripts/package-app-store.sh).
+cargo build --release -p bitspring-video ${BSV_CARGO_FEATURES:+--features "$BSV_CARGO_FEATURES"}
 # The build took the libraries it was pointed at, and not others lying in a folder that a
 # different library's .pc file names: whatever is not the system's is from there.
 FFMPEG_LIBS="avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale"

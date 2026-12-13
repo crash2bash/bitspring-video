@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What BitSpring Video from the App Store may do in the App Sandbox (scripts/package-app-store.sh).
+     The copy given out as a disk image is not sandboxed and has no entitlements. -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.app-sandbox</key><true/>
+  <!-- The videos, folders and playlists the person chooses (Open, Finder, a drop), and the
+       playlists they save. -->
+  <key>com.apple.security.files.user-selected.read-write</key><true/>
+  <!-- A folder the person allowed once (to find subtitles, sound tracks and the next
+       episodes beside a video, or to share with the television) is allowed again after the
+       app is started anew. -->
+  <key>com.apple.security.files.bookmarks.app-scope</key><true/>
+  <!-- A saved frame goes into Pictures/BitSpring Video. -->
+  <key>com.apple.security.assets.pictures.read-write</key><true/>
+  <!-- The television of the home network finds this Mac and plays the shared folders' films
+       from it; and plays from another computer's player. -->
+  <key>com.apple.security.network.server</key><true/>
+  <key>com.apple.security.network.client</key><true/>
+</dict>
+</plist>

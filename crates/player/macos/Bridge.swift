@@ -270,9 +270,11 @@ final class InterfaceController {
             : L("Choose a video, several, or a folder of them", "Выберите видео, несколько или папку с ними")
         panel.prompt = adding ? L("Add", "Добавить") : L("Play", "Играть")
         panel.beginSheetModal(for: window) { [weak self] response in
-            let paths = panel.urls.map(\.path)
-            guard response == .OK, !paths.isEmpty else { return }
-            self?.model.send((adding ? "queue-add " : "open ") + paths.joined(separator: "\n"))
+            let urls = panel.urls
+            guard response == .OK, !urls.isEmpty else { return }
+            Access.opening(urls, in: window) {
+                self?.model.send((adding ? "queue-add " : "open ") + urls.map(\.path).joined(separator: "\n"))
+            }
         }
     }
 
@@ -289,7 +291,10 @@ final class InterfaceController {
         panel.prompt = L("Share", "Показывать")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK else { return }
-            for url in panel.urls { self?.model.set("shareAdd", url.path) }
+            for url in panel.urls {
+                Access.allow(folder: url)
+                self?.model.set("shareAdd", url.path)
+            }
         }
     }
 
@@ -360,6 +365,9 @@ final class InterfaceController {
         }
     }
 
+    /// The window the interface is in, for a question asked from outside it to sit on.
+    var window: NSWindow? { view.window }
+
     /// The close, minimise and zoom buttons come and go with the rest of the controls.
     private func showWindowButtons(_ visible: Bool) {
         guard let window = view.window, !window.styleMask.contains(.fullScreen) else { return }
@@ -397,7 +405,9 @@ enum Arrivals {
     static func open(_ paths: [String]) {
         guard !paths.isEmpty else { return }
         if let controller {
-            controller.model.send("open " + paths.joined(separator: "\n"))
+            Access.opening(paths.map { URL(fileURLWithPath: $0) }, in: controller.window) { [weak controller] in
+                controller?.model.send("open " + paths.joined(separator: "\n"))
+            }
         } else {
             waiting = paths
         }
@@ -426,6 +436,9 @@ final class OpenDocumentsHandler: NSObject {
 /// and the request that launched the app has already gone by.
 @_cdecl("bsv_app_prepare")
 public func bsvAppPrepare() {
+    // In the App Store's sandbox: the folders and files allowed before, before anything is
+    // opened or shared.
+    MainActor.assumeIsolated { Access.restore() }
     NotificationCenter.default.addObserver(
         forName: NSApplication.willFinishLaunchingNotification, object: nil, queue: nil
     ) { _ in

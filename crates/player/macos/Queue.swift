@@ -142,7 +142,11 @@ private struct QueuePanel: View {
         }
         // Dropped on the list, files join it; dropped on the picture, they replace it.
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-            droppedPaths(providers) { model.send("queue-add " + $0.joined(separator: "\n")) }
+            droppedPaths(providers) { paths in
+                Access.opening(paths.map { URL(fileURLWithPath: $0) }, in: NSApp.keyWindow) {
+                    model.send("queue-add " + paths.joined(separator: "\n"))
+                }
+            }
             return true
         }
     }
