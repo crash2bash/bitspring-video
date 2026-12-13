@@ -527,7 +527,7 @@ the signal panel offers the choice, and it is remembered.
 ## Building (Mac)
 
 ```
-brew install ffmpeg libplacebo libass molten-vk vulkan-loader pkgconf ncnn
+brew install ffmpeg dav1d libplacebo libass molten-vk vulkan-loader pkgconf ncnn
 cargo build --release
 ```
 
@@ -541,9 +541,31 @@ in Finder's "Open With":
 scripts/bundle-macos.sh        # makes target/bundle/BitSpring Video.app
 ```
 
-The libraries are taken from Homebrew as installed. Homebrew's FFmpeg includes GPL parts, so an
-app built this way is for your own machine; one to give to others needs an FFmpeg built with
-decoders only. It is signed without a certificate, which macOS accepts on the Mac that built it.
+Homebrew's libraries are for your own machine: its FFmpeg includes GPL parts (x264, x265
+and other encoders), and its bottles are built for the macOS it runs on, newer than the one
+the app asks for. The app to give to others is built with libraries of our own, from each
+project's source archive, for Apple silicon and macOS 26: FFmpeg with LGPL parts only,
+decoders only (and PNG, for saving a frame), with dav1d for AV1, VideoToolbox, and no TLS,
+since the player opens files and plain http on this machine alone; libplacebo with glslang,
+Little CMS and the Vulkan loader; libass with FreeType, FriBidi and HarfBuzz; and ncnn.
+MoltenVK alone stays Homebrew's, whose bottle is built for macOS 12:
+
+```
+scripts/build-libraries-macos.sh   # into target/macos-libs/prefix ($BSV_MAC_LIBS_HOME)
+scripts/bundle-macos.sh            # takes them from there by itself, or from $BSV_MAC_LIBS
+```
+
+The build needs no more than Xcode's command line tools and Homebrew's pkgconf, python (3.10
+or later) and molten-vk; meson, ninja and cmake are fetched from PyPI into
+`target/macos-libs/tools`. `cargo build` takes the
+libraries when told where they are, `BSV_MAC_LIBS=$PWD/target/macos-libs/prefix cargo build
+--release`, and Homebrew's otherwise. The bundle script stops if the player was linked with
+any library from elsewhere, if the bundled FFmpeg says it is not under the LGPL, and writes
+the licence of every library in it into `Contents/Resources/Licenses.txt`, with where each
+one's source is (and how FFmpeg was configured). The LGPL asks for that source to go with
+every copy given out: `scripts/build-libraries-macos.sh --sources <file.tar>` packs the
+archives and the scripts that built them into one file, to be published beside each release.
+The app is signed without a certificate, which macOS accepts on the Mac that built it.
 
 ## Building (Windows)
 
