@@ -32,14 +32,13 @@ MOLTENVK="$(brew --prefix molten-vk)/lib/libMoltenVK.dylib"
 
 echo "Building $NAME $VERSION"
 cargo build --release -p bitspring-video
-# The build took the FFmpeg it was pointed at, and not another one lying in a folder that a
-# different library's .pc file names.
+# The build took the FFmpeg it was pointed at, every library of it, and not another one
+# lying in a folder that a different library's .pc file names.
+FFMPEG_LIBS="avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale"
 if [ -n "${BSV_FFMPEG:-}" ]; then
-  linked="$(otool -L target/release/bitspring-video | awk '/libavcodec/ {print $1}')"
-  case "$linked" in
-    "$BSV_FFMPEG"/*) ;;
-    *) echo "the player is linked with $linked, not the FFmpeg in $BSV_FFMPEG" >&2; exit 1 ;;
-  esac
+  stray="$(otool -L target/release/bitspring-video | awk '{print $1}' |
+    grep -E "/lib($FFMPEG_LIBS)\.[0-9]+\.dylib$" | grep -v "^$BSV_FFMPEG/" || true)"
+  [ -z "$stray" ] || { echo "the player is linked with FFmpeg from elsewhere than $BSV_FFMPEG: $stray" >&2; exit 1; }
 fi
 
 rm -rf "$APP"
@@ -152,10 +151,15 @@ PLIST
 # driver description written below, so it is named here by hand.
 python3 scripts/gather-libraries.py --licenses "$APP/Contents/Resources/Licenses.txt" "$APP" "$MOLTENVK"
 if [ -n "${BSV_FFMPEG:-}" ]; then
-  # What is given out says itself that it is LGPL, and none of the GPL encoders came along.
-  licence="$(strings "$APP"/Contents/Frameworks/libavcodec.*.dylib | sed -n 's/^libavcodec license: //p')"
-  [ "$licence" = "LGPL version 2.1 or later" ] \
-    || { echo "the bundled libavcodec says it is under \"$licence\"" >&2; exit 1; }
+  # Every FFmpeg library given out says itself that it is LGPL, and none of the GPL encoders
+  # came along.
+  for lib in "$APP"/Contents/Frameworks/lib*.dylib; do
+    name="$(basename "$lib" | cut -d. -f1)"
+    [[ "$name" =~ ^lib($FFMPEG_LIBS)$ ]] || continue
+    licence="$(strings "$lib" | sed -n "s/^$name license: //p")"
+    [ "$licence" = "LGPL version 2.1 or later" ] \
+      || { echo "the bundled $name says it is under \"$licence\"" >&2; exit 1; }
+  done
   gpl="$(cd "$APP/Contents/Frameworks" && ls | grep -E '^lib(x264|x265|SvtAv1|mp3lame|vmaf|vpx)' || true)"
   [ -z "$gpl" ] || { echo "encoders that are not to be given out are in the bundle: $gpl" >&2; exit 1; }
 fi

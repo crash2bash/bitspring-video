@@ -30,6 +30,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOME_DIR="${BSV_FFMPEG_HOME:-$ROOT/target/ffmpeg-macos}"
+mkdir -p "$HOME_DIR"
+HOME_DIR="$(cd "$HOME_DIR" && pwd)" # the build runs in a folder of its own
 JOBS="$(sysctl -n hw.ncpu)"
 MACOS_MIN=26.0 # as MACOSX_DEPLOYMENT_TARGET in .cargo/config.toml
 
@@ -53,10 +55,11 @@ if [ ! -f "$ARCHIVE" ]; then
 fi
 echo "$SUM  $ARCHIVE" | shasum -a 256 -c - >/dev/null \
     || { echo "$ARCHIVE does not match its checksum" >&2; exit 1; }
-if [ ! -d "$SRC_DIR/ffmpeg-$VERSION" ]; then
-    tar -xf "$ARCHIVE" -C "$SRC_DIR"
-fi
+# Unpacked afresh each time: what is built is what the checksum vouches for, never a tree
+# changed since or left half unpacked.
 SRC="$SRC_DIR/ffmpeg-$VERSION"
+rm -rf "$SRC"
+tar -xf "$ARCHIVE" -C "$SRC_DIR"
 
 CONFIGURE=(
     --prefix="$PREFIX"

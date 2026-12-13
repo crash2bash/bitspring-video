@@ -58,7 +58,8 @@ def locate(name, referrer):
 LICENSE_FILES = re.compile(r"^(LICEN[CS]E|COPYING|NOTICE)", re.IGNORECASE)
 
 # Where what a keg says of itself is not what holds for the libraries taken from it: the
-# licence to name instead (and the texts to give, from this repository), and a note.
+# licence to name instead, the texts to give in place of its own ("texts") or beside them
+# ("more"), from this repository, and a note.
 CORRECTIONS = {
     # Its keg has no licence text in it.
     "glib": {"license": "LGPL-2.1-or-later", "texts": ["assets/licenses/LGPL-2.1.txt"]},
@@ -69,6 +70,15 @@ CORRECTIONS = {
                         "the GPL of gettext's programs does not apply to it."},
     # The same: the GPL is that of a program of fribidi's (its getopt), not of the library.
     "fribidi": {"license": "LGPL-2.1-or-later"},
+    # Its keg's LICENSE.TXT only says which of two licences to choose; the FreeType License
+    # itself (docs/FTL.TXT of FreeType 2.15.0) asks for this credit where the program's
+    # documentation is.
+    "freetype": {"more": ["assets/licenses/FTL.TXT"],
+                 "note": "Under the FreeType License (FTL), chosen of the two. Portions of "
+                         "this software are copyright © 2026 The FreeType Project "
+                         "(https://freetype.org). All rights reserved."},
+    # Homebrew says MIT; its LICENSE.TXT is LLVM's.
+    "libomp": {"license": "Apache-2.0 WITH LLVM-exception"},
     "glslang": {"note": "The GPL-3.0-or-later part is Bison's parser skeleton, which may be "
                         "used under the Bison exception given in the text below."},
 }
@@ -145,9 +155,11 @@ def write_licenses(path, app, copied):
         if "texts" in fix:
             texts = [os.path.join(root, t) for t in fix["texts"]]
         else:
+            # LICENSE-INFO says what the licence is, and is not its text.
             texts = sorted(os.path.join(p["folder"], f) for f in os.listdir(p["folder"])
-                           if LICENSE_FILES.match(f)
+                           if LICENSE_FILES.match(f) and f != "LICENSE-INFO"
                            and os.path.isfile(os.path.join(p["folder"], f)))
+            texts += [os.path.join(root, t) for t in fix.get("more", [])]
         if not texts:
             sys.exit(f"{name}: no licence text in {p['folder']}")
         head = f"{fields.get('name', name)} {p['version']}"

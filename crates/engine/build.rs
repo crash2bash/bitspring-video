@@ -97,13 +97,34 @@ fn main() {
             "BSV_FFMPEG names {}, which has no lib/pkgconfig/libavcodec.pc: run scripts/build-ffmpeg-macos.sh",
             found.display()
         );
+        // The pkg-config crate reads the first of these that is set (see its targeted_env_var),
+        // so that is the one the folder goes in front of.
+        let target = std::env::var("TARGET").unwrap_or_default();
+        let kind = if std::env::var("HOST").ok().as_deref() == Some(&target) {
+            "HOST"
+        } else {
+            "TARGET"
+        };
+        let names = [
+            format!("PKG_CONFIG_PATH_{target}"),
+            format!("PKG_CONFIG_PATH_{}", target.replace('-', "_")),
+            format!("{kind}_PKG_CONFIG_PATH"),
+            "PKG_CONFIG_PATH".to_string(),
+        ];
+        let read = names
+            .iter()
+            .find(|name| std::env::var_os(name).is_some())
+            .unwrap_or(&names[3]);
         let mut path = std::ffi::OsString::from(&found);
-        if let Some(rest) = std::env::var_os("PKG_CONFIG_PATH").filter(|p| !p.is_empty()) {
+        if let Some(rest) = std::env::var_os(read).filter(|p| !p.is_empty()) {
             path.push(":");
             path.push(rest);
         }
+        for name in &names {
+            println!("cargo:rerun-if-env-changed={name}");
+        }
         // SAFETY: a build script is one thread.
-        unsafe { std::env::set_var("PKG_CONFIG_PATH", path) };
+        unsafe { std::env::set_var(read, path) };
         // Searched before any folder another library's .pc file names, where an FFmpeg of
         // Homebrew's may lie as well.
         println!(
