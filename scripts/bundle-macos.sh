@@ -3,11 +3,25 @@
 #
 #   scripts/bundle-macos.sh
 #
-# The libraries come from Homebrew as installed on this machine. Homebrew's FFmpeg includes
-# GPL parts (x264, x265), so an app built this way is for your own use; one to hand to other
-# people needs an FFmpeg built with decoders only.
+# FFmpeg is the one scripts/build-ffmpeg-macos.sh made (LGPL, decoders only), where it is:
+# $BSV_FFMPEG, or target/ffmpeg-macos/prefix. Without it Homebrew's is taken, which includes
+# GPL parts (x264, x265): an app built that way is for your own use, not to be given out. The
+# other libraries come from Homebrew as installed on this machine. The licence of each goes
+# into Contents/Resources/Licenses.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+FFMPEG="${BSV_FFMPEG:-${BSV_FFMPEG_HOME:-$PWD/target/ffmpeg-macos}/prefix}"
+if [ -f "$FFMPEG/lib/pkgconfig/libavcodec.pc" ]; then
+  export BSV_FFMPEG="$FFMPEG"
+  echo "FFmpeg: $FFMPEG"
+elif [ -n "${BSV_FFMPEG:-}" ]; then
+  echo "BSV_FFMPEG names $BSV_FFMPEG, which has no FFmpeg in it" >&2
+  exit 1
+else
+  unset BSV_FFMPEG
+  echo "FFmpeg: Homebrew's, which is GPL: this app is not to be given out (see scripts/build-ffmpeg-macos.sh)" >&2
+fi
 
 NAME="BitSpring Video"
 IDENTIFIER="app.bitspring.video"
@@ -18,6 +32,15 @@ MOLTENVK="$(brew --prefix molten-vk)/lib/libMoltenVK.dylib"
 
 echo "Building $NAME $VERSION"
 cargo build --release -p bitspring-video
+# The build took the FFmpeg it was pointed at, and not another one lying in a folder that a
+# different library's .pc file names.
+if [ -n "${BSV_FFMPEG:-}" ]; then
+  linked="$(otool -L target/release/bitspring-video | awk '/libavcodec/ {print $1}')"
+  case "$linked" in
+    "$BSV_FFMPEG"/*) ;;
+    *) echo "the player is linked with $linked, not the FFmpeg in $BSV_FFMPEG" >&2; exit 1 ;;
+  esac
+fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/vulkan/icd.d" "$APP/Contents/Frameworks"
@@ -127,7 +150,15 @@ PLIST
 
 # Libraries. MoltenVK is not linked: the Vulkan loader opens it at run time through the
 # driver description written below, so it is named here by hand.
-python3 scripts/gather-libraries.py "$APP" "$MOLTENVK"
+python3 scripts/gather-libraries.py --licenses "$APP/Contents/Resources/Licenses.txt" "$APP" "$MOLTENVK"
+if [ -n "${BSV_FFMPEG:-}" ]; then
+  # What is given out says itself that it is LGPL, and none of the GPL encoders came along.
+  licence="$(strings "$APP"/Contents/Frameworks/libavcodec.*.dylib | sed -n 's/^libavcodec license: //p')"
+  [ "$licence" = "LGPL version 2.1 or later" ] \
+    || { echo "the bundled libavcodec says it is under \"$licence\"" >&2; exit 1; }
+  gpl="$(cd "$APP/Contents/Frameworks" && ls | grep -E '^lib(x264|x265|SvtAv1|mp3lame|vmaf|vpx)' || true)"
+  [ -z "$gpl" ] || { echo "encoders that are not to be given out are in the bundle: $gpl" >&2; exit 1; }
+fi
 cat > "$APP/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json" <<JSON
 {
     "file_format_version": "1.0.0",

@@ -86,6 +86,32 @@ fn main() {
         }
     }
 
+    // The FFmpeg the Mac app is given out with (scripts/build-ffmpeg-macos.sh) is in a folder
+    // of its own, named by BSV_FFMPEG; its .pc files are found before any others. Without it,
+    // whatever FFmpeg pkg-config finds is taken: Homebrew's, which is GPL, for development.
+    println!("cargo:rerun-if-env-changed=BSV_FFMPEG");
+    if let Some(prefix) = std::env::var_os("BSV_FFMPEG").filter(|_| !android) {
+        let found = std::path::Path::new(&prefix).join("lib/pkgconfig");
+        assert!(
+            found.join("libavcodec.pc").is_file(),
+            "BSV_FFMPEG names {}, which has no lib/pkgconfig/libavcodec.pc: run scripts/build-ffmpeg-macos.sh",
+            found.display()
+        );
+        let mut path = std::ffi::OsString::from(&found);
+        if let Some(rest) = std::env::var_os("PKG_CONFIG_PATH").filter(|p| !p.is_empty()) {
+            path.push(":");
+            path.push(rest);
+        }
+        // SAFETY: a build script is one thread.
+        unsafe { std::env::set_var("PKG_CONFIG_PATH", path) };
+        // Searched before any folder another library's .pc file names, where an FFmpeg of
+        // Homebrew's may lie as well.
+        println!(
+            "cargo:rustc-link-search=native={}",
+            found.parent().unwrap().display()
+        );
+    }
+
     // The neural network that makes frames in between runs through ncnn. A machine without
     // that library builds a player without that one method.
     let ncnn = pkg(android).cargo_metadata(false).probe("ncnn").ok();

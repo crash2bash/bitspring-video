@@ -527,7 +527,7 @@ the signal panel offers the choice, and it is remembered.
 ## Building (Mac)
 
 ```
-brew install ffmpeg libplacebo libass molten-vk vulkan-loader pkgconf ncnn
+brew install ffmpeg dav1d libplacebo libass molten-vk vulkan-loader pkgconf ncnn
 cargo build --release
 ```
 
@@ -541,9 +541,23 @@ in Finder's "Open With":
 scripts/bundle-macos.sh        # makes target/bundle/BitSpring Video.app
 ```
 
-The libraries are taken from Homebrew as installed. Homebrew's FFmpeg includes GPL parts, so an
-app built this way is for your own machine; one to give to others needs an FFmpeg built with
-decoders only. It is signed without a certificate, which macOS accepts on the Mac that built it.
+Homebrew's FFmpeg includes GPL parts (x264, x265 and other encoders), so an app built with it
+is for your own machine. The app to give to others is built with an FFmpeg of our own: LGPL
+parts only, decoders only (and PNG, for saving a frame), with dav1d for AV1, VideoToolbox, and
+no TLS, since the player opens files and plain http on this machine alone:
+
+```
+scripts/build-ffmpeg-macos.sh  # FFmpeg 9.1 into target/ffmpeg-macos/prefix ($BSV_FFMPEG_HOME)
+scripts/bundle-macos.sh        # takes it from there by itself, or from $BSV_FFMPEG
+```
+
+`cargo build` takes it when told where it is, `BSV_FFMPEG=$PWD/target/ffmpeg-macos/prefix
+cargo build --release`, and Homebrew's otherwise. The bundle script stops if the player was
+linked with another FFmpeg than the one named, or if the bundled one says it is not under the
+LGPL, and writes the licence of every library in it into `Contents/Resources/Licenses.txt`,
+with where FFmpeg's source is and how it was configured. The other libraries are taken from
+Homebrew as installed. The app is signed without a certificate, which macOS accepts on the Mac
+that built it.
 
 ## Building (Windows)
 
