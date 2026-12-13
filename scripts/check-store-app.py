@@ -57,6 +57,13 @@ def check(app, team):
     require(signed == expected, "Signed entitlements differ from the store configuration")
     require((contents / "embedded.provisionprofile").exists() == bool(team),
             "Unexpected or missing distribution profile")
+    if team:
+        # App Store Connect 90255. The package is installed by root in /Applications.
+        for item in (app, *app.rglob("*")):
+            if item.is_symlink():
+                continue
+            bits = 0o005 if item.is_dir() else 0o004
+            require(item.stat().st_mode & bits == bits, f"Not readable by all users: {item}")
     symbols = app.parent / "bitspring-video.dSYM"
     ids = uuid(binary)
     require(ids and uuid(symbols) == ids, "Debug symbols do not match this executable")

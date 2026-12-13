@@ -139,7 +139,8 @@ plist "Add :ITSAppUsesNonExemptEncryption bool false"
 SIGNING_ENTITLEMENTS="$(mktemp)"
 cp "$ENTITLEMENTS" "$SIGNING_ENTITLEMENTS"
 if [ $TEST = 0 ]; then
-    cp "$PROFILE" "$APP/Contents/embedded.provisionprofile"
+    # The installed app belongs to root. Every user must be able to verify it.
+    install -m 0644 "$PROFILE" "$APP/Contents/embedded.provisionprofile"
     # What the profile grants the app by name: the same as Xcode adds.
     /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $TEAM.$IDENTIFIER" "$SIGNING_ENTITLEMENTS"
     /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $TEAM" "$SIGNING_ENTITLEMENTS"
