@@ -6,7 +6,9 @@
 
 pub mod edid;
 pub mod expand;
+mod modes;
 pub mod policy;
+pub mod rate;
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -14,6 +16,7 @@ mod macos;
 mod windows;
 
 pub use edid::Edid;
+pub use modes::{RateSwitch, Restored};
 
 /// Whether HDR can reach this display right now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

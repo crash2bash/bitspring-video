@@ -6,7 +6,9 @@
 #   scripts/android/build-core.sh [--debug] [arm64-v8a] [armeabi-v7a]
 #
 # The libraries it links are those of scripts/android/build-libraries.sh, under
-# $BSV_ANDROID_HOME (default: target/android).
+# $BSV_ANDROID_HOME (default: target/android). That folder may have been moved, or its disk
+# renamed, since they were made: they are read as lying where they are found
+# (crates/engine/build.rs).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

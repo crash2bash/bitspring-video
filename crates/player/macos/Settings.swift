@@ -90,6 +90,12 @@ private struct SettingsPanel: View {
                         onSelect: { model.set("quality", $0) })
                         .frame(width: 236)
                 }
+                if let now = settings.qualityNow {
+                    Text(qualityNote(now))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.quiet)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 row(L("Upscaling", "Апскейлинг")) {
                     Choice(
                         options: [
@@ -132,6 +138,21 @@ private struct SettingsPanel: View {
                         .frame(height: 22)
                         .background(Capsule().fill(Color.black.opacity(0.22)))
                 }
+                row(L("Display rate to suit the film", "Частота экрана под фильм")) {
+                    Toggle("", isOn: Binding(
+                        get: { settings.matchRefresh },
+                        set: { model.set("matchRefresh", $0 ? "1" : "0") }))
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .labelsHidden()
+                        .tint(Color.porcelain.opacity(0.85))
+                }
+                Text(L(
+                    "In full screen the display runs at a whole multiple of the film's frame rate, where it has such a rate, so every picture is shown for the same time. The screen goes dark for a moment as it changes, and goes back when the film stops.",
+                    "В полноэкранном режиме экран работает на частоте, кратной частоте кадров фильма, если такая у него есть: каждый кадр показывается одинаковое время. При смене экран на мгновение гаснет, а после фильма возвращается к прежней частоте."))
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.quiet)
+                    .fixedSize(horizontal: false, vertical: true)
                 row(
                     L("The Mac's video decoder", "Аппаратный декодер"),
                     note: L("From the next file", "Со следующего файла")
@@ -463,6 +484,14 @@ private struct SettingsPanel: View {
     }
 
     /// One or two sentences for the preset that is on: what it does and what it is for.
+    /// Said while the film playing is drawn at less than was chosen.
+    private func qualityNote(_ now: String) -> String {
+        let name = now == "fast" ? L("Fast", "Быстрая") : L("Balanced", "Средняя")
+        return L(
+            "This film is drawn at “\(name)”: the GPU kept missing refreshes of the display. Choosing again draws it as chosen; the next film starts that way anyway.",
+            "Этот фильм идёт на «\(name)»: видеокарта не успевала за обновлениями экрана. Выберите заново, чтобы вернуть выбранное; следующий фильм и так начнётся с него.")
+    }
+
     private var upscalingNote: String {
         switch settings.upscaling {
         case "faithful":

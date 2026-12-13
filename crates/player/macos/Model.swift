@@ -46,6 +46,8 @@ struct SignalInfo: Codable, Equatable {
     var expandNow: Double
     /// The picture on screen was doubled by the neural network before being fitted to the window.
     var upscaled: Bool
+    /// The network was switched off for this video: the graphics card did not keep up with it.
+    var upscalingSlow: Bool
     /// The video is interlaced; its fields are made whole before they are shown.
     var interlaced: Bool
     /// Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
@@ -125,12 +127,17 @@ struct SettingsInfo: Codable, Equatable {
     /// "off", "subtle", "standard", "vivid": SDR shown as HDR on a display that is in HDR, its
     /// highlights raised and the rest of the picture left where it was graded.
     var autoHdr: String
+    /// What the film playing is drawn at, when that is less than `quality`: the GPU kept
+    /// missing refreshes of the display at what was chosen.
+    var qualityNow: String?
     /// "off", "faithful", "restoring": a neural network doubles pictures smaller than the window.
     var upscaling: String
     /// "off", "fast", "neural": a frame is made between every two; and which this build can do.
     var interpolation: String
     var interpolations: [String]
     var hardwareDecoding: Bool
+    /// In full screen the display runs at a whole multiple of the film's frame rate.
+    var matchRefresh: Bool
     /// A file that is both Dolby Vision and a plain signal is played as Dolby Vision.
     var dolbyVision: Bool
     var subtitleScale: Double
@@ -178,7 +185,7 @@ struct SettingsInfo: Codable, Equatable {
     }
 
     static let standard = SettingsInfo(
-        displayPeak: nil, reportedPeak: 0, quality: "high", autoHdr: "off", upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, dolbyVision: true,
+        displayPeak: nil, reportedPeak: 0, quality: "high", autoHdr: "off", qualityNow: nil, upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, matchRefresh: false, dolbyVision: true,
         subtitleScale: 1,
         subtitleNits: 203, subtitleColor: "white", subtitleBackground: "outline", subtitleHeight: 0, subtitleInBars: true,
         pictureBrightness: 0, pictureContrast: 0, pictureSaturation: 0, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,

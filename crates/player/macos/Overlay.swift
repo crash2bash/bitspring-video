@@ -310,12 +310,17 @@ struct PlayerOverlay: View {
             let showsSignal = model.status.video != nil
                 && !(panel == .queue && width < 800) && !(wide && width < 980)
             let showsQueue = !(panel == .signal && width < 740) && !(wide && width < 750)
+            // A window shaped to a vertical video can be narrower than one can be dragged to:
+            // there the row keeps symbols only, and the name gives way to the list, which
+            // shows it too.
+            let tight = width < 460
+            let hasQueue = model.status.queue != nil
 
             GlassEffectContainer(spacing: 18) {
                 VStack(spacing: 0) {
                     HStack(alignment: .top, spacing: 12) {
                         // The list opens in the place of the file's name: it says the same and more.
-                        if panel != .queue {
+                        if panel != .queue && !(tight && showsQueue && hasQueue) {
                             // The name takes what the row has left, and is cut short where
                             // that is not enough.
                             TitleCapsule(model: model)
@@ -323,7 +328,7 @@ struct PlayerOverlay: View {
                                 .layoutPriority(1)
                         }
                         if showsQueue {
-                            QueueCorner(model: model, glass: glass, listHeight: geometry.size.height - 330)
+                            QueueCorner(model: model, glass: glass, listHeight: geometry.size.height - 330, short: tight)
                                 .onHover { model.hover("queue", $0) }
                         }
                         Spacer(minLength: 0)
@@ -337,7 +342,7 @@ struct PlayerOverlay: View {
                                 .glassEffectID("signal", in: glass)
                                 .onHover { model.hover("signal", $0) }
                         } else if showsSignal {
-                            SignalLens(model: model)
+                            SignalLens(model: model, detail: tight ? .dot : width < 720 ? .format : .full)
                                 .fixedSize()
                                 .glassEffect(playerGlass(interactive: true), in: .capsule)
                                 .glassEffectID("signal", in: glass)
@@ -557,6 +562,10 @@ struct Hug: SwiftUI.Layout {
 
 private struct SignalLens: View {
     @ObservedObject var model: PlayerModel
+    /// How much it says: in a narrow window the format alone, in the narrowest only its
+    /// colour. What is done with the picture is a click away.
+    enum Detail { case full, format, dot }
+    var detail = Detail.full
 
     var body: some View {
         Button {
@@ -564,9 +573,11 @@ private struct SignalLens: View {
         } label: {
             HStack(spacing: 8) {
                 SignalDot(treatment: model.status.treatment)
-                Text(model.status.formatName)
-                    .font(.system(size: 13, weight: .semibold))
-                if let treatment = model.status.treatment {
+                if detail != .dot {
+                    Text(model.status.formatName)
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                if detail == .full, let treatment = model.status.treatment {
                     Text(treatment.short)
                         .font(.system(size: 13))
                         .foregroundStyle(Color.quiet)
@@ -801,7 +812,12 @@ private struct SignalPanel: View {
                 let size = "\(v.width * 2) × \(v.height * 2)"
                 out.append((
                     L("Scaling", "Масштаб"),
-                    L("Doubled to \(size) by a neural network (ArtCNN)", "Удвоено до \(size) нейросетью (ArtCNN)")))
+                    L("Doubled to \(size) by a neural network", "Удвоено до \(size) нейросетью")))
+            } else if status.signal?.upscalingSlow == true {
+                out.append((
+                    L("Scaling", "Масштаб"),
+                    L("Without the neural network for this video: the graphics card did not keep up with it",
+                      "Без нейросети для этого видео: видеокарта за ней не успевала")))
             }
             if let motion = motionRow(fps: v.fps) {
                 out.append((L("Motion", "Движение"), motion))
@@ -970,9 +986,63 @@ private struct Transport: View {
     private var status: Status { model.status }
     private var live: Color { status.treatment?.color ?? .porcelain }
 
+    /// What the bar can put away in its "…" menu when the window is too narrow for all of it:
+    /// a window shaped to a vertical video can be narrower than one can be dragged to.
+    enum Extra { case volume, sleep, chapters, picture, sound, speed, subtitles, fullscreen, mute, queue }
+
+    /// The order the bar gives them up in, first to go first. The volume's slider has no place
+    /// in a menu and simply steps out; the speaker beside it stays a while longer. Full screen
+    /// goes before it: a double-click on the picture does the same.
+    static let foldOrder: [Extra] = [
+        .volume, .sleep, .chapters, .picture, .sound, .speed, .subtitles, .fullscreen, .mute, .queue,
+    ]
+
+    /// The order they are listed in the "…" menu: what is reached for most, first.
+    private static let moreOrder: [Extra] = [
+        .queue, .subtitles, .sound, .mute, .chapters, .speed, .sleep, .picture, .fullscreen,
+    ]
+
+    /// The seek bar's least width. Below it a click lands too far from where it was aimed,
+    /// so the other things give way instead.
+    static let seekRoom: CGFloat = 140
+
     var body: some View {
-        HStack(spacing: 12) {
-            if let queue = status.queue, queue.items.count > 1 {
+        // The fullest bar that fits, each one with one more thing put away than the last.
+        ViewThatFits(in: .horizontal) {
+            ForEach(0...Self.foldOrder.count, id: \.self) { n in
+                // The last, with everything put away, is taken when none fits: its seek bar
+                // makes do with what is left rather than push the play key out of the window.
+                bar(folding: Set(Self.foldOrder.prefix(n)), seekRoom: n == Self.foldOrder.count ? 0 : Self.seekRoom)
+            }
+        }
+        .padding(.leading, 9)
+        .padding(.trailing, 10)
+        .frame(height: 56)
+        .glassEffect(playerGlass(), in: .capsule)
+    }
+
+    /// Whether this file has the thing at all: chapters, subtitles, a choice of sound.
+    private func has(_ extra: Extra) -> Bool {
+        switch extra {
+        case .volume, .mute: return status.sound != nil
+        case .queue: return (status.queue?.items.count ?? 0) > 1
+        case .chapters: return !status.chapters.isEmpty
+        case .subtitles: return !status.subtitleTracks.isEmpty
+        // More than one track to choose from, or one that is not playing (a sound file
+        // beside the video that could not be put on by itself).
+        case .sound:
+            return status.audioTracks.count > 1 || status.audioTracks.contains(where: { $0.id != status.audioTrack })
+        case .speed, .sleep, .picture, .fullscreen: return true
+        }
+    }
+
+    private func bar(folding folded: Set<Extra>, seekRoom: CGFloat) -> some View {
+        let shows = { (extra: Extra) in has(extra) && !folded.contains(extra) }
+        let more = Self.moreOrder.filter { has($0) && folded.contains($0) }
+        let queue = shows(.queue) ? status.queue : nil
+
+        return HStack(spacing: 12) {
+            if let queue {
                 step("backward.end.fill", "previous", queue.hasPrevious, L("The one before", "Предыдущее"), key: "P")
                     .padding(.trailing, -6)
             }
@@ -991,13 +1061,17 @@ private struct Transport: View {
             .buttonStyle(.plain)
             .help(status.paused ? L("Play", "Играть") : L("Pause", "Пауза"))
 
-            if let queue = status.queue, queue.items.count > 1 {
+            if let queue {
                 step("forward.end.fill", "next", queue.hasNext, L("The next one", "Следующее"), key: "N")
                     .padding(.leading, -6)
             }
 
-            Text(clock(model.shownPosition))
+            // The times keep to one line, whatever the room: it is the seek bar that gives.
+            Text(clock(max(status.duration, model.shownPosition)))
+                .hidden()
+                .overlay(alignment: .trailing) { Text(clock(model.shownPosition)) }
                 .font(.figures(15))
+                .fixedSize()
                 .frame(minWidth: 44, alignment: .trailing)
 
             Track(
@@ -1008,13 +1082,19 @@ private struct Transport: View {
                 preview: { model.thumbnail },
                 onPoint: { model.pointing(at: $0.map { $0 * status.duration }) },
                 onChange: { model.seek(to: $0 * status.duration) })
+                .frame(minWidth: seekRoom)
 
             Button {
                 model.showsRemaining.toggle()
             } label: {
-                Text(model.showsRemaining ? "−" + clock(status.duration - model.shownPosition) : clock(status.duration))
+                Text((model.showsRemaining ? "−" : "") + clock(status.duration))
+                    .hidden()
+                    .overlay(alignment: .leading) {
+                        Text(model.showsRemaining ? "−" + clock(status.duration - model.shownPosition) : clock(status.duration))
+                    }
                     .font(.figures(15))
                     .foregroundStyle(Color.quiet)
+                    .fixedSize()
                     .frame(minWidth: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }
@@ -1022,29 +1102,23 @@ private struct Transport: View {
             .help(L("Switch between length and time left", "Длительность или оставшееся время"))
 
             // The speed, as a figure beside the times: quiet at 1×, bright at any other.
-            Menu {
-                Picker(L("Speed", "Скорость"), selection: speedChoice) {
-                    ForEach(Self.speeds, id: \.self) { speed in
-                        Text(speed == 1 ? L("Normal", "Обычная") : speedName(speed)).tag(speed)
-                    }
+            if shows(.speed) {
+                Menu {
+                    speedPicker.pickerStyle(.inline)
+                } label: {
+                    Text(speedName(status.speed))
+                        .font(.figures(15))
+                        .foregroundStyle(status.speed == 1 ? Color.quiet : Color.porcelain)
+                        .frame(minWidth: 30, minHeight: 40)
+                        .contentShape(Rectangle())
                 }
-                .pickerStyle(.inline)
-            } label: {
-                Text(speedName(status.speed))
-                    .font(.figures(15))
-                    .foregroundStyle(status.speed == 1 ? Color.quiet : Color.porcelain)
-                    .frame(minWidth: 30, minHeight: 40)
-                    .contentShape(Rectangle())
+                .barMenu()
+                .padding(.leading, -6)
+                .help(L("Speed ([ and ])", "Скорость ([ и ])"))
+                .accessibilityLabel(speedNote(status.speed))
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .padding(.leading, -6)
-            .help(L("Speed ([ and ])", "Скорость ([ и ])"))
-            .accessibilityLabel(speedNote(status.speed))
 
-            if status.sound != nil {
+            if shows(.mute) {
                 Button {
                     model.send("toggle-mute")
                 } label: {
@@ -1056,191 +1130,245 @@ private struct Transport: View {
                 .buttonStyle(.plain)
                 .help(status.muted ? L("Unmute", "Включить звук") : L("Mute", "Без звука"))
 
-                Track(
-                    fraction: status.muted ? 0 : status.volume,
-                    fill: .porcelain,
-                    label: nil,
-                    onChange: { model.send("volume \($0)") })
-                    .frame(width: 68)
+                if shows(.volume) {
+                    Track(
+                        fraction: status.muted ? 0 : status.volume,
+                        fill: .porcelain,
+                        label: nil,
+                        onChange: { model.send("volume \($0)") })
+                        .frame(width: 68)
+                }
             }
 
-            if !status.chapters.isEmpty {
+            if shows(.chapters) {
                 Menu {
-                    Section(L("Chapters", "Главы")) {
-                        ForEach(status.chapters.indices, id: \.self) { n in
-                            // The one playing is ticked; each says where it begins.
-                            Toggle(isOn: chapterChoice(n)) {
-                                Text(status.chapterName(n))
-                                Text(clock(status.chapters[n].start))
-                            }
-                        }
-                    }
+                    Section(L("Chapters", "Главы")) { chapterToggles }
                 } label: {
-                    Image(systemName: "rectangle.split.3x1")
-                        .font(.system(size: 14, weight: .medium))
-                        .frame(width: 30, height: 40)
-                        .contentShape(Rectangle())
+                    icon("rectangle.split.3x1")
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
+                .barMenu()
                 .help(L("Chapters (Page Up, Page Down)", "Главы (Page Up, Page Down)"))
                 .accessibilityLabel(L("Chapters", "Главы"))
             }
 
-            if !status.subtitleTracks.isEmpty {
+            if shows(.subtitles) {
                 Menu {
-                    Picker(L("Subtitles", "Субтитры"), selection: subtitleChoice) {
-                        Text(L("Off", "Выключены")).tag(-1)
-                        ForEach(status.subtitleTracks) { track in
-                            Text(track.subtitleLabel).tag(track.id)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    // A second language at the top: text only, and not the track at the bottom.
-                    if status.subtitleTrack != nil && !secondTracks.isEmpty {
-                        Picker(L("Also at the top", "Ещё сверху"), selection: secondChoice) {
-                            Text(L("None", "Нет")).tag(-1)
-                            ForEach(secondTracks) { track in
-                                Text(track.subtitleLabel).tag(track.id)
-                            }
-                        }
-                        .pickerStyle(.inline)
-                    }
-                    // Moved to meet the speech when they come too early or too late.
-                    if status.subtitleTrack != nil {
-                        Section(subtitleDelayNote(status.subtitleDelay)) {
-                            Button(L("Earlier by 0.1 s (Z)", "Раньше на 0.1 с (Z)")) {
-                                model.send("subtitle-delay-by -0.1")
-                            }
-                            Button(L("Later by 0.1 s (X)", "Позже на 0.1 с (X)")) {
-                                model.send("subtitle-delay-by 0.1")
-                            }
-                            if status.subtitleDelay != 0 {
-                                Button(L("On time", "Без сдвига")) { model.send("subtitle-delay 0") }
-                            }
-                        }
-                    }
+                    subtitleItems
                 } label: {
-                    Image(systemName: status.subtitleTrack == nil ? "captions.bubble" : "captions.bubble.fill")
-                        .font(.system(size: 14, weight: .medium))
-                        .frame(width: 30, height: 40)
-                        .contentShape(Rectangle())
+                    icon(status.subtitleTrack == nil ? "captions.bubble" : "captions.bubble.fill")
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
+                .barMenu()
                 .help(L("Subtitles", "Субтитры"))
             }
 
-            // More than one track to choose from, or one that is not playing (a sound file
-            // beside the video that could not be put on by itself).
-            if status.audioTracks.count > 1 || status.audioTracks.contains(where: { $0.id != status.audioTrack }) {
+            if shows(.sound) {
                 Menu {
-                    Picker(L("Sound", "Звук"), selection: soundChoice) {
-                        ForEach(status.audioTracks) { track in
-                            Text(track.soundLabel).tag(track.id)
-                        }
-                    }
-                    .pickerStyle(.inline)
+                    soundPicker.pickerStyle(.inline)
                 } label: {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 14, weight: .medium))
-                        .frame(width: 30, height: 40)
-                        .contentShape(Rectangle())
+                    icon("waveform")
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
-                .fixedSize()
+                .barMenu()
                 .help(L("Sound track", "Звуковая дорожка"))
             }
 
             // The sleep timer: a pause after this file or after a while, the sound fading out.
-            Menu {
-                Button(L("After this one", "После этого видео")) { model.send("sleep end") }
-                ForEach([15, 30, 60, 90], id: \.self) { minutes in
-                    Button(L("In \(minutes) min", "Через \(minutes) мин")) { model.send("sleep \(minutes)") }
-                }
-                if status.sleep != nil {
-                    Divider()
-                    Button(L("Turn off", "Выключить")) { model.send("sleep off") }
-                }
-            } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: status.sleep == nil ? "moon" : "moon.fill")
-                        .font(.system(size: 13, weight: .medium))
-                    if let sleep = status.sleep, sleep.kind == "time" {
-                        Text("\(Int((sleep.left / 60).rounded(.up)))")
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
-                            .foregroundStyle(Color.quiet)
+            if shows(.sleep) {
+                Menu {
+                    sleepItems
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: status.sleep == nil ? "moon" : "moon.fill")
+                            .font(.system(size: 13, weight: .medium))
+                        if let sleep = status.sleep, sleep.kind == "time" {
+                            Text("\(Int((sleep.left / 60).rounded(.up)))")
+                                .font(.system(size: 12, weight: .medium).monospacedDigit())
+                                .foregroundStyle(Color.quiet)
+                        }
                     }
+                    .frame(minWidth: 30, minHeight: 40)
+                    .contentShape(Rectangle())
                 }
-                .frame(minWidth: 30, minHeight: 40)
-                .contentShape(Rectangle())
+                .barMenu()
+                .help(sleepNote)
+                .accessibilityLabel(sleepNote)
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help(sleepNote)
-            .accessibilityLabel(sleepNote)
 
             // How the picture sits in the window, and a frame of it to keep.
-            Menu {
-                Picker(L("Shape", "Форма"), selection: pictureChoice(\.shape, "picture-shape")) {
-                    Text(L("As made", "Как в файле")).tag(0.0)
-                    ForEach(Self.shapes, id: \.self) { shape in Text(shapeName(shape)).tag(shape) }
+            if shows(.picture) {
+                Menu {
+                    pictureItems
+                } label: {
+                    icon("aspectratio")
                 }
-                .pickerStyle(.inline)
-                Picker(L("Cut away bars", "Обрезать полосы"), selection: pictureChoice(\.cut, "picture-cut")) {
-                    Text(L("None", "Нет")).tag(0.0)
-                    ForEach(Self.shapes, id: \.self) { shape in
-                        Text(L("To \(shapeName(shape))", "До \(shapeName(shape))")).tag(shape)
-                    }
-                }
-                .pickerStyle(.inline)
-                Toggle(L("Fill the window", "Заполнить окно"), isOn: Binding(
-                    get: { status.picture.fill },
-                    set: { model.send("picture-fill \($0 ? 1 : 0)") }))
-                Divider()
-                Toggle(L("Keep above other windows", "Поверх других окон"), isOn: Binding(
-                    get: { model.onTop },
-                    set: { _ in model.send("on-top") }))
-                Button(L("Small, in a corner (⌃⌘P)", "Маленьким, в углу (⌃⌘P)")) { model.send("mini") }
-                Divider()
-                Button(L("Save this frame (⌘S)", "Сохранить кадр (⌘S)")) { model.send("save-frame") }
-            } label: {
-                Image(systemName: "aspectratio")
-                    .font(.system(size: 14, weight: .medium))
-                    .frame(width: 30, height: 40)
-                    .contentShape(Rectangle())
+                .barMenu()
+                .help(L("Picture", "Картинка"))
+                .accessibilityLabel(L("Picture", "Картинка"))
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help(L("Picture", "Картинка"))
-            .accessibilityLabel(L("Picture", "Картинка"))
 
-            Button {
-                model.send("toggle-fullscreen")
-            } label: {
-                Image(systemName: status.fullscreen
-                    ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(width: 34, height: 40)
-                    .contentShape(Rectangle())
+            // What the window had no room for, each under its own name.
+            if !more.isEmpty {
+                Menu {
+                    ForEach(more, id: \.self) { extra in moreItem(extra) }
+                } label: {
+                    icon("ellipsis")
+                }
+                .barMenu()
+                .help(L("More", "Ещё"))
+                .accessibilityLabel(L("More", "Ещё"))
             }
-            .buttonStyle(.plain)
-            .help(status.fullscreen ? L("Leave full screen", "Выйти из полного экрана") : L("Full screen", "На весь экран"))
+
+            if shows(.fullscreen) {
+                Button {
+                    model.send("toggle-fullscreen")
+                } label: {
+                    Image(systemName: status.fullscreen
+                        ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(width: 34, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(fullscreenNote)
+            }
         }
-        .padding(.leading, 9)
-        .padding(.trailing, 10)
-        .frame(height: 56)
-        .glassEffect(playerGlass(), in: .capsule)
+    }
+
+    private var fullscreenNote: String {
+        status.fullscreen ? L("Leave full screen", "Выйти из полного экрана") : L("Full screen", "На весь экран")
+    }
+
+    /// One of the bar's menus as a submenu of "…".
+    @ViewBuilder
+    private func moreItem(_ extra: Extra) -> some View {
+        switch extra {
+        case .subtitles: Menu(L("Subtitles", "Субтитры")) { subtitleItems }
+        case .sound: soundPicker.pickerStyle(.menu)
+        case .chapters: Menu(L("Chapters", "Главы")) { chapterToggles }
+        case .speed: speedPicker.pickerStyle(.menu)
+        case .sleep: Menu(sleepNote) { sleepItems }
+        case .picture: Menu(L("Picture", "Картинка")) { pictureItems }
+        case .fullscreen: Button(fullscreenNote) { model.send("toggle-fullscreen") }
+        case .mute:
+            Toggle(L("Mute", "Без звука"), isOn: Binding(
+                get: { status.muted },
+                set: { _ in model.send("toggle-mute") }))
+        case .queue:
+            Button(L("The one before", "Предыдущее")) { model.send("previous") }
+                .disabled(!(status.queue?.hasPrevious ?? false))
+            Button(L("The next one", "Следующее")) { model.send("next") }
+                .disabled(!(status.queue?.hasNext ?? false))
+            Divider()
+        case .volume: EmptyView()
+        }
+    }
+
+    /// A menu's face on the bar: one symbol.
+    private func icon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 14, weight: .medium))
+            .frame(width: 30, height: 40)
+            .contentShape(Rectangle())
+    }
+
+    // MARK: What the menus hold, on the bar or under "…"
+
+    private var speedPicker: some View {
+        Picker(L("Speed", "Скорость"), selection: speedChoice) {
+            ForEach(Self.speeds, id: \.self) { speed in
+                Text(speed == 1 ? L("Normal", "Обычная") : speedName(speed)).tag(speed)
+            }
+        }
+    }
+
+    private var chapterToggles: some View {
+        ForEach(status.chapters.indices, id: \.self) { n in
+            // The one playing is ticked; each says where it begins.
+            Toggle(isOn: chapterChoice(n)) {
+                Text(status.chapterName(n))
+                Text(clock(status.chapters[n].start))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var subtitleItems: some View {
+        Picker(L("Subtitles", "Субтитры"), selection: subtitleChoice) {
+            Text(L("Off", "Выключены")).tag(-1)
+            ForEach(status.subtitleTracks) { track in
+                Text(track.subtitleLabel).tag(track.id)
+            }
+        }
+        .pickerStyle(.inline)
+        // A second language at the top: text only, and not the track at the bottom.
+        if status.subtitleTrack != nil && !secondTracks.isEmpty {
+            Picker(L("Also at the top", "Ещё сверху"), selection: secondChoice) {
+                Text(L("None", "Нет")).tag(-1)
+                ForEach(secondTracks) { track in
+                    Text(track.subtitleLabel).tag(track.id)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+        // Moved to meet the speech when they come too early or too late.
+        if status.subtitleTrack != nil {
+            Section(subtitleDelayNote(status.subtitleDelay)) {
+                Button(L("Earlier by 0.1 s (Z)", "Раньше на 0.1 с (Z)")) {
+                    model.send("subtitle-delay-by -0.1")
+                }
+                Button(L("Later by 0.1 s (X)", "Позже на 0.1 с (X)")) {
+                    model.send("subtitle-delay-by 0.1")
+                }
+                if status.subtitleDelay != 0 {
+                    Button(L("On time", "Без сдвига")) { model.send("subtitle-delay 0") }
+                }
+            }
+        }
+    }
+
+    private var soundPicker: some View {
+        Picker(L("Sound", "Звук"), selection: soundChoice) {
+            ForEach(status.audioTracks) { track in
+                Text(track.soundLabel).tag(track.id)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sleepItems: some View {
+        Button(L("After this one", "После этого видео")) { model.send("sleep end") }
+        ForEach([15, 30, 60, 90], id: \.self) { minutes in
+            Button(L("In \(minutes) min", "Через \(minutes) мин")) { model.send("sleep \(minutes)") }
+        }
+        if status.sleep != nil {
+            Divider()
+            Button(L("Turn off", "Выключить")) { model.send("sleep off") }
+        }
+    }
+
+    @ViewBuilder
+    private var pictureItems: some View {
+        Picker(L("Shape", "Форма"), selection: pictureChoice(\.shape, "picture-shape")) {
+            Text(L("As made", "Как в файле")).tag(0.0)
+            ForEach(Self.shapes, id: \.self) { shape in Text(shapeName(shape)).tag(shape) }
+        }
+        .pickerStyle(.inline)
+        Picker(L("Cut away bars", "Обрезать полосы"), selection: pictureChoice(\.cut, "picture-cut")) {
+            Text(L("None", "Нет")).tag(0.0)
+            ForEach(Self.shapes, id: \.self) { shape in
+                Text(L("To \(shapeName(shape))", "До \(shapeName(shape))")).tag(shape)
+            }
+        }
+        .pickerStyle(.inline)
+        Toggle(L("Fill the window", "Заполнить окно"), isOn: Binding(
+            get: { status.picture.fill },
+            set: { model.send("picture-fill \($0 ? 1 : 0)") }))
+        Divider()
+        Toggle(L("Keep above other windows", "Поверх других окон"), isOn: Binding(
+            get: { model.onTop },
+            set: { _ in model.send("on-top") }))
+        Button(L("Small, in a corner (⌃⌘P)", "Маленьким, в углу (⌃⌘P)")) { model.send("mini") }
+        Divider()
+        Button(L("Save this frame (⌘S)", "Сохранить кадр (⌘S)")) { model.send("save-frame") }
     }
 
     /// To the file before or after this one in the queue.
@@ -1565,5 +1693,15 @@ private struct EmptyState: View {
         default:
             return L("\(d.name) shows SDR. HDR video will be mapped down to it.", "\(d.name) показывает SDR. HDR-видео будет сведено под него.")
         }
+    }
+}
+
+extension View {
+    /// The look of the transport bar's menus: the label alone, no arrow, no button behind it.
+    func barMenu() -> some View {
+        menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
     }
 }

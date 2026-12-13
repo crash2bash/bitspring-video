@@ -30,6 +30,8 @@ struct QueueCorner: View {
     let glass: Namespace.ID
     /// The room there is for the list in this window.
     let listHeight: CGFloat
+    /// The list's symbol in place of "3 / 7", for a window with no room for the figures.
+    var short = false
 
     var body: some View {
         if let queue = model.status.queue {
@@ -42,7 +44,7 @@ struct QueueCorner: View {
                     model.toggle(.queue)
                 } label: {
                     Group {
-                        if queue.items.count > 1, let current = queue.current {
+                        if !short, queue.items.count > 1, let current = queue.current {
                             Text("\(current + 1) / \(queue.items.count)")
                                 .font(.figures(14))
                                 .padding(.horizontal, 14)

@@ -451,7 +451,7 @@ impl Memory {
             .values()
             .filter(|e| !e.path.is_empty())
             .collect();
-        entries.sort_by(|a, b| b.updated.cmp(&a.updated));
+        entries.sort_by_key(|e| std::cmp::Reverse(e.updated));
         let mut recent: Vec<Recent> = Vec::new();
         for entry in entries {
             if recent.len() >= most {

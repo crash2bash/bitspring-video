@@ -360,12 +360,17 @@ struct SettingsState {
     quality: String,
     /// "off", "subtle", "standard", "vivid": SDR shown as HDR, its highlights raised.
     auto_hdr: String,
+    /// What the film playing is drawn at, when that is less than `quality`: the GPU kept
+    /// missing refreshes of the display at what was asked for.
+    quality_now: Option<&'static str>,
     /// "off", "faithful", "restoring".
     upscaling: String,
     /// "off", "fast", "neural"; and which of the last two this program can do at all.
     interpolation: String,
     interpolations: Vec<&'static str>,
     hardware_decoding: bool,
+    /// The display run at a multiple of the film's rate in full screen.
+    match_refresh: bool,
     dolby_vision: bool,
     subtitle_scale: f32,
     subtitle_nits: f32,
@@ -507,6 +512,8 @@ struct SignalState {
     expand_now: f32,
     /// The picture on screen was doubled by the neural network before being fitted to the window.
     upscaled: bool,
+    /// The network was switched off for this video: the graphics card did not keep up with it.
+    upscaling_slow: bool,
     /// The video is interlaced, and its fields are made whole before they are shown.
     interlaced: bool,
     /// Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
@@ -611,11 +618,12 @@ impl State {
             devices,
             sharing,
         } = view;
-        let settings = SettingsState {
+        let mut settings = SettingsState {
             display_peak: prefs.display_peak,
             reported_peak,
             quality: prefs.quality.clone(),
             auto_hdr: prefs.auto_hdr.clone(),
+            quality_now: None,
             upscaling: prefs.upscaling.clone(),
             interpolation: prefs.interpolation.clone(),
             interpolations: [
@@ -627,6 +635,7 @@ impl State {
             .map(|(name, _)| name)
             .collect(),
             hardware_decoding: prefs.hardware_decoding,
+            match_refresh: prefs.match_refresh,
             dolby_vision: prefs.dolby_vision,
             subtitle_scale: prefs.subtitle_scale,
             subtitle_nits: prefs.subtitle_nits,
@@ -738,6 +747,8 @@ impl State {
                 sharing,
             };
         };
+        // Said in the settings beside what was chosen, for as long as this film plays so.
+        settings.quality_now = status.eased.map(playback::quality_name);
 
         let video = status.info.as_ref().map(|info| VideoState {
             codec: info.codec.clone(),
@@ -789,6 +800,7 @@ impl State {
                 expanded: stats.expanded,
                 expand_now: stats.expand_nits,
                 upscaled: stats.upscaled,
+                upscaling_slow: status.upscaling_slow,
                 interlaced: stats.interlaced,
                 in_between: match status.in_between {
                     playback::InBetween::Off => "off",

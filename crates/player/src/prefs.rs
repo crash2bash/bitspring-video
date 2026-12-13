@@ -22,11 +22,15 @@ pub struct Preferences {
     pub quality: String,
     /// "off", "faithful", "restoring": a neural network doubles a picture smaller than the
     /// window before it is fitted there; the second also takes away what compression left.
+    /// See [`Preferences::UPSCALING`] for what it is until chosen.
     pub upscaling: String,
     /// "off", "fast", "neural": a frame is made between every two of a video at up to 30
     /// pictures a second, by the system or by a neural network.
     pub interpolation: String,
     pub hardware_decoding: bool,
+    /// In full screen, the display is run at a whole multiple of the film's frame rate
+    /// where it has one, and put back afterwards (the Mac).
+    pub match_refresh: bool,
     /// For a file that is both Dolby Vision and a plain signal (HDR10 for profile 8.1): play
     /// the Dolby Vision version. `false`: play the plain one.
     pub dolby_vision: bool,
@@ -93,9 +97,10 @@ impl Default for Preferences {
             auto_hdr: "off".into(),
             display_peak: None,
             quality: "high".into(),
-            upscaling: "off".into(),
+            upscaling: Preferences::UPSCALING.into(),
             interpolation: "off".into(),
             hardware_decoding: true,
+            match_refresh: false,
             dolby_vision: true,
             subtitle_scale: 1.0,
             subtitle_nits: 203.0,
@@ -181,7 +186,7 @@ impl Preferences {
             self.quality = "high".into();
         }
         if !["off", "faithful", "restoring"].contains(&self.upscaling.as_str()) {
-            self.upscaling = "off".into();
+            self.upscaling = Preferences::UPSCALING.into();
         }
         crate::keys::tidy(&mut self.keys);
         if !["button", "auto", "off"].contains(&self.skip_segments.as_str()) {
@@ -232,6 +237,7 @@ impl Preferences {
             "upscaling" => self.upscaling = value.trim().to_string(),
             "interpolation" => self.interpolation = value.trim().to_string(),
             "hardwareDecoding" => self.hardware_decoding = matches!(value.trim(), "1" | "true"),
+            "matchRefresh" => self.match_refresh = matches!(value.trim(), "1" | "true"),
             "dolbyVision" => self.dolby_vision = matches!(value.trim(), "1" | "true"),
             "subtitleScale" => self.subtitle_scale = number.unwrap_or(1.0),
             "subtitleNits" => self.subtitle_nits = number.unwrap_or(203.0),
@@ -343,6 +349,17 @@ impl Preferences {
         }
     }
 
+    /// Upscaling until the user chooses. On the Mac the network is on, adding nothing of its
+    /// own: there it was measured (README), its shaders compile in a quarter of a second, and
+    /// a graphics card that does not keep up with it goes on without it (`strain`). On
+    /// Windows it stays off: Direct3D takes twenty seconds over its shaders the first time,
+    /// with the picture standing still, and it has not been judged on a real graphics card.
+    pub const UPSCALING: &'static str = if cfg!(target_os = "macos") {
+        "faithful"
+    } else {
+        "off"
+    };
+
     pub fn upscaler(&self) -> Option<Upscaler> {
         match self.upscaling.as_str() {
             "faithful" => Some(Upscaler::Faithful),
@@ -370,6 +387,31 @@ impl Preferences {
         shaders.with_file_name(name)
     }
 
+    /// Upscaling shaders of the person's own, taken in place of the two built in: files
+    /// named as [`Upscaler::file`] names them, in a folder `upscaler` beside the preferences.
+    /// Such weights come of `scripts/upscale-train` run on one's own films, and are nobody
+    /// else's to have. Says which were taken; to be called once, before anything plays.
+    pub fn own_upscalers(settings: &Path) -> Vec<PathBuf> {
+        let mut taken = Vec::new();
+        for upscaler in [Upscaler::Faithful, Upscaler::Restoring] {
+            let path = settings.with_file_name("upscaler").join(upscaler.file());
+            // Such a shader is a fifth of a megabyte: anything far larger is something else.
+            let small = std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() < 4 << 20);
+            if !small {
+                continue;
+            }
+            if std::fs::read_to_string(&path).is_ok_and(|text| upscaler.replace(text)) {
+                taken.push(path);
+            } else {
+                eprintln!(
+                    "[warn] {} is not an upscaling shader: left aside",
+                    path.display()
+                );
+            }
+        }
+        taken
+    }
+
     /// Where the renderer's compiled shaders are kept between runs, for preferences kept at
     /// `settings`: among the system's caches for the usual place, beside any other file.
     pub fn shader_cache(settings: &Path) -> PathBuf {
@@ -392,9 +434,59 @@ impl Preferences {
     }
 }
 
+/// The user's own folder of pictures, where saved frames go: a folder of the player's own
+/// inside it (`BSV_PICTURES` names another).
+pub fn pictures_folder() -> std::path::PathBuf {
+    // Elsewhere for trying it out, so that test runs leave nothing among the user's pictures.
+    if let Some(folder) = std::env::var_os("BSV_PICTURES") {
+        return folder.into();
+    }
+    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    home.join("Pictures").join("BitSpring Video")
+}
+
+/// A file name for a frame of `video` at `seconds`: "Film 1.02.03.png", with a number added
+/// when there is one of that name already.
+pub fn frame_file(video: &str, seconds: f64) -> std::path::PathBuf {
+    let stem = std::path::Path::new(video)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "Frame".into());
+    let s = seconds.max(0.0) as u64;
+    let at = format!("{}.{:02}.{:02}", s / 3600, s / 60 % 60, s % 60);
+    let folder = pictures_folder();
+    let mut file = folder.join(format!("{stem} {at}.png"));
+    let mut n = 2;
+    while file.exists() {
+        file = folder.join(format!("{stem} {at} ({n}).png"));
+        n += 1;
+    }
+    file
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_is_no_shader_is_not_taken_for_the_upscaler() {
+        let folder =
+            std::env::temp_dir().join(format!("bsv-prefs-upscaler-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("upscaler")).unwrap();
+        let settings = folder.join("settings.json");
+        // Nothing there: nothing taken.
+        assert!(Preferences::own_upscalers(&settings).is_empty());
+        std::fs::write(
+            folder.join("upscaler").join(Upscaler::Faithful.file()),
+            "not a shader",
+        )
+        .unwrap();
+        std::fs::create_dir_all(folder.join("upscaler").join(Upscaler::Restoring.file())).unwrap();
+        assert!(Preferences::own_upscalers(&settings).is_empty());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 
     #[test]
     fn values_are_kept_inside_their_limits() {
@@ -423,7 +515,17 @@ mod tests {
         assert!(p.set("upscaling", "restoring"));
         assert_eq!(p.upscaler(), Some(Upscaler::Restoring));
         p.set("upscaling", "enormous");
-        assert_eq!((p.upscaling.as_str(), p.upscaler()), ("off", None));
+        assert_eq!(p.upscaling, Preferences::UPSCALING);
+        assert_eq!(p.upscaler(), Preferences::default().upscaler());
+        // Until chosen: the network on the Mac, adding nothing of its own; off elsewhere.
+        let wanted = if cfg!(target_os = "macos") {
+            Some(Upscaler::Faithful)
+        } else {
+            None
+        };
+        assert_eq!(Preferences::default().upscaler(), wanted);
+        p.set("upscaling", "off");
+        assert_eq!(p.upscaler(), None);
         p.set("hdrMode", "");
         assert_eq!(p.hdr_mode, "auto");
         assert!(!p.set("noSuchThing", "1"));
@@ -461,6 +563,8 @@ mod tests {
         assert_eq!(p.quality, "fast");
         assert_eq!(p.subtitle_nits, 203.0);
         assert!(p.hardware_decoding);
+        // The display is left alone unless asked for.
+        assert!(!p.match_refresh);
     }
 
     #[test]
@@ -473,36 +577,4 @@ mod tests {
         assert_eq!(Preferences::load(&path), p);
         let _ = std::fs::remove_file(&path);
     }
-}
-
-/// The user's own folder of pictures, where saved frames go: a folder of the player's own
-/// inside it (`BSV_PICTURES` names another).
-pub fn pictures_folder() -> std::path::PathBuf {
-    // Elsewhere for trying it out, so that test runs leave nothing among the user's pictures.
-    if let Some(folder) = std::env::var_os("BSV_PICTURES") {
-        return folder.into();
-    }
-    let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    home.join("Pictures").join("BitSpring Video")
-}
-
-/// A file name for a frame of `video` at `seconds`: "Film 1.02.03.png", with a number added
-/// when there is one of that name already.
-pub fn frame_file(video: &str, seconds: f64) -> std::path::PathBuf {
-    let stem = std::path::Path::new(video)
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "Frame".into());
-    let s = seconds.max(0.0) as u64;
-    let at = format!("{}.{:02}.{:02}", s / 3600, s / 60 % 60, s % 60);
-    let folder = pictures_folder();
-    let mut file = folder.join(format!("{stem} {at}.png"));
-    let mut n = 2;
-    while file.exists() {
-        file = folder.join(format!("{stem} {at} ({n}).png"));
-        n += 1;
-    }
-    file
 }

@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 
 use jni_sys::{JNIEnv, JavaVM, jclass, jint, jmethodID, jobject, jvalue};
 
+use crate::stall::StallWatch;
 use crate::{Anchor, Clock, Controls, Device, Error, Format, Shared};
 
 /// How a stream is handed on undecoded. The numbers are `android.media.AudioFormat`'s.
@@ -57,6 +58,7 @@ struct Bridge {
     machine: *mut JavaVM,
     class: jclass,
     plain_channels: jmethodID,
+    accepts: jmethodID,
     open: jmethodID,
     write: jmethodID,
     play: jmethodID,
@@ -108,6 +110,7 @@ pub unsafe fn connect(env: *mut c_void, class: *mut c_void) -> Result<(), Error>
             machine,
             class,
             plain_channels: method(c"plainChannels", c"()I")?,
+            accepts: method(c"accepts", c"(III)Z")?,
             open: method(c"open", c"(IIIZ)I")?,
             write: method(c"write", c"(ILjava/nio/ByteBuffer;II)I")?,
             play: method(c"play", c"(I)V")?,
@@ -298,6 +301,33 @@ pub fn forced() -> bool {
     }
 }
 
+/// Whether what is connected says now that it takes `encoding` undecoded. Opens nothing, so
+/// it may be asked every few seconds: how a stream decoded because the output would not
+/// have it learns that it would now (a receiver switched on, HDMI renegotiated at last).
+pub fn accepts(encoding: Encoding, rate: u32, channels: u16) -> bool {
+    let Some((bridge, env)) = java() else {
+        return false;
+    };
+    let arguments = [
+        jvalue {
+            i: encoding as jint,
+        },
+        jvalue { i: rate as jint },
+        jvalue {
+            i: channels as jint,
+        },
+    ];
+    // SAFETY: `accepts` takes three ints and returns a boolean.
+    unsafe {
+        let Some(call) = (**env).CallStaticBooleanMethodA else {
+            return false;
+        };
+        let answer = call(env, bridge.class, bridge.accepts, arguments.as_ptr());
+        forget_exception(env);
+        answer != 0
+    }
+}
+
 /// Android offers no choice of output: sound goes where the system sends it.
 pub fn devices() -> (Vec<Device>, Option<String>) {
     (Vec::new(), None)
@@ -309,6 +339,8 @@ pub fn devices() -> (Vec<Device>, Option<String>) {
 struct Track {
     /// Frames handed to the track since the last flush.
     written: AtomicU64,
+    /// The last write left sound the track did not take: it is full, or takes nothing.
+    refused: AtomicBool,
     /// Goes up at each flush: what the keeper knew of the track's position is then void, and
     /// the track is paused.
     flushes: AtomicU64,
@@ -419,6 +451,7 @@ impl AudioOutput {
         let shared = Arc::new(Shared::new(rate));
         let track = Arc::new(Track {
             written: AtomicU64::new(0),
+            refused: AtomicBool::new(false),
             flushes: AtomicU64::new(0),
             stop: AtomicBool::new(false),
             volume: AtomicU32::new(1.0f32.to_bits()),
@@ -455,7 +488,8 @@ impl AudioOutput {
         &self.format
     }
 
-    /// The track has gone (what it played through was taken away): sound has to be opened again.
+    /// The track has gone (what it played through was taken away), or has stopped taking
+    /// sound while meant to be playing: sound has to be opened again.
     pub fn lost(&self) -> bool {
         self.shared.lost.load(Ordering::Acquire)
     }
@@ -492,7 +526,11 @@ impl AudioOutput {
             self.shared.lost.store(true, Ordering::Release);
             return 0;
         }
-        (taken as usize).min(range.len())
+        let taken = (taken as usize).min(range.len());
+        self.track
+            .refused
+            .store(taken < range.len(), Ordering::Release);
+        taken
     }
 
     /// Queue interleaved samples; returns how many were taken. Fewer than given means the
@@ -562,6 +600,7 @@ impl AudioOutput {
         call_void(|b| b.flush, &[jvalue { i: self.track.id }]);
         self.pending = 0..0;
         self.track.written.store(0, Ordering::Release);
+        self.track.refused.store(false, Ordering::Release);
         self.track.flushes.fetch_add(1, Ordering::AcqRel);
         s.publish(Anchor::default());
     }
@@ -666,6 +705,12 @@ fn keep_time(shared: &Shared, track: &Track, plain: bool) {
     // Said once, when the track has played a while and has told no time.
     let mut unstamped_since: Option<Instant> = None;
     let mut said_unstamped = false;
+    // What the track had taken when last asked, since it was last started or emptied, and
+    // whether that stands still although there is sound in it to play.
+    let mut last_taken: Option<u64> = None;
+    let mut stall = StallWatch::default();
+    // The track would not play the end of the sound: the clock runs on from where it stopped.
+    let mut gave_up_on_end = false;
 
     while !track.stop.load(Ordering::Acquire) {
         let flushes = track.flushes.load(Ordering::Acquire);
@@ -673,8 +718,11 @@ fn keep_time(shared: &Shared, track: &Track, plain: bool) {
             seen_flush = flushes;
             playing = false; // the flush paused the track
             stamp = None;
+            last_taken = None;
+            stall = StallWatch::default();
             heard = 0;
             ended_at = None;
+            gave_up_on_end = false;
             ask_at = Instant::now();
             since = shared.epoch.elapsed().as_nanos() as u64;
         }
@@ -687,6 +735,8 @@ fn keep_time(shared: &Shared, track: &Track, plain: bool) {
             playing = wanted;
             // The track's timestamps start anew when it does.
             stamp = None;
+            last_taken = None;
+            stall = StallWatch::default();
             ask_at = Instant::now();
             since = shared.epoch.elapsed().as_nanos() as u64;
         }
@@ -711,6 +761,7 @@ fn keep_time(shared: &Shared, track: &Track, plain: bool) {
                         .underruns
                         .store(position.underruns, Ordering::Relaxed);
                     taken = Some(position.taken);
+                    last_taken = Some(position.taken);
                     // Only a stamp taken since the track was last started counts, and only one
                     // that names a frame written since it was last emptied.
                     let fresh = position.heard.filter(|(frame, ago)| {
@@ -723,6 +774,36 @@ fn keep_time(shared: &Shared, track: &Track, plain: bool) {
                     ask_at = Instant::now() + if fresh.is_some() { ASK_LATER } else { ASK_SOON };
                 }
                 None => ask_at = Instant::now() + ASK_SOON,
+            }
+        }
+
+        // A track that is meant to play and has sound it has not taken (or refused some),
+        // yet takes none of it, is as good as gone: rebuilt by the system behind our back
+        // after the television renegotiated HDMI, it may wait for ever, and time with it.
+        // Opened again, it plays.
+        let over = shared.ended.load(Ordering::Acquire);
+        let refused = track.refused.load(Ordering::Acquire);
+        let waiting = last_taken.filter(|taken| playing && (*taken < written || refused));
+        if let Some(still) = stall.look(waiting, Instant::now()) {
+            if over {
+                // All the sound is in, and the track will not play the last of it (one that
+                // has not started waits for a fuller buffer than the end of a film may give):
+                // time goes on without it, so that the picture reaches the end.
+                if !gave_up_on_end {
+                    gave_up_on_end = true;
+                    eprintln!(
+                        "[warn] sound: the output will not play the last {:.1} s: time goes on \
+                         without it",
+                        written.saturating_sub(heard) as f64 / rate,
+                    );
+                }
+            } else if !shared.lost.swap(true, Ordering::AcqRel) {
+                eprintln!(
+                    "[warn] sound: the output has taken nothing for {:.1} s ({} of {written} \
+                     frames handed over): opening it again",
+                    still.as_secs_f64(),
+                    last_taken.unwrap_or(0),
+                );
             }
         }
 
@@ -747,10 +828,12 @@ fn keep_time(shared: &Shared, track: &Track, plain: bool) {
                 (None, Some(taken)) => taken.saturating_sub(lag),
                 (None, None) => heard,
             };
-            if frame >= written {
+            if frame >= written || gave_up_on_end {
                 if ended {
-                    // Once the track is over, time keeps moving at the clock's pace.
-                    let (from, at) = *ended_at.get_or_insert((written, now));
+                    // Once the track is over, time keeps moving at the clock's pace: from the
+                    // end of the sound, or from where it stopped when it would not play that.
+                    let start = if gave_up_on_end { heard } else { written };
+                    let (from, at) = *ended_at.get_or_insert((start, now));
                     frame = from + (now.saturating_sub(at) as f64 / 1e9 * rate) as u64;
                 } else {
                     frame = written;
