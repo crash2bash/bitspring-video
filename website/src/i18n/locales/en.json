@@ -1,0 +1,232 @@
+{
+  "title": "BitSpring Video — Free 4K video player for Mac",
+  "description": "Play local movies and series on macOS. See what reaches your display, check HDR and keep your audio and subtitle choices between episodes.",
+  "nav": "Sections",
+  "lang": "Language",
+  "menu": "Menu",
+  "picture": "Picture",
+  "series": "Series",
+  "faq": "FAQ",
+  "explore": "Explore the player",
+  "source": "View on GitHub",
+  "store": "Download on the Mac App Store",
+  "requires": "Requires macOS 26 or later",
+  "hero": "Frame by frame",
+  "lede": "A free video player for Mac. Open a 4K movie, check whether HDR is on, and pick up the next episode with your preferred audio track.",
+  "prev": "Previous still",
+  "next": "Next still",
+  "stills": "Stills from Tears of Steel",
+  "zoom": "Enlarge screenshot",
+  "close": "Close",
+  "signal": "What reaches your display?",
+  "demo": "Player example",
+  "disclaimer": "These examples don’t measure your display.",
+  "modes": [
+    "HDR on",
+    "HDR off",
+    "SDR movie"
+  ],
+  "steps": [
+    "File",
+    "BitSpring Video",
+    "Display"
+  ],
+  "data": [
+    [
+      "Peak 4,000 cd/m²",
+      "Highlight mapping",
+      "Target 1,300 cd/m²",
+      "The player maps bright highlights to the range your display can show."
+    ],
+    [
+      "Peak 4,000 cd/m²",
+      "Convert to SDR",
+      "HDR off in macOS",
+      "The player converts the picture to SDR and shows you where to turn HDR on in System Settings under Displays."
+    ],
+    [
+      "BT.709",
+      "No conversion",
+      "BT.709",
+      "An SDR movie stays in SDR, even on an HDR display."
+    ]
+  ],
+  "gallery": "One window, all the details",
+  "tabs": [
+    "Playback",
+    "Picture",
+    "Tracks"
+  ],
+  "captions": [
+    "Controls fade away while the movie plays.",
+    "Choose neural upscaling for smaller videos. In full screen, the player can match the display refresh rate to the film when a compatible mode is available.",
+    "Choose your audio track and show subtitles in two languages at once."
+  ],
+  "alts": [
+    "A launch scene in the Mac player with playback controls visible",
+    "Picture settings with upscaling, motion and display rate controls",
+    "Two subtitle tracks above and below a film in BitSpring Video"
+  ],
+  "folder": "The Mac App Store version may ask for folder access the first time it looks for nearby files.",
+  "skip": "Skip intro",
+  "undo": "Replay intro",
+  "watched": "Watched",
+  "queue": "Episode queue example",
+  "names": [
+    "First Light",
+    "The Long Night",
+    "After the Signal"
+  ],
+  "formats": "What plays",
+  "specs": [
+    [
+      "Files",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Video",
+      "H.264, HEVC, AV1, VP9",
+      "Hardware decoding depends on your Mac and the file."
+    ],
+    [
+      "Picture",
+      "SDR, HDR10, HLG",
+      "Adjust brightness, contrast and saturation."
+    ],
+    [
+      "Audio",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "Night mode softens loud passages. Speech enhancement brings dialogue forward."
+    ],
+    [
+      "Subtitles",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "The second track at the top requires text subtitles."
+    ]
+  ],
+  "questions": [
+    [
+      "Do I need an HDR monitor?",
+      "No. On a standard display the player maps HDR movies to SDR."
+    ],
+    [
+      "How do I know if HDR is on?",
+      "Click the indicator at the top right of the window or press I. The panel shows the video format, display status and output signal."
+    ],
+    [
+      "Why does the player ask for folder access?",
+      "To find subtitles, audio tracks and the next episodes. In the store version you can decline and still play the file you opened."
+    ],
+    [
+      "Can I turn processing off?",
+      "You can adjust upscaling, motion smoothing and sound processing independently. For HDR you can choose where tone mapping happens."
+    ],
+    [
+      "Do I need an account?",
+      "No account is needed to play your own files."
+    ],
+    [
+      "Which Macs are supported?",
+      "BitSpring Video requires macOS 26 or later."
+    ]
+  ],
+  "free": "Free",
+  "music": "BitSpring Music",
+  "support": "Support",
+  "privacy": "Privacy",
+  "credits": "Credits",
+  "back": "Back to top",
+  "help": [
+    "Tell us what happened",
+    "Check existing GitHub issues or open a new one. Include the app version, macOS version, Mac model, file format and steps to reproduce the problem. For picture issues, add your display model and the signal shown when you press I.",
+    "Issues are public. Remove personal file paths, names and private information from any screenshots or logs."
+  ],
+  "policy": [
+    [
+      "Your Mac",
+      "BitSpring Video plays your files without an account. The player keeps settings, playback history, positions and track choices locally. It can cache audio fingerprints on your Mac to find matching intros. It doesn’t send this information or your media to the developer."
+    ],
+    [
+      "Files and folders",
+      "The Mac App Store version remembers your access choices and keeps local bookmarks for approved folders and up to 200 recent files. You may decline folder access and watch just the selected file."
+    ],
+    [
+      "Optional TV sharing",
+      "If you enable sharing, a paired Android TV running BitSpring Video can read media in folders you select over your trusted home network. You approve the TV on the Mac. You can turn sharing off."
+    ],
+    [
+      "This website",
+      "The site stores your manual language choice in this browser. It uses no analytics or tracking cookies. Vercel processes web requests, including IP addresses, to serve and protect the site. External sites such as GitHub apply their own privacy policies."
+    ]
+  ],
+  "art": "Film stills",
+  "edits": "We cropped, resized, color graded and compressed stills, added a light particle effect and used stills in screenshots of the player. The bilingual subtitles are sample text created for this demonstration. The film is not included.",
+  "code": "Code and typography",
+  "licenses": "BitSpring Video and the website are available under the MIT license. Third-party libraries and fonts retain their own licenses.",
+  "chapters": "Chapters",
+  "jump": "Scroll to picture",
+  "indexNames": [
+    "HDR & display",
+    "Player",
+    "Neural upscaling",
+    "Refresh rate",
+    "Audio tracks",
+    "Dual subtitles",
+    "Night mode",
+    "Clear speech",
+    "Episodes",
+    "Skip intro",
+    "Formats",
+    "FAQ"
+  ],
+  "scaleTitle": "A closer look",
+  "scaleBody": "When a movie is smaller than its window, BitSpring can double the picture with a neural network before fitting it to the screen.",
+  "compare": "Drag to compare the same 480 × 200 frame at twice its size.",
+  "compareLabel": "Compare upscaling methods",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "In step with the film",
+  "motionBody": "Movies are shot at 24 frames per second. 60 doesn’t divide by 24, so a 60 Hz display holds one frame for three refreshes and the next for two, and camera pans stutter. In full screen, BitSpring can switch your display to a rate such as 120 Hz, where every frame stays up equally long.",
+  "rate": "Display refresh rate",
+  "hz": "Hz",
+  "fps": "frames per second",
+  "cadenceEven": "Every frame stays up for 42 ms",
+  "cadenceOdd": "Frames alternate between 50 ms and 33 ms",
+  "tracksTitle": "The voice you know",
+  "tracksBody": "Choose a track in the movie or open a separate audio file. BitSpring remembers your choice when you come back.",
+  "trackChoices": [
+    "Original",
+    "Russian dub",
+    "External file"
+  ],
+  "trackLabel": "Audio track example",
+  "subsTitle": "One scene, two languages",
+  "subsBody": "Follow the dialogue in the original language and glance up for the translation. The upper track takes text subtitles, including SRT and ASS.",
+  "swap": "Swap languages",
+  "nightTitle": "After midnight",
+  "nightBody": "Night mode lifts quiet voices and softens loud scenes. Follow a whisper without reaching for the volume when the music comes in.",
+  "night": "Night mode",
+  "speechTitle": "Dialogue up front",
+  "speechBody": "When a surround track plays in stereo, Clear Speech gives more weight to the center channel, where dialogue is usually mixed, and less to the surrounds.",
+  "speech": "Clear speech",
+  "voice": "Center",
+  "ambience": "Surrounds",
+  "db": "dB",
+  "soft": "Whisper",
+  "loud": "Music",
+  "audioExample": "Illustration of the mix",
+  "episodeTitle": "Right where you left off",
+  "seriesText": "Reopen a series and pick up at the same instant. When the next episode starts, BitSpring looks for the same audio track.",
+  "episodeHint": "Episode queue example",
+  "introTitle": "Straight to the story",
+  "skipBody": "BitSpring looks for chapter names or matching audio in nearby episodes. When it finds the opening, you can skip it with a click or set it to skip automatically.",
+  "opening": "Opening credits",
+  "sceneLabel": "First scene",
+  "finalLine": "Your movies. Your Mac. No account needed.",
+  "hintI": "Press I in the player to check the signal.",
+  "frameRow": "Film frames",
+  "refreshRow": "Display refreshes",
+  "ms": "ms",
+  "slowed": "Slowed down 12×",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Pause films"
+}

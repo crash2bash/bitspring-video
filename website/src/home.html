@@ -1,0 +1,59 @@
+<section id="hero">
+  <div class="stage">
+    <div class="cinema" aria-hidden="true">
+      <img id="poster" src="/images/frame1-1920.webp" srcset="/images/frame1-960.webp 960w, /images/frame1-1920.webp 1920w" sizes="100vw" fetchpriority="high" alt="">
+      <canvas></canvas>
+    </div>
+    <div class="hero-copy wrap">
+      <h1 class="hero-title">{{hero}}</h1>
+      <div class="hero-body">
+        <p class="hero-lede">{{lede}}</p>
+        <!--@actions-->
+      </div>
+      <div class="timeline">
+        <div class="frame-name">Tears of Steel</div>
+        <output class="time">00:00:24:03</output>
+        <input class="scrub" type="range" value="1" min="1" max="5" aria-label="{{stills}}">
+        <div class="frame-controls">
+          <button aria-label="{{prev}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14M19 5 8 12l11 7Z"/></svg></button>
+          <button aria-label="{{next}}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5l11 7-11 7Z"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="signal wrap block" id="picture">
+  <canvas class="light-path" aria-hidden="true" data-unit="{{nitsUnit}}"></canvas>
+  <h2>{{signal}}</h2>
+  <!--@modes-->
+  <!--@paths-->
+  <p class="note">{{demo}}. {{disclaimer}}</p>
+</section>
+<section id="player" class="gallery">
+  <div class="wrap block">
+    <div class="gallery-head">
+      <h2>{{gallery}}</h2>
+      <!--@tabs-->
+    </div>
+    <!--@shots-->
+    <dialog aria-label="{{zoom}}">
+      <button class="close" aria-label="{{close}}">×</button>
+      <div class="pan" data-lenis-prevent><img alt="" width="2560" height="1600"></div>
+    </dialog>
+  </div>
+</section>
+<!--features-->
+<section id="formats" class="wrap block split">
+  <h2>{{formats}}</h2>
+  <dl><!--@formats--></dl>
+</section>
+<section id="faq" class="wrap block split">
+  <h2>{{faq}}</h2>
+  <div class="faq-list"><!--@faq--></div>
+</section>
+<section id="free">
+  <div class="wrap">
+    <div><h2 class="hero-title">{{free}}</h2><p>{{finalLine}}</p></div>
+    <!--@actions-->
+  </div>
+</section>

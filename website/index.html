@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="{{tag}}">
+  <head>
+    <meta charset="UTF-8">
+    <!--@redirect-->
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{pageTitle}}</title>
+    <meta name="description" content="{{pageDescription}}">
+    <meta name="theme-color" content="#000000">
+    <meta name="robots" content="{{robots}}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{pageTitle}}">
+    <meta property="og:description" content="{{pageDescription}}">
+    <meta property="og:site_name" content="BitSpring Video">
+    <meta property="og:url" content="{{canonical}}">
+    <meta property="og:image" content="{{origin}}/og.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="canonical" href="{{canonical}}">
+    <!--@alternates-->
+    <link rel="icon" href="/favicon.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  </head>
+  <body id="top">
+    <noscript><link rel="stylesheet" href="/static.css"></noscript>
+    <header class="nav">
+      <a class="nav-logo" href="{{home}}#top"><img src="/favicon.png" width="38" height="38" alt="">BitSpring Video</a>
+      <nav class="nav-links" id="links" aria-label="{{nav}}">
+        <button class="chapter-open" aria-haspopup="dialog">{{chapters}}<span class="now" aria-hidden="true"></span></button>
+        <a href="{{home}}#picture">{{picture}}</a>
+        <a href="{{home}}#series">{{series}}</a>
+        <a href="{{home}}#faq">{{faq}}</a>
+        <a class="menu-cta" href="{{primary}}">{{primaryLabel}}</a>
+      </nav>
+      <label class="lang">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="8"/>
+          <path d="M2 10h16M10 2c2.4 2.2 3.6 4.9 3.6 8s-1.2 5.8-3.6 8c-2.4-2.2-3.6-4.9-3.6-8s1.2-5.8 3.6-8Z"/>
+        </svg>
+        <span aria-hidden="true">{{codeLabel}}</span>
+        <select class="lang-select" aria-label="{{lang}}"><!--@options--></select>
+      </label>
+      <a class="btn btn-small" href="{{primary}}">{{primaryLabel}}</a>
+      <button class="burger" aria-label="{{menu}}" aria-expanded="false" aria-controls="links"><span></span></button>
+      <div class="playhead" aria-hidden="true"><i></i></div>
+    </header>
+    <dialog class="chapters" aria-label="{{chapters}}" data-lenis-prevent>
+      <div class="wrap">
+        <button aria-label="{{close}}" class="dismiss">×</button>
+        <h2>{{chapters}}</h2>
+        <div class="chapter-list"><!--@chapters--></div>
+      </div>
+    </dialog>
+    <main><!--@content--></main>
+    <footer class="footer">
+      <span>© 2026 BitSpring Video</span>
+      <nav class="footer-links" aria-label="BitSpring Video">
+        <a href="{{musicURL}}">{{music}}</a>
+        <a href="{{github}}">GitHub</a>
+        <a href="{{home}}support/">{{support}}</a>
+        <a href="{{home}}privacy/">{{privacy}}</a>
+        <a href="{{home}}credits/">{{credits}}</a>
+      </nav>
+      <a href="#top">{{back}} ↑</a>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

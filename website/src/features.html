@@ -1,0 +1,112 @@
+<section id="upscale" class="feature">
+  <div class="wrap prologue">
+    <h2>{{scaleTitle}}</h2>
+    <p>{{scaleBody}}</p>
+  </div>
+  <div class="compare">
+    <img src="/images/faithful.webp" width="960" height="400" loading="lazy" alt="">
+    <img src="/images/lanczos.webp" width="960" height="400" loading="lazy" alt="">
+    <span>Lanczos</span><span>{{neural}}</span>
+    <i aria-hidden="true"><b><svg viewBox="0 0 24 24"><path d="M9 6 3 12l6 6M15 6l6 6-6 6"/></svg></b></i>
+    <input aria-label="{{compareLabel}}" type="range" min="0" max="100" value="46">
+  </div>
+  <p class="note wrap">{{compare}}</p>
+</section>
+<section id="cadence" class="feature">
+  <div class="wrap">
+    <h2>{{motionTitle}}</h2>
+    <div class="clock-row">
+      <div class="frames"><strong>24</strong><span>{{fps}}</span></div>
+      <p>{{motionBody}}</p>
+    </div>
+    <div class="film-strip"><canvas aria-hidden="true" data-frames="{{frameRow}}" data-refreshes="{{refreshRow}}" data-ms="{{ms}}" data-slowed="{{slowed}}" data-hz="{{hz}}"></canvas></div>
+    <div class="rate-controls">
+      <div class="seg" role="radiogroup" aria-label="{{rate}}">
+        <span class="seg-pill"></span>
+        <button role="radio" aria-checked="false">60 {{hz}}</button>
+        <button role="radio" aria-checked="true">120 {{hz}}</button>
+      </div>
+      <output data-even="{{cadenceEven}}" data-odd="{{cadenceOdd}}">{{cadenceEven}}</output>
+    </div>
+  </div>
+</section>
+<section id="tracks" class="feature widescreen">
+  <!--@trackArt-->
+  <div class="wrap">
+    <div class="text">
+      <h2>{{tracksTitle}}</h2>
+      <p>{{tracksBody}}</p>
+      <div class="track-list" role="radiogroup" aria-label="{{trackLabel}}"><!--@audioTracks--></div>
+      <small>{{trackLabel}}</small>
+    </div>
+  </div>
+</section>
+<section id="subtitles" class="feature">
+  <div class="wrap prologue">
+    <h2>{{subsTitle}}</h2>
+    <div><p>{{subsBody}}</p>
+      <button class="swap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4m-5 5 5-5 5 5M17 4v16m5-5-5 5-5-5"/></svg>{{swap}}</button>
+    </div>
+  </div>
+  <div class="translation">
+    <!--@subArt-->
+    <div aria-live="polite">
+      <span lang="ru">Ты тоже это видишь?</span>
+      <span lang="en">Can you see it too?</span>
+    </div>
+  </div>
+</section>
+<section id="night" class="feature">
+  <div class="wrap">
+    <h2>{{nightTitle}}</h2>
+    <p>{{nightBody}}</p>
+    <button class="switch" role="switch" aria-checked="true">{{night}}<i></i></button>
+  </div>
+  <div class="wave">
+    <canvas aria-hidden="true"></canvas>
+    <div class="wrap"><span>{{soft}}</span><span>{{loud}}</span></div>
+  </div>
+  <small>{{audioExample}}</small>
+</section>
+<section id="speech" class="feature wrap">
+  <div class="field-mix" aria-hidden="true">
+    <canvas></canvas>
+    <span>L</span><span>R</span><span>C</span><span>Ls</span><span>Rs</span>
+  </div>
+  <div>
+    <h2>{{speechTitle}}</h2>
+    <p>{{speechBody}}</p>
+    <button class="switch" role="switch" aria-checked="true">{{speech}}<i></i></button>
+    <div class="mix-data"><span>{{voice}} <output>+3</output> {{db}}</span><span>{{ambience}} <output>−6</output> {{db}}</span></div>
+  </div>
+</section>
+<section id="series" class="feature widescreen">
+  <!--@seriesArt-->
+  <div class="wrap">
+    <div class="text">
+      <h2>{{episodeTitle}}</h2>
+      <p>{{seriesText}}</p>
+      <ol aria-label="{{queue}}"><!--@queue--></ol>
+      <div class="remembered"><span>{{trackLabel}}</span><output>{{audioChoice}}</output></div><small>{{folder}}</small>
+    </div>
+  </div>
+</section>
+<section id="intro" class="feature wrap">
+  <div class="prologue">
+    <h2>{{introTitle}}</h2>
+    <p>{{skipBody}}</p>
+  </div>
+  <div class="skip-demo">
+    <div class="episode">
+      <!--@introFilm-->
+      <button class="btn btn-small skip" data-skip="{{skip}}" data-undo="{{undo}}">{{skip}}</button>
+    </div>
+    <div class="skip-time" aria-live="polite">
+      <span>S01E02</span>
+      <output>00:42</output>
+      <span data-intro="{{opening}}" data-scene="{{sceneLabel}}">{{opening}}</span>
+    </div>
+  </div>
+  <div class="cue"><progress value="42" max="180" aria-label="{{skip}}"></progress></div>
+  <div class="cue-times"><span>00:00</span><span>00:42</span><span>02:18</span><span>03:00</span></div>
+</section>
