@@ -95,9 +95,13 @@ enum Access {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = false
+        // The panel does not wrap its message: it grows as wide as the longest line, so the
+        // lines are kept short enough for a small window, a long folder name shortened too.
+        var name = folder.lastPathComponent
+        if name.count > 40 { name = "\(name.prefix(24))…\(name.suffix(15))" }
         panel.message = L(
-            "Beside a video BitSpring Video looks for its subtitles, its other sound tracks and the episodes after it. For that it needs to see the folder “\(folder.lastPathComponent)”. Allow it once, or choose a folder above it, a whole disk say, so as not to be asked about anything in it again.",
-            "Рядом с видео BitSpring Video ищет его субтитры, другие звуковые дорожки и следующие серии. Для этого ему нужно видеть папку «\(folder.lastPathComponent)». Разрешите один раз — или выберите папку выше, например весь диск, чтобы больше не спрашивать ни о чём внутри неё.")
+            "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “\(name)”.\nOr choose a folder above it, a whole disk say, to allow all within.",
+            "Чтобы найти субтитры, другие звуковые дорожки и следующие серии,\nBitSpring Video нужно видеть папку «\(name)».\nИли выберите папку выше, например весь диск, чтобы разрешить всё в ней.")
         panel.prompt = L("Allow", "Разрешить")
         let answered: (NSApplication.ModalResponse) -> Void = { response in
             if response == .OK, let chosen = panel.url {
@@ -112,6 +116,11 @@ enum Access {
         // Shown once whatever sheet came before (the Open panel) has gone from the window.
         DispatchQueue.main.async {
             if let window, window.attachedSheet == nil {
+                // Left to itself the panel takes the size it last had, or one fit for a large
+                // screen, and hangs over the sides of a small window with its buttons outside.
+                let room = window.contentLayoutRect.size
+                panel.setContentSize(NSSize(
+                    width: max(480, min(760, room.width - 40)), height: max(300, min(440, room.height - 60))))
                 panel.beginSheetModal(for: window, completionHandler: answered)
             } else {
                 answered(panel.runModal())
