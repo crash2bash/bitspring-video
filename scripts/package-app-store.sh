@@ -30,6 +30,8 @@ case "$#:${1:-}" in
     *) echo "Usage: $0 [--test]" >&2; exit 2 ;;
 esac
 IDENTIFIER="app.bitspring.video"
+# The Mac App Store version has a separate release cycle from the Cargo workspace.
+VERSION="${BSV_MARKETING_VERSION:-1.0}"
 ENTITLEMENTS="packaging/app-store/BitSpringVideo.entitlements"
 LIBS_HOME="${BSV_MAC_LIBS_HOME:-$PWD/target/macos-libs}"
 OUT="target/app-store"
@@ -42,7 +44,7 @@ identity() {
     if [ -n "$named" ]; then
         found="$named"
     else
-        found="$(security find-identity -v ${3:+-p "$3"} | sed -n "s/.*\"\\($kind: .*\\)\"/\\1/p" | sort -u)"
+        found="$(security find-identity -v ${3:+-p "$3"} ${BSV_SIGNING_KEYCHAIN:+"$BSV_SIGNING_KEYCHAIN"} | sed -n "s/.*\"\\($kind: .*\\)\"/\\1/p" | sort -u)"
         [ "$(printf '%s' "$found" | grep -c .)" -le 1 ] \
             || fail "more than one \"$kind\" certificate: name the one to use in ${4:-the environment}"$'\n'"$found"
     fi
@@ -50,6 +52,8 @@ identity() {
 }
 
 if [ $TEST = 1 ]; then BSV_BUILD_NUMBER="${BSV_BUILD_NUMBER:-1}"; fi
+[[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] \
+    || fail "BSV_MARKETING_VERSION: use the numeric version in App Store Connect"
 [[ "${BSV_BUILD_NUMBER:-}" =~ ^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$ ]] \
     || fail "BSV_BUILD_NUMBER: use a positive build number greater than the last upload (for example 1 or 2)"
 
@@ -84,7 +88,7 @@ if [ $TEST = 0 ]; then
     [[ "$APP_IDENTITY" == *"($TEAM)" ]] || fail "\"$APP_IDENTITY\" is not of the profile's team ($TEAM)"
     [[ "$INSTALLER_IDENTITY" == "Mac Installer Distribution: "*"($TEAM)" || "$INSTALLER_IDENTITY" == "3rd Party Mac Developer Installer: "*"($TEAM)" ]] \
         || fail "\"$INSTALLER_IDENTITY\" is not a Mac Installer Distribution certificate of team $TEAM"
-    APP_SHA1="$(security find-identity -v -p codesigning | awk -v name="\"$APP_IDENTITY\"" 'index($0, name) {print $2; exit}')"
+    APP_SHA1="$(security find-identity -v -p codesigning ${BSV_SIGNING_KEYCHAIN:+"$BSV_SIGNING_KEYCHAIN"} | awk -v name="\"$APP_IDENTITY\"" 'index($0, name) {print $2; exit}')"
     in_profile=0
     for ((i = 0; ; i++)); do
         cert="$(plutil -extract "DeveloperCertificates.$i" raw -o - "$PROFILE_PLIST" 2>/dev/null)" || break
@@ -105,7 +109,6 @@ export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_SPLIT_
 scripts/bundle-macos.sh
 
 NAME="BitSpring Video"
-VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "target/bundle/$NAME.app/Contents/Info.plist")"
 PACKAGE="$OUT/BitSpring-Video-$VERSION-$BSV_BUILD_NUMBER.pkg"
 if [ $TEST = 0 ] && [ -e "$PACKAGE" ]; then
     fail "already packaged: $PACKAGE. Keep it and use a new build number."
@@ -123,6 +126,7 @@ python3 scripts/store-licenses.py "$APP/Contents/Resources/Licenses.txt"
 
 PLIST="$APP/Contents/Info.plist"
 plist() { /usr/libexec/PlistBuddy -c "$1" "$PLIST"; }
+plist "Set :CFBundleShortVersionString $VERSION"
 plist "Set :CFBundleVersion $BSV_BUILD_NUMBER"
 plist "Add :CFBundleDevelopmentRegion string en"
 plist "Add :NSHumanReadableCopyright string Copyright © 2026 Oleksandr Hurov"
@@ -140,6 +144,9 @@ if [ $TEST = 0 ]; then
     /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $TEAM.$IDENTIFIER" "$SIGNING_ENTITLEMENTS"
     /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $TEAM" "$SIGNING_ENTITLEMENTS"
     SIGN=(codesign --force --timestamp --options runtime --sign "$APP_IDENTITY")
+    if [ -n "${BSV_SIGNING_KEYCHAIN:-}" ]; then
+        SIGN+=(--keychain "$BSV_SIGNING_KEYCHAIN")
+    fi
 elif [ -n "${BSV_TEST_IDENTITY:-}" ]; then
     [[ "$BSV_TEST_IDENTITY" == "Apple Development: "* ]] || fail "BSV_TEST_IDENTITY must name an Apple Development identity"
     SIGN=(codesign --force --options runtime --sign "$BSV_TEST_IDENTITY")
@@ -167,8 +174,9 @@ fi
 
 # Signed by someone, for distribution: what the App Store will see.
 python3 scripts/check-store-app.py "$APP" --team "$TEAM"
-codesign -dvv "$APP" 2>&1 | grep -q "^Authority=Apple Distribution: " || fail "the app is not signed with Apple Distribution"
-productbuild --component "$APP" /Applications --sign "$INSTALLER_IDENTITY" "$PACKAGE"
+signature="$(codesign -dvv "$APP" 2>&1)"
+grep -Fxq "Authority=$APP_IDENTITY" <<<"$signature" || fail "the app is not signed with the selected Apple Distribution identity"
+productbuild --component "$APP" /Applications --sign "$INSTALLER_IDENTITY" ${BSV_SIGNING_KEYCHAIN:+--keychain "$BSV_SIGNING_KEYCHAIN"} "$PACKAGE"
 pkgutil --check-signature "$PACKAGE" >/dev/null || fail "the package's signature does not hold"
 ditto -c -k --keepParent "$OUT/bitspring-video.dSYM" "${PACKAGE%.pkg}.dSYM.zip"
 

@@ -1,9 +1,9 @@
 # BitSpring Video for the Mac App Store
 
 The store build targets Apple silicon and macOS 26 or later. The bundle ID is
-`app.bitspring.video`. The marketing version comes from the workspace Cargo.toml.
-Check that it matches the version record in App Store Connect. Build 1 is only a
-candidate until the upload history has been checked.
+`app.bitspring.video`. The store package uses `BSV_MARKETING_VERSION` (default
+`1.0`) independently of the workspace version. Match the version record in
+App Store Connect. Check the upload history before choosing a build number.
 
 ## Rehearse locally
 
@@ -58,7 +58,10 @@ long film. Verify the minimum supported OS separately.
    for that App ID and Apple Distribution certificate. Keep it outside the repository.
 4. Set BSV_BUILD_NUMBER and BSV_PROVISIONING_PROFILE in the shell. When the keychain
    has several identities, also set BSV_APP_IDENTITY and BSV_INSTALLER_IDENTITY to
-   the exact certificate names. Run the following from a clean, committed release tree.
+   the exact certificate names. For a separate signing keychain, set
+   `BSV_SIGNING_KEYCHAIN` to its absolute path and unlock it before running the
+   script. This lets the packaging tools use it without changing the default
+   keychain search list. Run the following from a clean, committed release tree.
 
 ```sh
 scripts/package-app-store.sh
