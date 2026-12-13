@@ -38,9 +38,14 @@ pub fn moment_drawn(t: f64, smoothness: f64) -> f64 {
     // display at 120 the four refreshes between two pictures draw 0.20, 0.40, 0.60, 0.80
     // of the way at the smoothest; 0.12, 0.36, 0.64, 0.88 at 0.7; 0.03, 0.27, 0.73, 0.97
     // at 0.4.
+    //
+    // Reckoned as 1 / (1 + ((1-t)/t)^p): the two powers themselves come to nothing at a
+    // smoothness near 0 (p in the thousands), and nothing over nothing is no moment at all.
+    if t <= 0.0 || t >= 1.0 {
+        return t;
+    }
     let steepness = 1.0 / smoothness;
-    let (from_first, from_second) = (t.powf(steepness), (1.0 - t).powf(steepness));
-    from_first / (from_first + from_second)
+    1.0 / (1.0 + (steepness * ((1.0 - t) / t).ln()).exp())
 }
 
 /// The curve for the renderer: [`moment_drawn`] at [`STEPS`] even steps and both ends.
@@ -58,7 +63,7 @@ mod tests {
 
     #[test]
     fn every_smoothness_starts_at_one_picture_and_ends_at_the_next() {
-        for smoothness in [0.0, 0.1, 0.25, 0.5, 0.75, 1.0] {
+        for smoothness in [0.0, 0.0001, 0.1, 0.25, 0.5, 0.75, 1.0] {
             assert_eq!(moment_drawn(0.0, smoothness), 0.0, "at {smoothness}");
             assert_eq!(moment_drawn(1.0, smoothness), 1.0, "at {smoothness}");
         }
@@ -66,7 +71,7 @@ mod tests {
 
     #[test]
     fn the_picture_never_moves_against_its_movement() {
-        for smoothness in [0.0, 0.1, 0.25, 0.5, 0.75, 1.0] {
+        for smoothness in [0.0, 0.0001, 0.1, 0.25, 0.5, 0.75, 1.0] {
             let mut before = 0.0;
             for i in 0..=1000 {
                 let drawn = moment_drawn(i as f64 / 1000.0, smoothness);

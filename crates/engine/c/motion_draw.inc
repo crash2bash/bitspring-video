@@ -163,18 +163,25 @@ static bool motion_draw(bsv_gpu *g, const struct pl_frame *a, const struct pl_fr
     // The fields b carries must be those from a, and a the picture just before it.
     if (!ta || !tb || !tb->from || tb->from != ta->serial || !qb->fields[0] || !qb->fields[1])
         return false;
-    if (a->num_planes != b->num_planes || a->num_planes < 1 || a->num_planes > 4)
-        return false;
+    bool fit = a->num_planes == b->num_planes && a->num_planes >= 1 && a->num_planes <= 4;
     const enum pl_fmt_caps needed = PL_FMT_CAP_RENDERABLE | PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_LINEAR;
-    for (int p = 0; p < a->num_planes; p++) {
+    for (int p = 0; fit && p < a->num_planes; p++) {
         // A plane kept bottom row first is read here as if it were not: left alone.
-        if (a->planes[p].flipped || b->planes[p].flipped)
-            return false;
         pl_tex ta_ = a->planes[p].texture, tb_ = b->planes[p].texture;
-        if (!ta_ || !tb_ || ta_->params.w != tb_->params.w || ta_->params.h != tb_->params.h
-            || ta_->params.format != tb_->params.format || (ta_->params.format->caps & needed) != needed)
-            return false;
+        fit = !a->planes[p].flipped && !b->planes[p].flipped && ta_ && tb_ && ta_->params.w == tb_->params.w
+              && ta_->params.h == tb_->params.h && ta_->params.format == tb_->params.format
+              && (ta_->params.format->caps & needed) == needed;
     }
+    if (!fit) {
+        // One pair at a change of size is passed over. Pair after pair is this video's
+        // pictures: the movement is not looked for any more either (bsv_gpu_motion_draws).
+        if (++g->motion.unfit >= 8 && !g->motion.failed) {
+            g->motion.failed = true;
+            emit(2, "the pictures of this video are not of a kind the picture between two is drawn on: they are shown as they are");
+        }
+        return false;
+    }
+    g->motion.unfit = 0;
 
     pl_fmt wide = pl_find_fmt(g->gpu, PL_FMT_FLOAT, 4, 16, 16, needed);
     if (!g->motion.dp) {

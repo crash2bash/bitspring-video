@@ -40,8 +40,10 @@ half=$(python3 -c "from fractions import Fraction as F; print(F('$rate') / 2)")
 
 # The pictures of the stretch as they are, brightness only and in the film's own range of
 # levels (as 8 bits, which is what is played below): the truth, and the neighbours.
+# Every decoded picture once, as the half below counts them: no picture repeated or dropped
+# to keep a rate.
 ffmpeg -v error -ss "$start" -t "$seconds" -i "$film" -map 0:v:0 -an -sn -vf "format=yuv420p,extractplanes=y" \
-    -f rawvideo "$work/all.gray"
+    -fps_mode passthrough -f rawvideo "$work/all.gray"
 
 # Every second one, at half the rate, kept as near as a film's formats get to untouched.
 ffmpeg -v error -ss "$start" -t "$seconds" -i "$film" -map 0:v:0 -an -sn \

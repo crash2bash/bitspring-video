@@ -29,6 +29,13 @@ enum { SMALL_W = 960, SMALL_H = 540 };
 // on the film above: 0.17 at most where the picture drawn from the field was nearer the
 // truth than the two pictures mixed, and 0.41 at least where it was not.
 static const float ASTRAY_MOST = 0.30f;
+// Past this mean difference of brightness once moved (see `unlike`), another shot: on
+// Tears of Steel with every second picture left out (2026-12-13), 0.038 at most between
+// two pictures of one shot (the credits rolling by 0.022), and 0.050 and 0.070 for two of
+// the three cuts that the fields alone took for one shot (the third, 0.032, still is). A
+// shot that grows lighter or darker as a whole (a flash, a fade) is shown as it is too,
+// which is what it would be without any of this.
+static const float UNLIKE_MOST = 0.045f;
 
 API_AVAILABLE(macos(15.4))
 @interface BSVMotion : NSObject
@@ -268,6 +275,58 @@ static float astray(CVPixelBufferRef forward, CVPixelBufferRef backward, int w, 
     return (float) lost / ((float) w * h);
 }
 
+// How unlike the two pictures still are once the one before is moved as the forward field
+// says: the mean difference of brightness (0 to 1) between each point of the field in the
+// picture before and where it went in this one. Two pictures of one shot moving agree; two
+// shots do not, even where the movement found between them comes there and back (two flat
+// pictures, between which nothing seems to move). 1 where the pictures cannot be read.
+static float unlike(CVPixelBufferRef before, CVPixelBufferRef now, CVPixelBufferRef forward, int w, int h)
+{
+    CVPixelBufferRef locked[3] = { before, now, forward };
+    int n = 0;
+    while (n < 3 && CVPixelBufferLockBaseAddress(locked[n], kCVPixelBufferLock_ReadOnly) == kCVReturnSuccess)
+        n++;
+    float result = 1;
+    if (n == 3) {
+        const uint8_t *base_a = CVPixelBufferGetBaseAddress(before), *base_b = CVPixelBufferGetBaseAddress(now);
+        const uint8_t *base_f = CVPixelBufferGetBaseAddress(forward);
+        const size_t stride_a = CVPixelBufferGetBytesPerRow(before), stride_b = CVPixelBufferGetBytesPerRow(now);
+        const size_t stride_f = CVPixelBufferGetBytesPerRow(forward);
+        const float sx = (float) SMALL_W / w, sy = (float) SMALL_H / h;
+        double sum = 0;
+        for (int y = 0; y < h; y++) {
+            const _Float16 *row = (const _Float16 *) (base_f + y * stride_f);
+            for (int x = 0; x < w; x++) {
+                float fx = row[2 * x], fy = row[2 * x + 1];
+                if (!(fx == fx && fy == fy))
+                    fx = fy = 0;
+                // The brightness of the field point's block of the small copy, and of the
+                // block it went to: fine detail (the letters of credits rolling by) is not
+                // found again to the pixel, and is not what tells two shots apart.
+                int ax = (int) (x * sx), ay = (int) (y * sy);
+                int bx = (int) lrintf((x + fx) * sx), by = (int) lrintf((y + fy) * sy);
+                int bw = (int) sx, bh = (int) sy;
+                bx = bx < 0 ? 0 : bx > SMALL_W - bw ? SMALL_W - bw : bx;
+                by = by < 0 ? 0 : by > SMALL_H - bh ? SMALL_H - bh : by;
+                float la = 0, lb = 0;
+                for (int j = 0; j < bh; j++) {
+                    const _Float16 *pa = (const _Float16 *) (base_a + (ay + j) * stride_a) + 4 * ax;
+                    const _Float16 *pb = (const _Float16 *) (base_b + (by + j) * stride_b) + 4 * bx;
+                    for (int i = 0; i < bw; i++) {
+                        la += 0.25f * pa[4 * i] + 0.5f * pa[4 * i + 1] + 0.25f * pa[4 * i + 2];
+                        lb += 0.25f * pb[4 * i] + 0.5f * pb[4 * i + 1] + 0.25f * pb[4 * i + 2];
+                    }
+                }
+                sum += fabsf(la - lb) / (float) (bw * bh);
+            }
+        }
+        result = (float) (sum / ((double) w * h));
+    }
+    while (n > 0)
+        CVPixelBufferUnlockBaseAddress(locked[--n], kCVPixelBufferLock_ReadOnly);
+    return result;
+}
+
 // ---- The tag ----------------------------------------------------------------------------------
 
 static void tag_free(void *opaque, uint8_t *data)
@@ -280,9 +339,9 @@ static void tag_free(void *opaque, uint8_t *data)
     av_free(tag);
 }
 
-int bsv_motion_vt_note(void *opaque, AVFrame *frame, bool fresh, float *lost)
+int bsv_motion_vt_note(void *opaque, AVFrame *frame, bool fresh, float *lost, float *apart)
 {
-    *lost = 0;
+    *lost = *apart = 0;
     if (@available(macOS 15.4, *)) {
         @autoreleasepool {
             BSVMotion *m = (__bridge BSVMotion *) opaque;
@@ -346,7 +405,8 @@ int bsv_motion_vt_note(void *opaque, AVFrame *frame, bool fresh, float *lost)
                     if (parameters && [m.processor processWithParameters:parameters error:&failure]) {
                         asked = true;
                         *lost = astray(forward, backward, m->_fieldW, m->_fieldH);
-                        if (*lost <= ASTRAY_MOST) {
+                        *apart = *lost <= ASTRAY_MOST ? unlike(m->_previous, small, forward, m->_fieldW, m->_fieldH) : 0;
+                        if (*lost <= ASTRAY_MOST && *apart <= UNLIKE_MOST) {
                             tag->from = tag->serial - 1;
                             tag->forward = (void *) CVPixelBufferRetain(forward);
                             tag->backward = (void *) CVPixelBufferRetain(backward);

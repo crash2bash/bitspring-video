@@ -47,7 +47,7 @@ void bsv_motion_vt_close(void *maker);
 // Take the next picture of the video: number it, and unless it is `fresh` (does not follow
 // the picture before: the first, or the one after a seek) find the movement from the one
 // before. `astray` is the share of the picture whose movement could not be followed there
-// and back.
-int bsv_motion_vt_note(void *maker, struct AVFrame *frame, bool fresh, float *astray);
+// and back, and `apart` how unlike the two pictures still are once moved by it (0 to 1).
+int bsv_motion_vt_note(void *maker, struct AVFrame *frame, bool fresh, float *astray, float *apart);
 
 #endif

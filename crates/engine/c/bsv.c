@@ -1690,8 +1690,9 @@ int bsv_between_note(bsv_between *m, void *avframe, int fresh, float *astray)
     *astray = 0;
 #if defined(__APPLE__)
     if (m->method == BSV_BETWEEN_MOTION && avframe) {
-        int result = bsv_motion_vt_note(m->maker, avframe, fresh != 0, astray);
-        emitf(4, "movement: at %lld, astray %.2f%s", (long long) ((AVFrame *) avframe)->pts, *astray,
+        float apart = 0;
+        int result = bsv_motion_vt_note(m->maker, avframe, fresh != 0, astray, &apart);
+        emitf(4, "movement: at %lld, astray %.2f, apart %.4f%s", (long long) ((AVFrame *) avframe)->pts, *astray, apart,
               result == BSV_MOTION_FOUND ? "" : fresh ? " (a fresh picture)" : " (nothing drawn between)");
         return result == BSV_MOTION_FOUND ? BSV_BETWEEN_MADE
              : result == BSV_MOTION_NONE ? BSV_BETWEEN_NONE
@@ -2305,6 +2306,7 @@ struct motion_draw {
     bool failed; // the drawing does not run on this graphics card; said once
     bool said;
     int unread;  // fields that could not be put before the renderer, one after another
+    int unfit;   // pairs whose planes the drawing does not take, one after another
     uint64_t ns; // what the drawing took of the GPU, for the refresh being drawn
     // A picture is drawn anew at every `every`-th refresh only, and stands for the ones
     // between (bsv_gpu_set_motion_every). `held` says what stands: nothing, a picture drawn
