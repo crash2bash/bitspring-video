@@ -22,6 +22,17 @@ pub struct Stream {
     pub remembered_as: Option<String>,
 }
 
+/// What the person gave, as a stream to play: [`recognise`]d, except in the App Store's
+/// build, which plays no torrent's download (guideline 5.2.3); there such an address is no
+/// more than a file that is not there.
+pub fn to_play(text: &str) -> Option<Stream> {
+    if cfg!(feature = "app-store") {
+        None
+    } else {
+        recognise(text)
+    }
+}
+
 /// The stream `text` is the address of, if it is one: an http address on this machine.
 pub fn recognise(text: &str) -> Option<Stream> {
     let address = Loopback::parse(text)?;
@@ -114,6 +125,15 @@ fn history_key(path: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_app_store_build_plays_no_stream() {
+        let address = "http://127.0.0.1:8090/k/08ada5a7a6183aae1e09d831df6748d566095a10/1/Film.mkv";
+        assert_eq!(
+            super::to_play(address).is_some(),
+            !cfg!(feature = "app-store")
+        );
+    }
+
     use super::*;
 
     const KEY: &str = "0123456789abcdef0123456789abcdef";

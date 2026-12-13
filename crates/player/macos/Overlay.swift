@@ -292,7 +292,11 @@ struct PlayerOverlay: View {
         .foregroundStyle(Color.porcelain)
         .onDrop(of: [.fileURL], isTargeted: $model.dropTargeted) { providers in
             guard !providers.isEmpty else { return false }
-            droppedPaths(providers) { model.send("open " + $0.joined(separator: "\n")) }
+            droppedPaths(providers) { paths in
+                Access.opening(paths.map { URL(fileURLWithPath: $0) }, in: NSApp.keyWindow) {
+                    model.send("open " + paths.joined(separator: "\n"))
+                }
+            }
             return true
         }
     }
@@ -1565,7 +1569,9 @@ private struct RecentList: View {
                 .padding(.bottom, 4)
             ForEach(model.status.recent) { file in
                 Button {
-                    model.send("open " + file.path)
+                    Access.opening([URL(fileURLWithPath: file.path)], in: NSApp.keyWindow) {
+                        model.send("open " + file.path)
+                    }
                 } label: {
                     HStack(spacing: 16) {
                         Text(file.name)
