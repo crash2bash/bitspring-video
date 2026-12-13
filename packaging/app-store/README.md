@@ -104,8 +104,8 @@ to control the launch date.
   email and [all minimum terms](https://www.apple.com/legal/internet-services/itunes/dev/minterms/).
   Confirm redistribution rights and any codec licensing requirements separately.
 - Use actual [Mac screenshots](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
-  at 2560×1600 with no alpha. Keep the Tears of Steel attribution in the description
-  when using those frames. Check that any companion software mentioned is available.
+  at 2560×1600 with no alpha. Use the six original demo clips, starting with Orbit
+  in HDR10. Check that any companion software mentioned is available.
 
 ## Source release
 
