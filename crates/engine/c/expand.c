@@ -8,6 +8,7 @@
 #include <stdlib.h>
 
 #include <libavutil/frame.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/pixdesc.h>
 
 // ---- The curve ------------------------------------------------------------------------------
@@ -174,9 +175,25 @@ int bsv_expand_peak_is_heeded(void)
 #define LOOK_ACROSS 96
 #define LOOK_DOWN 54
 
+static int light_of(const AVFrame *f, struct bsv_light *out);
+
 int bsv_frame_light(const void *avframe, struct bsv_light *out)
 {
     const AVFrame *f = avframe;
+    if (f && f->hw_frames_ctx) {
+        // A picture handed on where the video decoder left it (the Mac's, drawn from there):
+        // read through a view of that memory, nothing copied. Unread, it would never be
+        // raised, as if it were bright all over.
+        AVFrame *view = av_frame_alloc();
+        int read = view && av_hwframe_map(view, f, AV_HWFRAME_MAP_READ) >= 0 && light_of(view, out);
+        av_frame_free(&view);
+        return read;
+    }
+    return light_of(f, out);
+}
+
+static int light_of(const AVFrame *f, struct bsv_light *out)
+{
     if (!f || f->width <= 0 || f->height <= 0 || !f->data[0])
         return 0;
     const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(f->format);
