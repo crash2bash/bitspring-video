@@ -13,7 +13,7 @@ then for each project the libraries came from, its licence's name and its licenc
 the project installed them. A library from Homebrew is known by its keg
 (Cellar/<name>/<version>), whose licence files and `brew info` say what it is under; any
 other must lie under a folder with a LICENSE-INFO file (as scripts/build-ffmpeg-macos.sh
-writes one), whose name, version, licence and source go in as written there. A library
+writes one), whose name, version, licence, source and note go in as written there. A library
 that is neither stops the bundling: nothing is given out without its licence.
 """
 
@@ -147,7 +147,10 @@ def write_licenses(path, app, copied):
         p = projects[name]
         fields = p["fields"]
         formula = brew.get(name, {})
-        fix = CORRECTIONS.get(name, {}) if not fields else {}
+        if fields:
+            fix = {"note": fields["note"]} if "note" in fields else {}
+        else:
+            fix = CORRECTIONS.get(name, {})
         licence = (fields.get("license") or fix.get("license") or formula.get("license")
                    or "see the text below")
         home = formula.get("homepage", "")

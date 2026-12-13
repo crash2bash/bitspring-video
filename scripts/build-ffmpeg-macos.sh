@@ -31,7 +31,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOME_DIR="${BSV_FFMPEG_HOME:-$ROOT/target/ffmpeg-macos}"
 mkdir -p "$HOME_DIR"
-HOME_DIR="$(cd "$HOME_DIR" && pwd)" # the build runs in a folder of its own
+HOME_DIR="$(cd "$HOME_DIR" && pwd -P)" # the build runs in a folder of its own
 JOBS="$(sysctl -n hw.ncpu)"
 MACOS_MIN=26.0 # as MACOSX_DEPLOYMENT_TARGET in .cargo/config.toml
 
@@ -101,6 +101,7 @@ name: FFmpeg
 version: $VERSION
 license: LGPL-2.1-or-later
 source: $ADDRESS (sha256 $SUM)
+note: This software is based in part on the work of the Independent JPEG Group (libavcodec's jrevdct.c, jfdctfst.c and jfdctint, as FFmpeg's LICENSE.md asks).
 configuration: $(sed -n 's/^#define FFMPEG_CONFIGURATION "\(.*\)"$/\1/p' "$BUILD/config.h" | sed "s|$PREFIX|<prefix>|g")
 EOF
 

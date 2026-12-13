@@ -92,6 +92,9 @@ fn main() {
     println!("cargo:rerun-if-env-changed=BSV_FFMPEG");
     if let Some(prefix) = std::env::var_os("BSV_FFMPEG").filter(|_| !android) {
         let found = std::path::Path::new(&prefix).join("lib/pkgconfig");
+        // Built again in the same place (a new version of FFmpeg, say), the player is linked
+        // again with what is there now.
+        println!("cargo:rerun-if-changed={}", found.display());
         assert!(
             found.join("libavcodec.pc").is_file(),
             "BSV_FFMPEG names {}, which has no lib/pkgconfig/libavcodec.pc: run scripts/build-ffmpeg-macos.sh",

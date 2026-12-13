@@ -13,7 +13,8 @@ cd "$(dirname "$0")/.."
 
 FFMPEG="${BSV_FFMPEG:-${BSV_FFMPEG_HOME:-$PWD/target/ffmpeg-macos}/prefix}"
 if [ -f "$FFMPEG/lib/pkgconfig/libavcodec.pc" ]; then
-  export BSV_FFMPEG="$FFMPEG"
+  # Absolute: cargo runs the engine's build script from the engine's own folder.
+  export BSV_FFMPEG="$(cd "$FFMPEG" && pwd -P)"
   echo "FFmpeg: $FFMPEG"
 elif [ -n "${BSV_FFMPEG:-}" ]; then
   echo "BSV_FFMPEG names $BSV_FFMPEG, which has no FFmpeg in it" >&2
