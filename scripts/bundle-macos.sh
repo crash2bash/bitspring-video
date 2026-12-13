@@ -34,14 +34,14 @@ fi
 
 NAME="BitSpring Video"
 IDENTIFIER="app.bitspring.video"
-VERSION=$(cargo metadata --no-deps --format-version 1 |
+VERSION=$(cargo metadata --locked --no-deps --format-version 1 |
   python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "bitspring-video"))')
 APP="target/bundle/$NAME.app"
 MOLTENVK="$(brew --prefix molten-vk)/lib/libMoltenVK.dylib"
 
 echo "Building $NAME $VERSION"
 # BSV_CARGO_FEATURES: "app-store" for the App Store's build (scripts/package-app-store.sh).
-cargo build --release -p bitspring-video ${BSV_CARGO_FEATURES:+--features "$BSV_CARGO_FEATURES"}
+cargo build --locked --release -p bitspring-video ${BSV_CARGO_FEATURES:+--features "$BSV_CARGO_FEATURES"}
 # The build took the libraries it was pointed at, and not others lying in a folder that a
 # different library's .pc file names: whatever is not the system's is from there.
 FFMPEG_LIBS="avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale"

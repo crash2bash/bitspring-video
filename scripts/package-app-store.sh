@@ -10,9 +10,8 @@
 # - built with the "app-store" feature: no loopback stream of BitSpring Torrent;
 # - sandboxed, with packaging/app-store/BitSpringVideo.entitlements;
 # - CFBundleVersion is BSV_BUILD_NUMBER, which App Store Connect wants larger every upload;
-# - it says it uses no encryption but the system's (ITSAppUsesNonExemptEncryption), which spares
-#   the export question on every upload: the player has no TLS of its own, and the keyed sums it
-#   shares with a television are authentication, which is exempt.
+# - the existing export declaration assumes exempt use. Review it for each release,
+#   including the bundled libraries and authentication for home sharing.
 #
 # Signing needs, in this Mac's keychain, the certificates of the Apple Developer Program (Xcode >
 # Settings > Accounts > Manage Certificates):
@@ -25,7 +24,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 TEST=0
-[ "${1:-}" = "--test" ] && TEST=1
+case "$#:${1:-}" in
+    0:) ;;
+    1:--test) TEST=1 ;;
+    *) echo "Usage: $0 [--test]" >&2; exit 2 ;;
+esac
 IDENTIFIER="app.bitspring.video"
 ENTITLEMENTS="packaging/app-store/BitSpringVideo.entitlements"
 LIBS_HOME="${BSV_MAC_LIBS_HOME:-$PWD/target/macos-libs}"
@@ -46,10 +49,11 @@ identity() {
     echo "$found"
 }
 
-if [ $TEST = 0 ]; then
-    [[ "${BSV_BUILD_NUMBER:-}" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] \
-        || fail "BSV_BUILD_NUMBER: the build's number, larger than the last one sent to App Store Connect (1, 2, 3 …)"
+if [ $TEST = 1 ]; then BSV_BUILD_NUMBER="${BSV_BUILD_NUMBER:-1}"; fi
+[[ "${BSV_BUILD_NUMBER:-}" =~ ^[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}$ ]] \
+    || fail "BSV_BUILD_NUMBER: use a positive build number greater than the last upload (for example 1 or 2)"
 
+if [ $TEST = 0 ]; then
     APP_IDENTITY="$(identity "Apple Distribution" "${BSV_APP_IDENTITY:-}" codesigning BSV_APP_IDENTITY)"
     [ -n "$APP_IDENTITY" ] || fail "no \"Apple Distribution\" certificate in the keychain. Create one in Xcode > Settings > Accounts > Manage Certificates (it needs the Apple Developer Program); \"Apple Development\" signs builds for this Mac alone and the App Store refuses them."
     [[ "$APP_IDENTITY" == "Apple Distribution: "* ]] \
@@ -72,8 +76,9 @@ if [ $TEST = 0 ]; then
         || fail "the profile is for $(read_profile 'Entitlements:com.apple.application-identifier'), not $TEAM.$IDENTIFIER"
     # A development profile names the Macs it runs on; a distribution one does not.
     ! read_profile 'ProvisionedDevices' >/dev/null || fail "the profile is a development one (it lists Macs); the App Store wants a Mac App Store distribution profile"
+    [ "$(read_profile 'ProvisionsAllDevices')" != "true" ] || fail "use a Mac App Store profile, not a Developer ID profile"
+    read_profile 'Platform' | grep -Eq '^[[:space:]]*(OSX|macOS)$' || fail "the profile does not include macOS"
     [ "$(read_profile 'Entitlements:com.apple.security.get-task-allow')" != "true" ] || fail "the profile lets a debugger in: it is not a distribution profile"
-    # As written in the profile, in UTC: not as PlistBuddy shows it, in a zone date cannot read.
     # The certificates must be the profile's, and of its team: App Store Connect refuses an app
     # signed by any other, however good the signature.
     [[ "$APP_IDENTITY" == *"($TEAM)" ]] || fail "\"$APP_IDENTITY\" is not of the profile's team ($TEAM)"
@@ -96,18 +101,35 @@ fi
 BSV_MAC_LIBS="$(cd "$LIBS_HOME/prefix" 2>/dev/null && pwd -P)" \
     || fail "no libraries in $LIBS_HOME/prefix: run scripts/build-libraries-macos.sh first"
 export BSV_MAC_LIBS BSV_CARGO_FEATURES=app-store
+export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed
 scripts/bundle-macos.sh
 
 NAME="BitSpring Video"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "target/bundle/$NAME.app/Contents/Info.plist")"
-rm -rf "$OUT"
+PACKAGE="$OUT/BitSpring-Video-$VERSION-$BSV_BUILD_NUMBER.pkg"
+if [ $TEST = 0 ] && [ -e "$PACKAGE" ]; then
+    fail "already packaged: $PACKAGE. Keep it and use a new build number."
+fi
 mkdir -p "$OUT"
 APP="$OUT/$NAME.app"
+# A local smoke test must not delete a previously signed installer.
+rm -rf "$APP" "$OUT/bitspring-video.dSYM"
 ditto "target/bundle/$NAME.app" "$APP"
+ditto target/release/bitspring-video.dSYM "$OUT/bitspring-video.dSYM"
+for lang in en ru; do
+    ditto "packaging/app-store/$lang.lproj" "$APP/Contents/Resources/$lang.lproj"
+done
+python3 scripts/store-licenses.py "$APP/Contents/Resources/Licenses.txt"
 
 PLIST="$APP/Contents/Info.plist"
 plist() { /usr/libexec/PlistBuddy -c "$1" "$PLIST"; }
-plist "Set :CFBundleVersion ${BSV_BUILD_NUMBER:-1}"
+plist "Set :CFBundleVersion $BSV_BUILD_NUMBER"
+plist "Add :CFBundleDevelopmentRegion string en"
+plist "Add :NSHumanReadableCopyright string Copyright © 2026 Oleksandr Hurov"
+plist "Add :DTPlatformName string macosx"
+plist "Add :DTSDKName string macosx$(xcrun --sdk macosx --show-sdk-version)"
+plist "Add :DTSDKBuild string $(xcrun --sdk macosx --show-sdk-build-version)"
+plist "Add :DTXcodeBuild string $(xcodebuild -version | awk '/Build version/ {print $3}')"
 plist "Add :ITSAppUsesNonExemptEncryption bool false"
 
 SIGNING_ENTITLEMENTS="$(mktemp)"
@@ -118,7 +140,12 @@ if [ $TEST = 0 ]; then
     /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $TEAM.$IDENTIFIER" "$SIGNING_ENTITLEMENTS"
     /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $TEAM" "$SIGNING_ENTITLEMENTS"
     SIGN=(codesign --force --timestamp --options runtime --sign "$APP_IDENTITY")
+elif [ -n "${BSV_TEST_IDENTITY:-}" ]; then
+    [[ "$BSV_TEST_IDENTITY" == "Apple Development: "* ]] || fail "BSV_TEST_IDENTITY must name an Apple Development identity"
+    SIGN=(codesign --force --options runtime --sign "$BSV_TEST_IDENTITY")
 else
+    # Ad hoc signatures have no Team ID. Library validation needs a real team
+    # on the executable and every dylib. Never relax it for distribution.
     SIGN=(codesign --force --sign -)
 fi
 
@@ -133,15 +160,17 @@ grep -q '<key>com.apple.security.app-sandbox</key><true/>' <<<"$signed" || fail 
 ! grep -q 'get-task-allow' <<<"$signed" || fail "the app was signed open to a debugger"
 
 if [ $TEST = 1 ]; then
-    echo "Built for this Mac only: $APP (sandboxed; signed ad hoc, which the App Store does not take)"
+    python3 scripts/check-store-app.py "$APP"
+    echo "Local test only: $APP (sandboxed, not signed for distribution)"
     exit 0
 fi
 
 # Signed by someone, for distribution: what the App Store will see.
+python3 scripts/check-store-app.py "$APP" --team "$TEAM"
 codesign -dvv "$APP" 2>&1 | grep -q "^Authority=Apple Distribution: " || fail "the app is not signed with Apple Distribution"
-PACKAGE="$OUT/BitSpring-Video-$VERSION-$BSV_BUILD_NUMBER.pkg"
 productbuild --component "$APP" /Applications --sign "$INSTALLER_IDENTITY" "$PACKAGE"
 pkgutil --check-signature "$PACKAGE" >/dev/null || fail "the package's signature does not hold"
+ditto -c -k --keepParent "$OUT/bitspring-video.dSYM" "${PACKAGE%.pkg}.dSYM.zip"
 
-echo "Ready for App Store Connect: $PACKAGE"
-echo "Send it with Transporter (from the App Store), signed in with the account of the Developer Program."
+echo "Signed locally: $PACKAGE"
+echo "Validate with Apple before submitting for review. Nothing has been uploaded."

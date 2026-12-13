@@ -1,0 +1,9 @@
+BitSpring Video is a local media player for Apple silicon Macs running macOS 26 or later. No account, sign-in, subscription or external hardware is needed for normal playback. The app does not provide a movie catalog or download media.
+
+1. Open a local MP4 or MKV in the app, drop it on the window or use Finder > Open With. If asked for folder access, cancel to play just the selected file. Grant access to discover subtitles, audio and nearby episodes. The app remembers user selections with security-scoped bookmarks.
+2. Open the signal panel at the top right to see the source and output formats. HDR output requires compatible hardware with HDR enabled. Playback on an SDR screen is supported.
+3. Pause, seek, resume, close and reopen a file. To check multiple subtitle tracks, open an MKV with two text tracks. Saving a frame writes to Pictures/BitSpring Video.
+4. TV sharing is optional and off by default. The TV button lets the user select folders, enable sharing, approve a pairing request and revoke it. Local network access supports discovery, pairing and playback on BitSpring Video for Android TV. Use a trusted network. Media is served without encryption. No remote developer service is involved.
+5. The BitSpring Video application menu contains the offline Privacy Policy, Third-Party Licenses and a link to GitHub support.
+
+Screenshots use resized frames from Tears of Steel (2012), (CC) Blender Foundation | mango.blender.org, under https://creativecommons.org/licenses/by/3.0/. The film is not included.

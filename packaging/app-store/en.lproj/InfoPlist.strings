@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Find subtitles, soundtracks and episodes beside the video you open.";
+"NSDownloadsFolderUsageDescription" = "Find subtitles, soundtracks and episodes beside the video you open.";
+"NSDesktopFolderUsageDescription" = "Find subtitles, soundtracks and episodes beside the video you open.";
+"NSRemovableVolumesUsageDescription" = "Open videos and their related files on this drive.";
+"NSNetworkVolumesUsageDescription" = "Open videos and their related files on this network drive.";
+"NSLocalNetworkUsageDescription" = "Let your TV find this Mac and play videos from the folders you share after you approve the TV.";

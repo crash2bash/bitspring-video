@@ -78,6 +78,7 @@ final class InterfaceController {
         }
 
         nowPlaying = NowPlaying(model: model)
+        Information.shared.install()
 
         // A file may already be waiting: the one whose double-click launched the app.
         Arrivals.controller = self
