@@ -436,6 +436,13 @@ final class OpenDocumentsHandler: NSObject {
 /// and the request that launched the app has already gone by.
 @_cdecl("bsv_app_prepare")
 public func bsvAppPrepare() {
+    // The application menu (winit's) says "About …", "Hide …" and "Quit …" with the process's
+    // name, which is the program's file, bitspring-video: the app's own name is put in its
+    // place before the menu is made. Run outside an app (cargo run) it stays as it is.
+    if let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+        ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String {
+        ProcessInfo.processInfo.processName = name
+    }
     // In the App Store's sandbox: the folders and files allowed before, before anything is
     // opened or shared.
     MainActor.assumeIsolated { Access.restore() }
