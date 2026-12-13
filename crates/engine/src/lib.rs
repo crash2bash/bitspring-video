@@ -1440,7 +1440,7 @@ fn target_to_c(output: &Output) -> ffi::bsv_target {
             primaries: primaries(p),
             transfer: 1,
             max_nits: 0.0,
-            min_nits: 0.0,
+            min_nits: output.min_nits.unwrap_or(0.0),
             passthrough: 0,
         },
         Signal::Hdr10 => ffi::bsv_target {
@@ -1806,6 +1806,13 @@ impl Gpu {
     pub fn set_dolby_vision(&mut self, apply: bool) {
         // SAFETY: plain call on an owned gpu.
         unsafe { ffi::bsv_gpu_set_dolby_vision(self.ptr.as_ptr(), apply as c_int) };
+    }
+
+    /// Pace whole-frame repeats by the screen. Screen zero restores normal swapchain pacing.
+    #[cfg(target_os = "macos")]
+    pub fn wait_refresh(&mut self, screen: u32, hz: f64, redraw: bool) -> bool {
+        // SAFETY: the render thread exclusively owns this GPU and its display link.
+        unsafe { ffi::bsv_gpu_wait_refresh(self.ptr.as_ptr(), screen, hz, redraw as c_int) != 0 }
     }
 
     /// How many refreshes of the display a picture waits in line between being drawn and

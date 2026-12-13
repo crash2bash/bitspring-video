@@ -960,7 +960,9 @@ impl Running {
         let shown = self.shown_display();
         let mut queue = self.session.is_some().then(|| self.queue.state().clone());
         // With how far each file of it has been watched.
-        if let Some(queue) = &mut queue {
+        if let Some(queue) = &mut queue
+            && !queue.items.is_empty()
+        {
             let progress = self.memory.progress(self.queue.paths());
             for (item, progress) in queue.items.iter_mut().zip(progress) {
                 item.progress = progress;
@@ -1051,7 +1053,8 @@ impl Running {
                     && status.stats.output_transfer.is_some()
                 {
                     let path = report::signal_path(info, &status.stats, output, status.mode);
-                    if path != session.printed_path {
+                    let changed = path != session.printed_path;
+                    if changed {
                         println!("Signal:  {path}");
                         session.printed_path = path;
                     }
@@ -1066,7 +1069,8 @@ impl Running {
                         self.surface.set_hdr(hdr);
                         session.layer_hdr = Some(hdr);
                     }
-                    if let Some(layer) = self.surface.describe()
+                    if changed
+                        && let Some(layer) = self.surface.describe()
                         && layer != session.printed_layer
                     {
                         println!("Layer:   {layer}");
@@ -1165,12 +1169,12 @@ impl Running {
                 muted: status.muted,
                 mode: status.mode,
                 prefs: &self.prefs,
-                queue: queue.as_ref(),
+                queue,
                 recent: &[],
                 devices: self.devices.get_or_insert_with(crate::sound_devices),
                 sharing: Some(self.sharing.state(&self.prefs)),
             });
-            self.interface.show(&state);
+            self.interface.show(state);
 
             // With no interface drawn, the title bar says where playback is.
             #[cfg(not(target_os = "macos"))]
@@ -1222,7 +1226,7 @@ impl Running {
                 devices: self.devices.get_or_insert_with(crate::sound_devices),
                 sharing: Some(self.sharing.state(&self.prefs)),
             });
-            self.interface.show(&state);
+            self.interface.show(state);
         }
         self.match_refresh();
     }

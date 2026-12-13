@@ -13,6 +13,12 @@
 
 typedef struct bsv_vt bsv_vt;
 
+void bsv_metal_prepare_layer(void *layer, bool sdr);
+
+struct bsv_refresh;
+bool bsv_refresh_wait(struct bsv_refresh **clock, uint32_t screen, double hz);
+void bsv_refresh_close(struct bsv_refresh *clock);
+
 // One plane of a picture as the renderer's texture, and what keeps it alive.
 struct bsv_vt_plane {
     pl_tex tex;

@@ -864,7 +864,7 @@ impl Host {
                 muted: status.muted,
                 mode: status.mode,
                 prefs: &self.prefs,
-                queue: queue.as_ref(),
+                queue,
                 recent: &[],
                 devices: self
                     .devices

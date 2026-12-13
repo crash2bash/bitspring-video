@@ -6,17 +6,20 @@ actually connected.
 It reads what the display can do (its EDID and the operating system's live HDR state), reads
 everything the file says about itself (HDR10 mastering data, HDR10+ and Dolby Vision dynamic
 metadata), and maps one to the other in the player with [libplacebo](https://libplacebo.org),
-the renderer behind mpv and VLC. The terminal shows the whole path, from the file to the screen,
-so nothing about it is a guess.
+the renderer behind mpv and VLC. The terminal reports the source, requested mapping and
+negotiated surface. Actual panel brightness depends on the OS and display.
 
 ## Status
 
 Early. What works today, on the Mac:
 
 - 4K HEVC / H.264 / AV1 / VP9 and whatever else FFmpeg decodes, on the video decoder (VideoToolbox)
-- HDR10 and HLG shown as real HDR (a BT.2020 PQ 10-bit surface with HDR10 metadata)
+- HDR10 and HLG playback on a 10-bit HDR surface, normally BT.2020 PQ. The Mac renderer
+  clears the Metal layer’s EDR tone-mapping metadata before acquiring an encoded drawable.
+  This also clears stale metadata when switching back to SDR.
 - HDR mapped down to SDR when the display is SDR or has HDR switched off, with a note saying so
-- SDR left as SDR, never stretched
+- SDR stays SDR. On a Mac with HDR active and a reported black level at or below 0.001 cd/m²,
+  BT.1886 uses a near-zero target black. Other displays keep libplacebo’s default contrast.
 - Display detection: HDR on/off, peak and black level, gamut; rechecked every second while playing
 - Sound: every codec FFmpeg decodes (AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus ...), on the
   output the system uses or one chosen in the settings, at the track's own sample rate when the
@@ -34,6 +37,12 @@ Early. What works today, on the Mac:
   six refreshes the GPU missed, where before 491 of 548 were; 1071 of 1071 at 120 frames had
   their one refresh. Where no whole number fits (24 on 60 Hz, 25 or 50 on 120) two
   neighbours are still mixed for the refresh they share, each counting for the time it is due
+- On external Mac displays at 90 Hz or higher, progressive films with at least three whole
+  refreshes per picture can keep the last drawable for repeats. A display link paces the
+  renderer. Active subtitles, blended frames and display changes use regular presentation.
+  Pausing a local file lets the renderer sleep until a command or a change to the picture.
+- Seek previews use a separate three-thread decoder, released after ten idle seconds.
+  The main decoder keeps its own thread settings.
 - On the Mac, where the settings say so (off unless asked for), a film that fills the screen
   has the display run at a whole multiple of its frame rate, where the display has one at
   the size it is at: 25 and 50 frames on 100 or 50 Hz, 23.976 on 119.88, 47.95 or 23.976, 24
@@ -668,11 +677,14 @@ given times (`pin` keeps the controls up, `panel` opens the signal panel, `queue
 interface sends, such as `chapter-next` or `skip-previous`, works too), and `--verbose` prints
 the playback clock once a second.
 
-HDR modes:
+### HDR modes
 
-- `auto` / `tonemap`: the player maps the picture into the display's range and tells the system
-  it already fits. This is the only way dynamic metadata reaches a display driven as HDR10.
-- `passthrough`: the file's own metadata is sent on and the display (or the system) maps it.
-- `sdr`: always SDR.
+- `auto` / `tonemap` maps the picture to the display range. On macOS, static PQ titles that
+  fit the target use their reported peak without re-estimating it per scene. Over-range
+  titles and HDR-to-SDR conversion keep the selected preset's peak detection. An explicit
+  `--render peak_detect=yes` or `--render peak_detect=no` overrides this choice.
+- `passthrough` requests the source HDR range and transfer function. macOS and the display
+  still control final presentation.
+- `sdr` always requests SDR.
 
 On the Mac, HDR for an external display is switched on in System Settings > Displays.

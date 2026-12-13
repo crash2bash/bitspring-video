@@ -6,8 +6,7 @@
 //   bottom        transport: play, time, seek, volume, full screen
 //
 // One rule carries over from the BitSpring audio player: colour means the signal and nothing
-// else. Brass when the picture reaches the screen as it was mastered, violet when it is being
-// changed to fit the display. Everything you can press is porcelain.
+// else. Violet marks a known range conversion. Controls use porcelain.
 
 import AppKit
 import SwiftUI
@@ -46,7 +45,7 @@ func playerGlass(interactive: Bool = false) -> Glass {
 }
 
 extension Treatment {
-    var color: Color { untouched ? .brass : .violet }
+    var color: Color { needsMapping ? .violet : .brass }
 }
 
 enum Layout {
@@ -175,8 +174,9 @@ extension Treatment {
     var short: String {
         switch self {
         case .asIs: return L("as is", "как есть")
-        case .asMastered: return L("as mastered", "как задумано")
-        case .passedThrough: return L("passed through", "без обработки")
+        case .withinRange: return L("within range", "в диапазоне экрана")
+        case .unknownPeak: return L("HDR output", "вывод HDR")
+        case .passedThrough: return L("source range", "диапазон файла")
         case .mapped(let peak): return L("mapped to \(nits(peak)) \(nitsUnit)", "сведено к \(nits(peak)) \(nitsUnit)")
         case .toSdr: return L("mapped down to SDR", "сведено в SDR")
         }
@@ -667,14 +667,14 @@ private struct SignalPanel: View {
 
             if status.isHdrSource {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L("Who fits HDR to the screen", "Кто подгоняет HDR под экран"))
+                    Text(L("HDR output", "Вывод HDR"))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.quiet)
                     Choice(
                         options: [
-                            ("auto", L("The player", "Плеер")),
-                            ("passthrough", L("The display", "Дисплей")),
-                            ("sdr", L("Nobody: SDR", "Никто: SDR")),
+                            ("auto", L("Auto", "Авто")),
+                            ("passthrough", L("Source range", "Как в файле")),
+                            ("sdr", "SDR"),
                         ],
                         selected: status.mode == "tonemap" ? "auto" : status.mode,
                         onSelect: { model.send("mode \($0)") })
@@ -701,23 +701,22 @@ private struct SignalPanel: View {
             return L(
                 "An SDR video is shown as SDR. Nothing is stretched to look like HDR.",
                 "SDR-видео показывается как SDR. Ничего не растягивается под HDR.")
-        case .asMastered:
-            if let peak {
-                return L(
-                    "The video goes up to \(peak) \(nitsUnit), this display to \(nits(display.peak)). Every level is shown as it was graded.",
-                    "Видео доходит до \(peak) \(nitsUnit), дисплей до \(nits(display.peak)). Каждый уровень показан так, как его выставили при цветокоррекции.")
-            }
+        case .withinRange:
             return L(
-                "The video fits within this display's \(nits(display.peak)) \(nitsUnit).",
-                "Видео укладывается в \(nits(display.peak)) \(nitsUnit) этого дисплея.")
+                "The reported peak of \(peak ?? "?") \(nitsUnit) fits within the display’s range of \(nits(display.peak)) \(nitsUnit).",
+                "Заявленный пик \(peak ?? "?") \(nitsUnit) укладывается в диапазон дисплея до \(nits(display.peak)) \(nitsUnit).")
+        case .unknownPeak:
+            return L(
+                "HDR output is active. There isn’t enough information to compare peak brightness.",
+                "Вывод HDR активен. Для сравнения пиковой яркости недостаточно данных.")
         case .passedThrough:
             return L(
-                "The video and its own metadata are sent on unchanged. Mapping to the screen is left to the display.",
-                "Видео и его метаданные передаются без изменений. Сведение под экран делает сам дисплей.")
+                "The player uses the source HDR range. macOS and the display determine the final brightness.",
+                "Плеер использует диапазон HDR из файла. Итоговая яркость зависит от macOS и дисплея.")
         case .mapped(let to):
             return L(
-                "The video goes up to \(peak ?? "?") \(nitsUnit), this display to \(nits(to)). Highlights above that are compressed scene by scene; everything below stays where it was graded.",
-                "Видео доходит до \(peak ?? "?") \(nitsUnit), дисплей до \(nits(to)). Света выше этого сжимаются по сценам; всё, что ниже, остаётся на своём месте.")
+                "The reported peak is \(peak ?? "?") \(nitsUnit). The player maps highlights to \(nits(to)) \(nitsUnit).",
+                "Заявленный пик составляет \(peak ?? "?") \(nitsUnit). Плеер адаптирует яркие участки к диапазону до \(nits(to)) \(nitsUnit).")
         case .toSdr:
             if display.hdr == "off" {
                 return L(
