@@ -3,25 +3,33 @@
 #
 #   scripts/bundle-macos.sh
 #
-# FFmpeg is the one scripts/build-ffmpeg-macos.sh made (LGPL, decoders only), where it is:
-# $BSV_FFMPEG, or target/ffmpeg-macos/prefix. Without it Homebrew's is taken, which includes
-# GPL parts (x264, x265): an app built that way is for your own use, not to be given out. The
-# other libraries come from Homebrew as installed on this machine. The licence of each goes
-# into Contents/Resources/Licenses.txt.
+# The libraries are the ones scripts/build-libraries-macos.sh made (FFmpeg's LGPL parts,
+# decoders only; all of them for the oldest macOS the app runs on), where they are:
+# $BSV_MAC_LIBS, or target/macos-libs/prefix; MoltenVK alone is Homebrew's. Without them
+# Homebrew's are taken, whose FFmpeg includes GPL parts (x264, x265) and which are built for
+# the macOS of this machine: an app built that way is for your own use, not to be given out.
+# The licence of each library goes into Contents/Resources/Licenses.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-FFMPEG="${BSV_FFMPEG:-${BSV_FFMPEG_HOME:-$PWD/target/ffmpeg-macos}/prefix}"
-if [ -f "$FFMPEG/lib/pkgconfig/libavcodec.pc" ]; then
-  # Absolute: cargo runs the engine's build script from the engine's own folder.
-  export BSV_FFMPEG="$(cd "$FFMPEG" && pwd -P)"
-  echo "FFmpeg: $FFMPEG"
-elif [ -n "${BSV_FFMPEG:-}" ]; then
-  echo "BSV_FFMPEG names $BSV_FFMPEG, which has no FFmpeg in it" >&2
+LIBS="${BSV_MAC_LIBS:-${BSV_MAC_LIBS_HOME:-$PWD/target/macos-libs}/prefix}"
+if [ -f "$LIBS/lib/pkgconfig/libavcodec.pc" ]; then
+  # Absolute, with its links resolved: cargo runs the engine's build script from the
+  # engine's own folder, and the libraries are named by where they really are.
+  export BSV_MAC_LIBS="$(cd "$LIBS" && pwd -P)"
+  # Built to the end, and by the script as it is now: the source published with the app is
+  # that script's archives, so the libraries in it must be what they make.
+  if [ "$(cat "$BSV_MAC_LIBS/.ready" 2>/dev/null)" != "$(shasum -a 256 scripts/build-libraries-macos.sh | cut -d' ' -f1)" ]; then
+    echo "the libraries in $BSV_MAC_LIBS were not built to the end by scripts/build-libraries-macos.sh as it is now: run it again" >&2
+    exit 1
+  fi
+  echo "Libraries: $BSV_MAC_LIBS"
+elif [ -n "${BSV_MAC_LIBS:-}" ]; then
+  echo "BSV_MAC_LIBS names $BSV_MAC_LIBS, which has no libraries in it" >&2
   exit 1
 else
-  unset BSV_FFMPEG
-  echo "FFmpeg: Homebrew's, which is GPL: this app is not to be given out (see scripts/build-ffmpeg-macos.sh)" >&2
+  unset BSV_MAC_LIBS
+  echo "Libraries: Homebrew's, whose FFmpeg is GPL: this app is not to be given out (see scripts/build-libraries-macos.sh)" >&2
 fi
 
 NAME="BitSpring Video"
@@ -33,13 +41,13 @@ MOLTENVK="$(brew --prefix molten-vk)/lib/libMoltenVK.dylib"
 
 echo "Building $NAME $VERSION"
 cargo build --release -p bitspring-video
-# The build took the FFmpeg it was pointed at, every library of it, and not another one
-# lying in a folder that a different library's .pc file names.
+# The build took the libraries it was pointed at, and not others lying in a folder that a
+# different library's .pc file names: whatever is not the system's is from there.
 FFMPEG_LIBS="avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale"
-if [ -n "${BSV_FFMPEG:-}" ]; then
-  stray="$(otool -L target/release/bitspring-video | awk '{print $1}' |
-    grep -E "/lib($FFMPEG_LIBS)\.[0-9]+\.dylib$" | grep -v "^$BSV_FFMPEG/" || true)"
-  [ -z "$stray" ] || { echo "the player is linked with FFmpeg from elsewhere than $BSV_FFMPEG: $stray" >&2; exit 1; }
+if [ -n "${BSV_MAC_LIBS:-}" ]; then
+  stray="$(otool -L target/release/bitspring-video | tail -n +2 | awk '{print $1}' |
+    grep -v -E '^(/usr/lib/|/System/)' | grep -v "^$BSV_MAC_LIBS/" || true)"
+  [ -z "$stray" ] || { echo "the player is linked with libraries from elsewhere than $BSV_MAC_LIBS: $stray" >&2; exit 1; }
 fi
 
 rm -rf "$APP"
@@ -150,8 +158,9 @@ PLIST
 
 # Libraries. MoltenVK is not linked: the Vulkan loader opens it at run time through the
 # driver description written below, so it is named here by hand.
-python3 scripts/gather-libraries.py --licenses "$APP/Contents/Resources/Licenses.txt" "$APP" "$MOLTENVK"
-if [ -n "${BSV_FFMPEG:-}" ]; then
+python3 scripts/gather-libraries.py --licenses "$APP/Contents/Resources/Licenses.txt" \
+  ${BSV_MAC_LIBS:+--only-from "$BSV_MAC_LIBS"} "$APP" "$MOLTENVK"
+if [ -n "${BSV_MAC_LIBS:-}" ]; then
   # Every FFmpeg library given out says itself that it is LGPL, and none of the GPL encoders
   # came along.
   for lib in "$APP"/Contents/Frameworks/lib*.dylib; do

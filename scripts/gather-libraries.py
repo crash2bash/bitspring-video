@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy every non-system library an application needs into its bundle.
 
-    gather-libraries.py [--licenses <file>] <App.app> [extra library ...]
+    gather-libraries.py [--licenses <file>] [--only-from <folder>] <App.app> [extra library ...]
 
 Starting from the executable (and any extra libraries named, for ones loaded at run time
 rather than linked), follows the chain of dependencies, copies each library into
@@ -10,11 +10,17 @@ are part of macOS stay where they are.
 
 With --licenses, also writes the licence of every library copied into <file>: the app's own,
 then for each project the libraries came from, its licence's name and its licence texts as
-the project installed them. A library from Homebrew is known by its keg
-(Cellar/<name>/<version>), whose licence files and `brew info` say what it is under; any
-other must lie under a folder with a LICENSE-INFO file (as scripts/build-ffmpeg-macos.sh
-writes one), whose name, version, licence, source and note go in as written there. A library
-that is neither stops the bundling: nothing is given out without its licence.
+the project installed them. A library built by scripts/build-libraries-macos.sh is known by
+the share/licenses/<project>/LICENSE-INFO files beside it, each naming the libraries the
+project is in (a library may hold more than one project: glslang is linked into libplacebo),
+with its version, licence, source and a note; the other files in that folder are its texts.
+A library from Homebrew is known by its keg (Cellar/<name>/<version>), whose licence files
+and `brew info` say what it is under. A library that is neither stops the bundling: nothing
+is given out without its licence.
+
+With --only-from, every library found through the executable and the extra libraries must
+lie in that folder (the extra libraries named are exempt themselves): the app is not to
+take any of Homebrew's by mistake.
 """
 
 import json
@@ -85,21 +91,40 @@ CORRECTIONS = {
 CELLAR = re.compile(r"^(.*/Cellar/([^/]+)/([^/]+))/")
 
 
-def origin_of(source):
-    """(name, version, folder with its licence files, LICENSE-INFO fields) for a library."""
+def stem(leaf):
+    """libavcodec.63.dylib -> libavcodec"""
+    return leaf.split(".")[0]
+
+
+def read_info(path):
+    with open(path) as f:
+        return dict(line.rstrip("\n").split(": ", 1) for line in f if ": " in line)
+
+
+def origins_of(source, leaf):
+    """[(name, version, folder with its licence files, LICENSE-INFO fields)] for a library."""
     real = os.path.realpath(source)
     keg = CELLAR.match(real)
     if keg:
-        return keg.group(2), keg.group(3), keg.group(1), {}
+        return [(keg.group(2), keg.group(3), keg.group(1), {})]
     folder = os.path.dirname(real)
     for _ in range(4):
-        info = os.path.join(folder, "LICENSE-INFO")
-        if os.path.isfile(info):
-            with open(info) as f:
-                fields = dict(line.rstrip("\n").split(": ", 1) for line in f if ": " in line)
-            return fields["name"], fields["version"], folder, fields
+        licenses = os.path.join(folder, "share", "licenses")
+        if os.path.isdir(licenses):
+            found = []
+            for project in sorted(os.listdir(licenses)):
+                info = os.path.join(licenses, project, "LICENSE-INFO")
+                if os.path.isfile(info):
+                    fields = read_info(info)
+                    if stem(leaf) in fields.get("libraries", "").split():
+                        found.append((fields["name"], fields["version"],
+                                      os.path.dirname(info), fields))
+            if found:
+                return found
+            break
         folder = os.path.dirname(folder)
-    sys.exit(f"no licence known for {source}: neither a Homebrew keg nor under a LICENSE-INFO")
+    sys.exit(f"no licence known for {source}: neither a Homebrew keg nor named in a "
+             "share/licenses/*/LICENSE-INFO beside it")
 
 
 def keg_source(folder, name):
@@ -121,10 +146,10 @@ def write_licenses(path, app, copied):
     """The licence file: see the top of this file."""
     projects = {}  # name -> {version, folder, fields, libraries}
     for leaf, source in sorted(copied.items()):
-        name, version, folder, fields = origin_of(source)
-        entry = projects.setdefault(name, {"version": version, "folder": folder,
-                                           "fields": fields, "libraries": []})
-        entry["libraries"].append(leaf)
+        for name, version, folder, fields in origins_of(source, leaf):
+            entry = projects.setdefault(name, {"version": version, "folder": folder,
+                                               "fields": fields, "libraries": []})
+            entry["libraries"].append(leaf)
 
     kegs = sorted(n for n, p in projects.items() if not p["fields"])
     brew = {}
@@ -157,10 +182,13 @@ def write_licenses(path, app, copied):
         lines.append(f"- {fields.get('name', name)} {p['version']}: {licence}")
         if "texts" in fix:
             texts = [os.path.join(root, t) for t in fix["texts"]]
-        else:
-            # LICENSE-INFO says what the licence is, and is not its text.
+        elif fields:
+            # The folder the build made holds the texts and LICENSE-INFO, nothing else.
             texts = sorted(os.path.join(p["folder"], f) for f in os.listdir(p["folder"])
-                           if LICENSE_FILES.match(f) and f != "LICENSE-INFO"
+                           if f != "LICENSE-INFO")
+        else:
+            texts = sorted(os.path.join(p["folder"], f) for f in os.listdir(p["folder"])
+                           if LICENSE_FILES.match(f)
                            and os.path.isfile(os.path.join(p["folder"], f)))
             texts += [os.path.join(root, t) for t in fix.get("more", [])]
         if not texts:
@@ -195,9 +223,13 @@ def write_licenses(path, app, copied):
 
 def main():
     args = sys.argv[1:]
-    licenses = None
-    if args[:1] == ["--licenses"]:
-        licenses, args = args[1], args[2:]
+    licenses = only_from = None
+    while args[:1] in (["--licenses"], ["--only-from"]):
+        if args[0] == "--licenses":
+            licenses = args[1]
+        else:
+            only_from = os.path.realpath(args[1]) + os.sep
+        args = args[2:]
     app = args[0]
     frameworks = os.path.join(app, "Contents", "Frameworks")
     macos = os.path.join(app, "Contents", "MacOS")
@@ -219,6 +251,9 @@ def main():
         rewrites[target] = []
         queue.append((target, extra))
 
+    # Every reference is looked at, not only the first to each name: one library may be
+    # found through two paths, but two different ones by the same name would end up as one.
+    elsewhere = []
     while queue:
         binary, origin = queue.pop()
         for name in dependencies(binary):
@@ -228,6 +263,11 @@ def main():
             leaf = os.path.basename(name)
             target = os.path.join(frameworks, leaf)
             rewrites[binary].append((name, leaf))
+            real = os.path.realpath(source)
+            if only_from and not real.startswith(only_from):
+                elsewhere.append(f"{os.path.basename(binary)} -> {source}")
+            if leaf in copied and os.path.realpath(copied[leaf]) != real:
+                sys.exit(f"two different libraries are both called {leaf}: {copied[leaf]} and {source}")
             if leaf not in copied:
                 shutil.copyfile(os.path.realpath(source), target)
                 os.chmod(target, 0o755)
@@ -258,6 +298,9 @@ def main():
                   if not n.startswith(SYSTEM) and not n.startswith("@rpath/")]
     if stray:
         sys.exit("still referring outside the bundle:\n  " + "\n  ".join(stray))
+
+    if elsewhere:
+        sys.exit(f"libraries from elsewhere than {only_from}:\n  " + "\n  ".join(sorted(set(elsewhere))))
 
     if licenses:
         write_licenses(licenses, app, copied)

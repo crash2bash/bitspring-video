@@ -541,23 +541,31 @@ in Finder's "Open With":
 scripts/bundle-macos.sh        # makes target/bundle/BitSpring Video.app
 ```
 
-Homebrew's FFmpeg includes GPL parts (x264, x265 and other encoders), so an app built with it
-is for your own machine. The app to give to others is built with an FFmpeg of our own: LGPL
-parts only, decoders only (and PNG, for saving a frame), with dav1d for AV1, VideoToolbox, and
-no TLS, since the player opens files and plain http on this machine alone:
+Homebrew's libraries are for your own machine: its FFmpeg includes GPL parts (x264, x265
+and other encoders), and its bottles are built for the macOS it runs on, newer than the one
+the app asks for. The app to give to others is built with libraries of our own, from each
+project's source archive, for Apple silicon and macOS 26: FFmpeg with LGPL parts only,
+decoders only (and PNG, for saving a frame), with dav1d for AV1, VideoToolbox, and no TLS,
+since the player opens files and plain http on this machine alone; libplacebo with glslang,
+Little CMS and the Vulkan loader; libass with FreeType, FriBidi and HarfBuzz; and ncnn.
+MoltenVK alone stays Homebrew's, whose bottle is built for macOS 12:
 
 ```
-scripts/build-ffmpeg-macos.sh  # FFmpeg 9.1 into target/ffmpeg-macos/prefix ($BSV_FFMPEG_HOME)
-scripts/bundle-macos.sh        # takes it from there by itself, or from $BSV_FFMPEG
+scripts/build-libraries-macos.sh   # into target/macos-libs/prefix ($BSV_MAC_LIBS_HOME)
+scripts/bundle-macos.sh            # takes them from there by itself, or from $BSV_MAC_LIBS
 ```
 
-`cargo build` takes it when told where it is, `BSV_FFMPEG=$PWD/target/ffmpeg-macos/prefix
-cargo build --release`, and Homebrew's otherwise. The bundle script stops if the player was
-linked with another FFmpeg than the one named, or if the bundled one says it is not under the
-LGPL, and writes the licence of every library in it into `Contents/Resources/Licenses.txt`,
-with where FFmpeg's source is and how it was configured. The other libraries are taken from
-Homebrew as installed. The app is signed without a certificate, which macOS accepts on the Mac
-that built it.
+The build needs no more than Xcode's command line tools and Homebrew's pkgconf, python (3.10
+or later) and molten-vk; meson, ninja and cmake are fetched from PyPI into
+`target/macos-libs/tools`. `cargo build` takes the
+libraries when told where they are, `BSV_MAC_LIBS=$PWD/target/macos-libs/prefix cargo build
+--release`, and Homebrew's otherwise. The bundle script stops if the player was linked with
+any library from elsewhere, if the bundled FFmpeg says it is not under the LGPL, and writes
+the licence of every library in it into `Contents/Resources/Licenses.txt`, with where each
+one's source is (and how FFmpeg was configured). The LGPL asks for that source to go with
+every copy given out: `scripts/build-libraries-macos.sh --sources <file.tar>` packs the
+archives and the scripts that built them into one file, to be published beside each release.
+The app is signed without a certificate, which macOS accepts on the Mac that built it.
 
 ## Building (Windows)
 
