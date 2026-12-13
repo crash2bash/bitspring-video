@@ -7,6 +7,21 @@
 
 use crate::Error;
 
+/// What became of a display asked to go back to the rate it was found at.
+#[derive(Debug)]
+pub enum Restored {
+    /// It had not been changed.
+    Untouched,
+    /// It is back.
+    Back,
+    /// Someone else has put it in another mode since (the system's settings), or it is
+    /// gone: that choice is theirs, and nothing of ours is left to undo.
+    Left,
+    /// It would not go: it is still at the rate it was changed to, and the next call
+    /// asks it again.
+    Failed(Error),
+}
+
 /// The rates one display can run at without changing anything else, and the means to
 /// change to one of them. Dropped, it puts the display back as it found it.
 pub struct RateSwitch {
@@ -58,6 +73,33 @@ impl RateSwitch {
         self.now
     }
 
+    /// What the system calls the mode that has `rate` at the display's present size: a
+    /// number of its own for each size, scaling and rate. `None` for a rate it has not.
+    pub fn mode(&self, rate: f64) -> Option<i64> {
+        #[cfg(target_os = "macos")]
+        {
+            self.system.id_of(rate)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = rate;
+            None
+        }
+    }
+
+    /// Whether the display is still in the mode it was last changed to here. It is not
+    /// once someone else has put it in another (the system's settings), or it is gone.
+    pub fn still_ours(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            self.now.is_some() && self.system.in_our_mode()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+    }
+
     /// Run the display at `rate`, one of [`rates`](Self::rates). Returns the rate it then
     /// really runs at, as far as the system can tell: a mode is not always what it is
     /// called.
@@ -75,21 +117,29 @@ impl RateSwitch {
         }
     }
 
-    /// Put the display back at the rate it was found at. Returns whether it had been
-    /// changed.
-    pub fn restore(&mut self) -> bool {
-        let changed = self.now.take().is_some();
-        #[cfg(target_os = "macos")]
-        if changed {
-            self.system.restore();
+    /// Put the display back at the rate it was found at, and say what came of it. Only
+    /// a display that is back, or is no longer ours to put back, counts as unchanged
+    /// afterwards: one that would not go is still [`now`](Self::now) at the film's rate.
+    pub fn restore(&mut self) -> Restored {
+        if self.now.is_none() {
+            return Restored::Untouched;
         }
-        changed
+        #[cfg(target_os = "macos")]
+        let outcome = self.system.restore();
+        #[cfg(not(target_os = "macos"))]
+        let outcome = Restored::Back;
+        if !matches!(outcome, Restored::Failed(_)) {
+            self.now = None;
+        }
+        outcome
     }
 }
 
 impl Drop for RateSwitch {
     fn drop(&mut self) {
-        self.restore();
+        // One that will not go back even now is the system's to put right, which it does
+        // when this program ends.
+        let _ = self.restore();
     }
 }
 
@@ -98,6 +148,7 @@ mod mac {
     use std::ffi::c_void;
     use std::ptr;
 
+    use super::Restored;
     use crate::Error;
 
     type CfRef = *const c_void;
@@ -277,10 +328,35 @@ mod mac {
             self.modes.iter().map(|(rate, _)| *rate).collect()
         }
 
+        fn mode_of(&self, rate: f64) -> Option<Mode> {
+            let found = self.modes.iter().find(|(r, _)| (r - rate).abs() < 0.0005);
+            found.map(|&(_, mode)| mode)
+        }
+
+        pub fn id_of(&self, rate: f64) -> Option<i64> {
+            // SAFETY: the mode is one of ours, retained.
+            self.mode_of(rate)
+                .map(|mode| i64::from(unsafe { CGDisplayModeGetIODisplayModeID(mode) }))
+        }
+
+        /// Whether the display is in the mode it was last put in here.
+        pub fn in_our_mode(&self) -> bool {
+            let Some(set) = self.set else { return false };
+            // SAFETY: the mode copied is released again here.
+            unsafe {
+                let now = CGDisplayCopyDisplayMode(self.display);
+                if now.is_null() {
+                    return false;
+                }
+                let id = CGDisplayModeGetIODisplayModeID(now);
+                CGDisplayModeRelease(now);
+                id == set
+            }
+        }
+
         /// Put the display in the mode that has `rate`, and say what it then runs at.
         pub fn set(&mut self, rate: f64) -> Result<f64, Error> {
-            let Some(&(_, mode)) = self.modes.iter().find(|(r, _)| (r - rate).abs() < 0.0005)
-            else {
+            let Some(mode) = self.mode_of(rate) else {
                 return Err(Error::Os(format!("the display has no mode at {rate} Hz")));
             };
             self.configure(mode)?;
@@ -290,24 +366,23 @@ mod mac {
         }
 
         /// Back to the mode it was found in, unless it has been put in another since by
-        /// someone else (the system's settings): that choice is theirs, and is left.
-        pub fn restore(&mut self) {
-            let Some(set) = self.set.take() else { return };
-            // SAFETY: the mode copied is released again here.
-            let still_ours = unsafe {
-                let now = CGDisplayCopyDisplayMode(self.display);
-                if now.is_null() {
-                    false
-                } else {
-                    let id = CGDisplayModeGetIODisplayModeID(now);
-                    CGDisplayModeRelease(now);
-                    id == set
+        /// someone else (the system's settings): that choice is theirs, and is left. The
+        /// mode we set is forgotten only once the display is out of it.
+        pub fn restore(&mut self) -> Restored {
+            if self.set.is_none() {
+                return Restored::Untouched;
+            }
+            let still_ours = self.in_our_mode();
+            if !still_ours {
+                self.set = None;
+                return Restored::Left;
+            }
+            match self.configure(self.usual) {
+                Ok(()) => {
+                    self.set = None;
+                    Restored::Back
                 }
-            };
-            if still_ours {
-                // Nothing to be done about a display that will not go back, or that has
-                // been unplugged: the system puts it right when this program ends.
-                let _ = self.configure(self.usual);
+                Err(e) => Restored::Failed(e),
             }
         }
 
@@ -342,7 +417,7 @@ mod mac {
 
     impl Drop for Modes {
         fn drop(&mut self) {
-            self.restore();
+            let _ = self.restore();
             // SAFETY: each was retained (or copied) in `read`, and is released once.
             unsafe {
                 for (_, mode) in self.modes.drain(..) {

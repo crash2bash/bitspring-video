@@ -358,6 +358,9 @@ struct SettingsState {
     /// What the display itself reports.
     reported_peak: f32,
     quality: String,
+    /// What the film playing is drawn at, when that is less than `quality`: the GPU kept
+    /// missing refreshes of the display at what was asked for.
+    quality_now: Option<&'static str>,
     /// "off", "faithful", "restoring".
     upscaling: String,
     /// "off", "fast", "neural"; and which of the last two this program can do at all.
@@ -505,6 +508,8 @@ struct SignalState {
     passthrough: bool,
     /// The picture on screen was doubled by the neural network before being fitted to the window.
     upscaled: bool,
+    /// The network was switched off for this video: the graphics card did not keep up with it.
+    upscaling_slow: bool,
     /// The video is interlaced, and its fields are made whole before they are shown.
     interlaced: bool,
     /// Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
@@ -571,9 +576,6 @@ pub struct Playing<'a> {
     pub level_gain: Option<f64>,
     pub level_measuring: bool,
     pub sleep: Option<crate::sleep::SleepState>,
-    /// The film stands still only until the display has changed its refresh rate, and
-    /// plays on by itself: to the interface it is playing.
-    pub held_for_display: bool,
 }
 
 /// Everything [`State::new`] draws on.
@@ -615,10 +617,11 @@ impl State {
             devices,
             sharing,
         } = view;
-        let settings = SettingsState {
+        let mut settings = SettingsState {
             display_peak: prefs.display_peak,
             reported_peak,
             quality: prefs.quality.clone(),
+            quality_now: None,
             upscaling: prefs.upscaling.clone(),
             interpolation: prefs.interpolation.clone(),
             interpolations: [
@@ -699,7 +702,6 @@ impl State {
             level_gain,
             level_measuring,
             sleep,
-            held_for_display,
         }) = playing
         else {
             return State {
@@ -745,6 +747,8 @@ impl State {
                 sharing,
             };
         };
+        // Said in the settings beside what was chosen, for as long as this film plays so.
+        settings.quality_now = status.eased.map(playback::quality_name);
 
         let video = status.info.as_ref().map(|info| VideoState {
             codec: info.codec.clone(),
@@ -794,6 +798,7 @@ impl State {
                 output_peak: stats.output_nits.1,
                 passthrough: output.passthrough && transfer != Transfer::Sdr,
                 upscaled: stats.upscaled,
+                upscaling_slow: status.upscaling_slow,
                 interlaced: stats.interlaced,
                 in_between: match status.in_between {
                     playback::InBetween::Off => "off",
@@ -828,7 +833,7 @@ impl State {
             // Whole tenths: the interface is only told when the time it shows could change.
             position: (status.position * 10.0).floor() / 10.0,
             duration: status.info.as_ref().map_or(0.0, |i| i.duration),
-            paused: status.paused && !held_for_display,
+            paused: status.paused,
             ended: status.ended,
             waiting: status.waiting,
             resumed_from,

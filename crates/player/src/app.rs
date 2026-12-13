@@ -27,7 +27,7 @@ use crate::launch::Settings;
 use crate::playback::{self, Command, Opened, Options, Picture, Player};
 use crate::prefs::{self, Preferences};
 use crate::queue::{Arrived, Queue};
-use crate::refresh::{Held, Matching, Wanted};
+use crate::refresh::{self, Held, Matching, Notice, Wanted};
 use crate::report;
 use crate::sidecars;
 use crate::steps;
@@ -42,9 +42,9 @@ const INTERFACE_REFRESH: Duration = Duration::from_millis(100);
 /// How long the window has to have filled the screen before the display's rate is changed
 /// for the film: the system is still moving the window there until then.
 const FULL_SCREEN_SETTLED: Duration = Duration::from_millis(1200);
-/// How long the player is given to pause before the display is changed regardless: a few
-/// pictures' time.
-const PAUSED_WITHIN: Duration = Duration::from_millis(250);
+/// How long the player is given to hold the film before the display is changed
+/// regardless: a few pictures' time.
+const HELD_WITHIN: Duration = Duration::from_millis(250);
 
 /// One file being played.
 struct Session {
@@ -128,7 +128,7 @@ struct Running {
     full_screen_since: Option<Instant>,
     /// The display was just changed: it is to be asked about again at once.
     display_stale: bool,
-    /// The film is paused while the display changes its rate.
+    /// The film is held while the display changes its rate: since when, for letting it go.
     held_for_display: Option<Held>,
 }
 
@@ -150,6 +150,12 @@ struct App {
 }
 
 pub fn run(settings: Settings) -> Result<(), String> {
+    for path in Preferences::own_upscalers(&settings.preferences) {
+        eprintln!(
+            "[info] the upscaler's weights are those of {}",
+            path.display()
+        );
+    }
     ui::prepare();
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     let proxy = event_loop.create_proxy();
@@ -578,9 +584,6 @@ impl Running {
                     .map(|t| t.language.clone())
                     .unwrap_or_default();
             }
-            // A film held while the display changes its rate looks as if it played, and
-            // would play on by itself: asked to pause, it is left paused as it is.
-            Command::TogglePause if self.held_for_display.take().is_some() => return,
             // Kept for the files after this one, until the player is closed.
             Command::SetSpeed(speed) => {
                 self.speed = speed.clamp(playback::MIN_SPEED, playback::MAX_SPEED);
@@ -642,11 +645,13 @@ impl Running {
             if matches!(status.in_between, Off | On) {
                 return Wanted::Usual;
             }
-            return Wanted::Rate(info.fps);
+            return Wanted::Rate(refresh::shown(info.fps, status.speed, false));
         }
-        // With a frame made between every two, twice as many pictures are shown.
+        // What the display is to suit is the pictures shown: the film's frames at the
+        // speed it is played at, and twice as many with a frame made between every two.
+        // A change of speed is a change of this, and is decided for anew.
         let doubled = status.in_between == playback::InBetween::On;
-        Wanted::Rate(if doubled { info.fps * 2.0 } else { info.fps })
+        Wanted::Rate(refresh::shown(info.fps, status.speed, doubled))
     }
 
     /// Keep the display's refresh rate in step with the film, or put it back.
@@ -664,14 +669,31 @@ impl Running {
         self.release();
     }
 
-    /// What is done just before the display changes its rate: the player is told, and a
-    /// film that is playing is paused. The screen is dark while it changes, and a film
-    /// that played on would be heard and not seen, and would then hurry its pictures to
-    /// catch up with the sound. One that is paused already is left as it is, to stay so
-    /// afterwards.
-    fn hold<'a>(session: &'a Option<Session>, held: &'a mut Option<Held>) -> impl FnMut() + 'a {
-        move || {
+    /// What is done just before the display changes its rate: the player is told, and the
+    /// film is held. The screen is dark while it changes, and a film that played on would
+    /// be heard and not seen, and would then hurry its pictures to catch up with the
+    /// sound. The hold is the player's own and no pause (`Command::HoldForDisplay`): a
+    /// film that is paused stays paused through it and after, whenever the pause was
+    /// asked for, so nothing has to be known here of whether it is.
+    ///
+    /// Told that the change did not happen after all, a film held for it a moment ago is
+    /// let go at once; one that was held already, for a change that did happen, waits
+    /// that out.
+    fn hold<'a>(
+        session: &'a Option<Session>,
+        held: &'a mut Option<Held>,
+    ) -> impl FnMut(Notice) + 'a {
+        // Whether the film was held for the change last told of.
+        let mut for_this = false;
+        move |notice| {
             let Some(session) = session else { return };
+            if notice == Notice::Unchanged {
+                if std::mem::take(&mut for_this) && held.take().is_some() {
+                    session.player.send(Command::HoldForDisplay(false));
+                }
+                return;
+            }
+            for_this = false;
             session.player.display_changing();
             // Changing again while held for the last change: the wait starts over.
             if let Some(held) = held {
@@ -679,24 +701,25 @@ impl Running {
                 return;
             }
             let status = session.player.status();
-            if status.paused || status.ended || status.error.is_some() {
+            if status.ended || status.error.is_some() {
                 return;
             }
-            session.player.send(Command::TogglePause);
+            session.player.send(Command::HoldForDisplay(true));
             *held = Some(Held::new(Instant::now()));
-            // Not on with the change until the film stands still: the player hears of the
-            // pause between two pictures, and a picture caught by the change is not over
-            // until the display is back, the sound playing on meanwhile (0.7 s of it, as
+            for_this = true;
+            // Not on with the change until the film is held: the player hears of it
+            // between two pictures, and a picture caught by the change is not over until
+            // the display is back, the sound playing on meanwhile (0.7 s of it, as
             // measured).
             let asked = Instant::now();
-            while !session.player.status().paused && asked.elapsed() < PAUSED_WITHIN {
+            while !session.player.status().held && asked.elapsed() < HELD_WITHIN {
                 std::thread::sleep(Duration::from_millis(2));
             }
         }
     }
 
-    /// Let a film held for the display play on, once the display has had its time to come
-    /// back. If it has been set playing by hand meanwhile, that stands.
+    /// Let a film held for the display go, once the display has had its time to come
+    /// back: it plays on, unless the user has it paused.
     fn release(&mut self) {
         let Some(held) = &mut self.held_for_display else {
             return;
@@ -708,21 +731,21 @@ impl Running {
         let Some(waited) = held.plays_on(Instant::now()) else {
             return;
         };
+        session.player.send(Command::HoldForDisplay(false));
         let status = session.player.status();
-        if status.paused {
-            session.player.send(Command::TogglePause);
+        if !status.paused && !status.ended {
+            println!(
+                "Refresh: the film waited {:.1} s for the display (position {:.3} s)",
+                waited.as_secs_f64(),
+                status.position
+            );
         }
-        println!(
-            "Refresh: the film waited {:.1} s for the display (position {:.3} s)",
-            waited.as_secs_f64(),
-            status.position
-        );
         self.held_for_display = None;
     }
 
     /// The display as the user has it, whatever plays: the window is closing.
     fn restore_refresh(&mut self) {
-        if let Some(line) = self.matching.put_back(&mut || {}) {
+        if let Some(line) = self.matching.put_back(&mut |_| {}) {
             println!("Refresh: {line}");
         }
     }
@@ -752,6 +775,11 @@ impl Running {
     fn set_preference(&mut self, key: &str, value: &str) {
         self.saved.set(key, value);
         if !self.prefs.set(key, value) {
+            // The quality chosen once more is asked for once more: a film drawn at less,
+            // since the GPU fell behind, goes back to what was chosen.
+            if key == "quality" {
+                self.send(Command::SetQuality(self.quality));
+            }
             return;
         }
         if key == "soundDevice" {
@@ -1106,9 +1134,10 @@ impl Running {
                 session.player.send(Command::SetFade(sleep.fade));
                 self.sent_fade = sleep.fade;
             }
-            // A film held for the display is paused already: it is left so.
-            if sleep.pause && self.held_for_display.take().is_none() {
-                session.player.send(Command::TogglePause);
+            if sleep.pause {
+                // Not the key that pauses and plays: if the user has just paused, and that
+                // is not known here yet, a second press would set the film playing.
+                session.player.send(Command::Pause);
                 let line = "Sleep:   the time is up: paused".to_string();
                 println!("{line}");
             }
@@ -1132,7 +1161,6 @@ impl Running {
                         .filter(|_| self.prefs.level_loudness),
                     level_measuring: self.prefs.level_loudness && session.leveller.measuring(),
                     sleep: self.sleep.state(status.position, length),
-                    held_for_display: self.held_for_display.is_some(),
                 }),
                 display: &shown,
                 reported_peak: self.display.luminance.peak_nits,
@@ -1397,7 +1425,7 @@ impl App {
             return;
         };
         let status = session.player.status();
-        if !self.settings.diagnostics || status.paused || status.ended || status.info.is_none() {
+        if !self.settings.diagnostics || status.stands() || status.ended || status.info.is_none() {
             session.clock_origin = None;
             return;
         }
@@ -1408,14 +1436,22 @@ impl App {
             Some((since, from, speed)) => {
                 let drift = (status.position - from) - since.elapsed().as_secs_f64() * speed;
                 println!(
-                    "Clock:   {:.3} s, {:+.1} ms against the system clock, {} pictures a second, each takes the GPU {:.1} ms, {} refreshes missed{}{}{}{}",
+                    "Clock:   {:.3} s, {:+.1} ms against the system clock, {} pictures a second, each takes the GPU {:.1} ms, {} refreshes missed{}{}{}{}{}",
                     status.position,
                     drift * 1000.0,
                     status.pictures,
                     status.picture_gpu_ms,
                     status.late,
+                    match status.eased {
+                        Some(quality) => {
+                            format!(", drawn at \"{}\"", playback::quality_name(quality))
+                        }
+                        None => String::new(),
+                    },
                     if status.stats.upscaled {
                         ", upscaled"
+                    } else if status.upscaling_slow {
+                        ", upscaling given up: the GPU does not keep up"
                     } else {
                         ""
                     },
@@ -1449,13 +1485,9 @@ impl App {
         }
         let changed = without_live_state(&display) != without_live_state(&r.display);
         r.display = display;
-        let undone = {
-            let mut before = Running::hold(&r.session, &mut r.held_for_display);
-            r.matching.check(&r.display, &mut before)
-        };
-        if let Some(line) = undone {
+        // A mode refused here is left at the next look at what the film wants.
+        if let Some(line) = r.matching.check(&r.display) {
             println!("Refresh: {line}");
-            r.display_stale = true;
         }
         if changed {
             let shown = r.shown_display();

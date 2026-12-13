@@ -45,8 +45,19 @@ Early. What works today, on the Mac:
   from one rate to another directly when a film of another rate follows. The change is made
   for this program alone, so the system undoes it even if the player is killed
   (`crates/display/src/modes.rs`). Only the rate changes: size, scaling and HDR stay, and a
-  mode that turns out not to run at the rate it is called by, or takes HDR away, is left
-  again and not tried twice. `--displays` says what each display would be run at; a line
+  mode that turns out not to run at the rate it is called by, takes HDR away or will not be
+  changed to is not used again, by that film or any other, while the display's other modes
+  still are: with 100 Hz gone a film at 25 frames gets 50. What the display is made to suit
+  is the pictures shown, the film's frames at the speed it is played at: film at 24 a
+  quarter faster is 30 pictures a second, and a change of speed is decided for again. A
+  display that will not go back to its own rate is not said to be back: it is asked again
+  after two seconds and then twice as long each time, the film stopped for each asking and
+  let go at once when nothing came of it. One that the system's settings have put in
+  another mode meanwhile is left as they have it for as long as the same film plays at the
+  same speed, and HDR that changed with their mode is not held against ours. A mode is
+  remembered by the system's own number for it, so one refused at one size says nothing of
+  the same rate at another (all of this has tests, with a display stood in for, and has
+  not been seen to happen). `--displays` says what each display would be run at; a line
   beginning `Refresh:` says what was done as a film plays. Seen on a 4K monitor at 120 Hz
   (PG32UCDP): a film at 50 frames sent it to 100 Hz, two refreshes a picture, and back to
   120 at the end, on leaving full screen and on quitting; a film at 23.976 left it alone,
@@ -54,12 +65,15 @@ Early. What works today, on the Mac:
   macOS offers only its whole rates (the mode it calls 24 Hz was measured at 24.000), so
   there film at 23.976 still gets its sixth refresh every forty seconds. Not yet seen: a
   television, where macOS does offer those rates; the Mac's own screen. The screen is dark
-  for a second or so as it changes, and the film waits for it: a film that is playing is
-  paused, picture and sound, just before the change, and plays on two seconds after the
-  system has made it (0.8 s there), 2.8 s in all, from the picture it stopped at. That goes
-  for the way back too, when the window leaves full screen as the film plays. A film that
-  was paused already stays paused, and one paused by hand during the wait stays so as
-  well; to the interface a film that waits is playing. The two seconds are a guess at how
+  for a second or so as it changes, and the film waits for it: it is held, picture and
+  sound, just before the change, and let go two seconds after the system has made it (0.8 s
+  there), 2.8 s in all, to play on from the picture it stopped at. That goes for the way
+  back too, when the window leaves full screen as the film plays. The hold is the player's
+  own and no pause (`crates/player/src/standing.rs`): the film stands while it is paused or
+  held, and what the user asked for is what it does once let go. One that was paused
+  already stays paused, one paused during the wait stays so, by the key, a step of one
+  picture or the sleep timer, and one set playing during the wait plays when the display
+  is back. The two seconds are a guess at how
   long a display stays dark, which the Mac cannot be asked: right for that monitor, perhaps
   short for a television
 - A paused picture is one picture: paused where two share a refresh, the one due for most
@@ -74,7 +88,12 @@ Early. What works today, on the Mac:
   keyframe in a 4K HEVC film: 0.2 s where it took 0.5
 - A GPU that misses a refresh for every picture (more than one refresh in twenty, for six
   seconds running) is asked for less: the film goes on at "balanced", then "fast", and the
-  player says so. A hitch changes nothing, and the next film starts at what was chosen
+  player says so, in its report and, on the Mac, in the settings beside the quality chosen.
+  A hitch changes nothing, the next film starts at what was chosen, and choosing it once
+  more there brings this film back to it. Where the upscaling network is at work it goes
+  first (see "Upscaling" below), being the dearest thing asked of the GPU, and the quality
+  is not lowered while the film is tried without it: one thing is changed at a time, so
+  that what helped is known
 - On the Mac the decoder's pictures are drawn from where it leaves them: their planes are
   given to the renderer as textures over the same memory (`crates/engine/c/vt_frames.m`), not
   copied out and sent to the GPU again. A 4K HDR film keeps half the memory it did (about
@@ -150,10 +169,66 @@ Early. What works today, on the Mac:
 - The picture's brightness, contrast and saturation, in the settings, from −100 to +100 each,
   with a way back to the picture as made; applied by libplacebo as it draws, to SDR and HDR
   alike, at once and while paused
-- Upscaling by a small neural network ([ArtCNN](https://github.com/Artoriuz/ArtCNN)), off until
-  switched on in settings: a picture smaller than the window is doubled before it is fitted
-  there, either as it is or with what compression left taken away. The signal panel says when
-  it is at work. Tried on SDR and HDR10 at 1080p
+- Upscaling by a small neural network of the player's own, on from the start on the Mac and
+  off until switched on in settings on Windows (where its shaders take twenty seconds to
+  compile the first time, and it has not been judged on a real graphics card): a picture
+  smaller than the window is doubled before it is fitted there, either as it is or with what
+  compression left taken away. The signal panel says when it is at work. The network has the
+  size and shape of [ArtCNN](https://github.com/Artoriuz/ArtCNN)'s small one (C4F16: twelve
+  thousand numbers, at work on luma alone) and is run as that one is; its weights are ours,
+  trained on film where ArtCNN's are trained on drawings (`scripts/upscale-train`: frames of
+  Tears of Steel and Sintel and of six clips in the public domain, made smaller twelve ways
+  and, for the restoring network, put through x264, x265 and SVT-AV1; four in five of them
+  first made softer than their size allows, as a film's picture is that was shot or finished
+  smaller than its file). Measured with `scripts/upscale-check.sh`, as PSNR of luma and VMAF
+  (an M4 Max, 2026-12-12), on twenty frames of the AOM test clips that had no part in the
+  making and were looked at once, when the weights were done: a picture doubled (540p back to
+  1080p, as 1080p is on a 4K screen) 39.03 dB and 94.4, against 38.44 and 93.7 with ArtCNN's
+  weights and 37.43 and 87.5 for Lanczos; a picture made a third larger (as 1080p is on a
+  2560x1440 or a laptop's screen), where the doubled picture is brought down again, 44.57 dB
+  and 97.8, against 43.81 and 97.4, and 42.86 and 94.2; a low-bitrate file (x264, crf 30)
+  with the restoring network 33.21 dB and 70.5, against 33.06 and 69.6 with ArtCNN's
+  restoring weights, and 32.93 and 63.6. Frame by frame ours is ahead of ArtCNN's by both
+  measures on all twenty when doubling; a third larger, on all twenty by PSNR and eighteen
+  by VMAF; and on nineteen by each in the third case. The
+  thirty-eight frames of other films that the making was steered by (what to train on, and
+  how crisply the networks draw: one trained to the truth alone is nearer to it by PSNR and
+  lower by VMAF than ArtCNN's) say the same: doubled, 40.64 dB and 96.2 against 40.01 and
+  95.3; a third larger, 45.81 dB and 98.5 against 45.25 and 98.0; the low-bitrate file,
+  34.11 dB and 71.5 against 33.89 and 70.4. The weights of the day before, trained on
+  pictures sharp to the pixel alone, were ahead on twenty of those frames and, on eighteen
+  fetched afterwards, behind ArtCNN's by half a decibel where the picture is a third larger
+  and by 1 to 4 dB on three frames: soft pictures full of texture (aspen leaves, grass in
+  the wind), into which a network draws detail finer than they have. The time is that of
+  ArtCNN's small
+  network, whichever the weights: 7.2 ms a picture from 1080p to 4K, 7.9 ms to 2560x1440.
+  What the network doubled is brought down with Lanczos, unless `--render` names another
+  filter: the renderer's soft one for making pictures smaller gave VMAF 93.4 on the twenty
+  frames, less than no network at all. And it is brought down on the values the file holds,
+  not in linear light as the renderer otherwise makes a picture smaller (`--render
+  disable_linear_scaling=no` keeps that): a file's picture
+  was made from its master on those values, the network is taught to give them back, and
+  what it draws at the size of a pixel comes out wrong when averaged as light. In linear
+  light (as it was until 2026-12-12) the twenty frames gave 44.14 dB and 98.1, the
+  thirty-eight 45.19 and 98.6, and on soft pictures full of texture either network fell
+  behind Lanczos alone (the grass in the wind: 39.88 dB against 43.25, and 46.86 now).
+  Twenty of the thirty-eight as HDR10 (10 bits, PQ, made from the SDR ones) gain what SDR
+  does when doubled, 42.39 dB against 42.09 with ArtCNN's weights and 41.46 for Lanczos, and
+  were where linear light cost most: a third larger, 47.18 dB and VMAF 98.3 against 46.94
+  and 97.7 with ArtCNN's and 46.46 and 95.3 for Lanczos, where in linear light ours gave
+  43.80 and 95.6. Played on the Mac in SDR at 540p and 1080p; HDR10 was played with ArtCNN's
+  weights, not yet with ours. Shaders of one's own in a folder `upscaler` beside the settings
+  (`Film_C4F16.glsl`, `Film_C4F16_Restoring.glsl`) are taken in place of the two built in:
+  the same scripts can be run on films one has, and what comes of that is one's own to use
+  and not ours to hand out. Tried on 2026-12-12 with fifteen films and series, it gave 0.06 dB
+  on frames of two films kept back, which is nothing: a network this small is held by its size
+  and not by what it was shown. A
+  graphics card that does not keep up with the network (refreshes missed three seconds on
+  end) goes on without it for that video, and the panel says so; if that proves no smoother,
+  the network was not what held it up, and comes back. ArtCNN's small network was chosen
+  on 2026-12-11 against some twenty other ways (ArtCNN's larger and newer ones, CuNNy, Anime4K,
+  RAVU, the Mac's own scaler in VideoToolbox): none gave a better picture for its time on
+  film, and those four to six times heavier gave the same one
 - Smooth movement, off until switched on in settings (the Mac, macOS 15.4 or later): every
   refresh of the display that falls between two of the film's pictures shows the picture of
   its own moment, so a film at 24 a second moves as evenly as a display at 60 or 120 allows,
@@ -162,8 +237,9 @@ Early. What works today, on the Mac:
   picture; the renderer draws from it on the picture's own planes, so any size and depth
   goes, 4K and HDR too, at up to 60 pictures a second. No frame is added to the video's own:
   a pair that carries no movement (a cut, movement beyond following) is shown as it is.
-  Where the graphics card has no time for a picture at every refresh, one is drawn at every
-  second or third, and none once that is no longer worth it. A film that stands shows a
+  Where the graphics card has no time for a picture at every refresh, the upscaling network
+  is given up first, then one is drawn at every second or third refresh, and none once that
+  is no longer worth it; only then is the quality lowered. A film that stands shows a
   picture of its own. `scripts/motion-check.sh` measures it against a film's own pictures:
   on Tears of Steel at 1920x800 with every second picture left out, 33.6 dB of brightness
   against the truth where the picture before held gives 25.8 and the two neighbours mixed
@@ -418,8 +494,14 @@ the signal panel offers the choice, and it is remembered.
 - `crates/display`: what the display can do (EDID parser, macOS and Windows queries) and the
   policy that picks the output signal. Pure Rust, tested.
 - `crates/engine`: decoding (FFmpeg) and rendering (libplacebo over Vulkan; MoltenVK on the Mac).
-  A small C bridge in `c/`, a safe Rust API on top. `shaders/artcnn` holds the upscaler's
-  shaders as they are in ArtCNN at commit 0837e53, with its licence (MIT) beside them; `rife`
+  A small C bridge in `c/`, a safe Rust API on top. `shaders/film` holds the upscaler's two
+  shaders. Their weights are ours, under the player's licence, made by `scripts/upscale-train`
+  from frames of Tears of Steel ((CC) Blender Foundation | mango.blender.org) and Sintel
+  (© copyright Blender Foundation | durian.blender.org), both under Creative Commons
+  Attribution 3.0, and of six clips in the public domain; the network's shape and the
+  shaders' code are ArtCNN's (MIT), whose notice each file carries. `shaders/artcnn` holds
+  ArtCNN's own two as they are at commit 0837e53, with its licence beside them: the player
+  used them until 2026-12-11, and `scripts/upscale-check.sh` holds ours against them. `rife`
   holds the model that makes frames in between and the one layer of it ncnn lacks (MIT).
 - `crates/audio`: sound output and the playback clock. On Android that is the system's
   AudioTrack (`src/android.rs`), held for it by the application's `SoundOut`.
@@ -446,7 +528,9 @@ the signal panel offers the choice, and it is remembered.
   playing it, for the frames a television shows. `crates/engine/src/home.rs` is the check a
   television's side makes on an address before it connects.
 - `scripts/`: builds the application bundle and gathers its libraries; `sync-check.sh` records
-  the player's window with its sound and measures how far a flash is from its beep.
+  the player's window with its sound and measures how far a flash is from its beep;
+  `upscale-check.sh` measures what the upscaling network gives over the renderer's filters
+  and over ArtCNN's weights, and `upscale-train/` is what trained it, with a README of its own.
   `scripts/android/` builds the libraries, the core and the application for Android.
 - `assets/icon/`: the app's icon and the script that draws it; and the script that draws the
   pictures for video files and playlists, one for each format with the format's name on it. A file wears one
@@ -520,7 +604,8 @@ The first downloads the libraries' sources from their own releases, checks each 
 sum written in the script, and builds them as static libraries for 64-bit and 32-bit ARM
 (televisions mostly run 32-bit programs). FFmpeg is built without its GPL parts and without
 encoders. Everything is kept under `target/android`, or under `$BSV_ANDROID_HOME` when that is
-set. The application is built for Android 9 and later.
+set; the folder can be moved afterwards, or its disk renamed, as the libraries are read as
+lying where they are found. The application is built for Android 9 and later.
 
 `scripts/android/try.sh <file on the device>` builds, installs on whatever `adb` sees, plays
 the file and prints what the player logged (`adb logcat -s BitSpringVideo`).
