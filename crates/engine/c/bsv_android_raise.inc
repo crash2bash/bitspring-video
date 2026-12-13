@@ -427,7 +427,18 @@ static int droid_gl_draw(struct droid_gl *gl, ANativeWindow *window, AHardwareBu
         return droid_gl_no("taking the decoder's picture as a texture");
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_EXTERNAL_OES, gl->picture);
+    while (glGetError() != GL_NO_ERROR) {
+    }
     glEGLImageTargetTexture2DOES(GL_TEXTURE_EXTERNAL_OES, (GLeglImageOES) image);
+    // A picture that would not become the texture says so here, not when it is handed over:
+    // drawn anyway it would be black, or the one before, and taken for shown.
+    GLenum taken = glGetError();
+    if (taken != GL_NO_ERROR) {
+        glBindTexture(GL_TEXTURE_EXTERNAL_OES, 0);
+        eglDestroyImageKHR(gl->display, image);
+        emitf(2, "raising SDR: binding the decoder's picture as a texture failed (GL 0x%x)", (unsigned) taken);
+        return 0;
+    }
     // The picture's own edges: the window is as large as the picture, so each of its pixels
     // then lies on the middle of one of the picture's, and nothing is blended.
     float crop[4] = { (float) left / all.width, (float) top / all.height, (float) right / all.width,

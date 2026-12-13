@@ -3849,16 +3849,6 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     }
 
     float sdr_white = target->expand_white > 0 ? target->expand_white : PL_COLOR_SDR_WHITE;
-    if (expanding) {
-        // The renderer knows a frame it has drawn by its number, not by what is written in
-        // it: with another white (Windows, when the user moves SDR brightness) the pictures
-        // it keeps are drawn again.
-        if (sdr_white != g->raised_white) {
-            g->raised_white = sdr_white;
-            pl_renderer_flush_cache(g->rr);
-        }
-        raise_frames(g, &mix, sdr_white);
-    }
 
     const struct pl_frame *ref = pl_frame_mix_current(&mix);
     if (!ref)
@@ -3870,6 +3860,7 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     // map upwards, by our curve, and to leave colours as they are.
     struct pl_render_params raised;
     struct pl_color_map_params raised_map;
+    const float file_max_nits = stats->src_max_nits;
     if (expanding && !pl_color_transfer_is_hdr(ref->color.transfer)) {
         raised = *params;
         raised_map = params->color_map_params ? *params->color_map_params : pl_color_map_default_params;
@@ -3904,6 +3895,23 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
 
     struct pl_frame out;
     pl_frame_from_swapchain(&out, &surface);
+    if (params == &raised && !pl_color_space_is_hdr(&out.color)) {
+        // The system gave an SDR surface after all (it switches a frame late, or refused):
+        // the picture is drawn as it is, and nothing says it was raised.
+        params = &g->opts->params;
+        stats->expanded = 0;
+        stats->expand_nits = 0;
+        stats->src_max_nits = file_max_nits;
+    } else if (params == &raised) {
+        // The renderer knows a frame it has drawn by its number, not by what is written in
+        // it: with another white (Windows, when the user moves SDR brightness) the pictures
+        // it keeps are drawn again.
+        if (sdr_white != g->raised_white) {
+            g->raised_white = sdr_white;
+            pl_renderer_flush_cache(g->rr);
+        }
+        raise_frames(g, &mix, sdr_white);
+    }
     if (pl_color_space_is_hdr(&out.color)) {
         // The range libplacebo maps into. For passthrough it equals the source's, so nothing moves.
         out.color.hdr = signal.hdr;

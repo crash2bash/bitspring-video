@@ -197,39 +197,51 @@ static int light_of(const AVFrame *f, struct bsv_light *out)
     if (!f || f->width <= 0 || f->height <= 0 || !f->data[0])
         return 0;
     const AVPixFmtDescriptor *d = av_pix_fmt_desc_get(f->format);
-    const int unreadable = AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_PAL |
-                           AV_PIX_FMT_FLAG_BITSTREAM | AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_BAYER |
-                           AV_PIX_FMT_FLAG_BE;
+    const int unreadable = AV_PIX_FMT_FLAG_HWACCEL | AV_PIX_FMT_FLAG_PAL | AV_PIX_FMT_FLAG_BITSTREAM |
+                           AV_PIX_FMT_FLAG_FLOAT | AV_PIX_FMT_FLAG_BAYER | AV_PIX_FMT_FLAG_BE;
     if (!d || (d->flags & unreadable))
         return 0;
-    // The first component of everything that is left is luma.
-    const AVComponentDescriptor *c = &d->comp[0];
-    if (c->depth < 8 || c->depth > 16 || !f->data[c->plane])
+    // YUV is read by its luma, the first component. RGB (a lossless screen recording, say)
+    // by the brightest of its three colours, which is what the curve raises.
+    int rgb = (d->flags & AV_PIX_FMT_FLAG_RGB) != 0;
+    int comps = rgb ? 3 : 1;
+    if (d->nb_components < comps)
         return 0;
-    // Read only where every level asked for lies within its row. A few packed layouts
-    // (4:1:1 with its luma in uneven groups) are described by a step that does not hold
-    // across a row, and following it would read past the picture.
-    int last = (f->width - 1) * c->step + c->offset + (c->depth > 8 ? 2 : 1);
-    if (c->step <= 0 || last > abs(f->linesize[c->plane]))
-        return 0;
+    const AVComponentDescriptor *c = d->comp;
+    for (int k = 0; k < comps; k++) {
+        if (c[k].depth != c[0].depth || c[k].depth < 8 || c[k].depth > 16 || !f->data[c[k].plane])
+            return 0;
+        // Read only where every level asked for lies within its row. A few packed layouts
+        // (4:1:1 with its luma in uneven groups) are described by a step that does not hold
+        // across a row, and following it would read past the picture.
+        int last = (f->width - 1) * c[k].step + c[k].offset + (c[k].depth > 8 ? 2 : 1);
+        if (c[k].step <= 0 || last > abs(f->linesize[c[k].plane]))
+            return 0;
+    }
 
-    // Television levels unless the picture says it uses the whole range.
-    int full = f->color_range == AVCOL_RANGE_JPEG;
-    float black = full ? 0.0f : (float) (16 << (c->depth - 8));
-    float range = full ? (float) ((1 << c->depth) - 1) : (float) (219 << (c->depth - 8));
-    unsigned mask = (1u << c->depth) - 1;
+    // Television levels unless the picture says it uses the whole range; RGB uses the whole
+    // range unless it says otherwise.
+    int depth = c[0].depth;
+    int full = rgb ? f->color_range != AVCOL_RANGE_MPEG : f->color_range == AVCOL_RANGE_JPEG;
+    float black = full ? 0.0f : (float) (16 << (depth - 8));
+    float range = full ? (float) ((1 << depth) - 1) : (float) (219 << (depth - 8));
+    unsigned mask = (1u << depth) - 1;
 
     double sum = 0;
     int bright = 0, top = 0;
     for (int j = 0; j < LOOK_DOWN; j++) {
         int y = (int) (((int64_t) (2 * j + 1) * f->height) / (2 * LOOK_DOWN));
-        const uint8_t *row = f->data[c->plane] + (ptrdiff_t) y * f->linesize[c->plane] + c->offset;
         for (int i = 0; i < LOOK_ACROSS; i++) {
             int x = (int) (((int64_t) (2 * i + 1) * f->width) / (2 * LOOK_ACROSS));
-            const uint8_t *p = row + (ptrdiff_t) x * c->step;
-            unsigned v = c->depth <= 8 ? p[0] : (unsigned) (p[0] | (p[1] << 8));
-            v = (v >> c->shift) & mask;
-            float level = ((float) v - black) / range;
+            unsigned most = 0;
+            for (int k = 0; k < comps; k++) {
+                const uint8_t *p = f->data[c[k].plane] + (ptrdiff_t) y * f->linesize[c[k].plane] + c[k].offset +
+                                   (ptrdiff_t) x * c[k].step;
+                unsigned v = depth <= 8 ? p[0] : (unsigned) (p[0] | (p[1] << 8));
+                v = (v >> c[k].shift) & mask;
+                most = v > most ? v : most;
+            }
+            float level = ((float) most - black) / range;
             level = level < 0 ? 0 : level > 1 ? 1 : level;
             sum += level;
             bright += level >= BSV_EXPAND_KNEE;
