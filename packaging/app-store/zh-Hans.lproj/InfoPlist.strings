@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "在打开的视频旁边查找字幕、音轨和集数。";
-"NSDownloadsFolderUsageDescription" = "在打开的视频旁边查找字幕、音轨和集数。";
-"NSDesktopFolderUsageDescription" = "在打开的视频旁边查找字幕、音轨和集数。";
-"NSRemovableVolumesUsageDescription" = "在该驱动器上打开视频及其相关文件。";
-"NSNetworkVolumesUsageDescription" = "在该网络驱动器上打开视频及其相关文件。";
-"NSLocalNetworkUsageDescription" = "让电视发现此 Mac，并在您批准后从您共享的文件夹播放视频。";
+"NSDocumentsFolderUsageDescription" = "在视频所在的文件夹中查找字幕、音轨和其他剧集。";
+"NSDownloadsFolderUsageDescription" = "在视频所在的文件夹中查找字幕、音轨和其他剧集。";
+"NSDesktopFolderUsageDescription" = "在视频所在的文件夹中查找字幕、音轨和其他剧集。";
+"NSRemovableVolumesUsageDescription" = "打开此磁盘上的视频和相关文件。";
+"NSNetworkVolumesUsageDescription" = "打开此网络磁盘上的视频和相关文件。";
+"NSLocalNetworkUsageDescription" = "允许电视发现这台 Mac，并在获得你的批准后播放共享文件夹中的视频。";

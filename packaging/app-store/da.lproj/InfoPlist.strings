@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "Find undertitler, lydspor og afsnit ved siden af videoen, du åbner.";
-"NSDownloadsFolderUsageDescription" = "Find undertitler, lydspor og afsnit ved siden af videoen, du åbner.";
-"NSDesktopFolderUsageDescription" = "Find undertitler, lydspor og afsnit ved siden af videoen, du åbner.";
-"NSRemovableVolumesUsageDescription" = "Åbn videoer og deres relaterede filer på denne enhed.";
-"NSNetworkVolumesUsageDescription" = "Åbn videoer og deres relaterede filer på dette netværksenhed.";
-"NSLocalNetworkUsageDescription" = "Lad din TV finde denne Mac og spille videoer fra mappene, du deler, efter du har godkendt TV’en.";
+"NSDocumentsFolderUsageDescription" = "Find undertekster, lydspor og afsnit i samme mappe som videoen.";
+"NSDownloadsFolderUsageDescription" = "Find undertekster, lydspor og afsnit i samme mappe som videoen.";
+"NSDesktopFolderUsageDescription" = "Find undertekster, lydspor og afsnit i samme mappe som videoen.";
+"NSRemovableVolumesUsageDescription" = "Åbn videoer og tilhørende filer på dette drev.";
+"NSNetworkVolumesUsageDescription" = "Åbn videoer og tilhørende filer på dette netværksdrev.";
+"NSLocalNetworkUsageDescription" = "Dit tv kan finde denne Mac og med din tilladelse afspille videoer fra delte mapper.";

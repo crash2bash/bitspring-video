@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Video는 \" {0} \" 폴더에 접근하여 자막, 오디오 트랙 및 에피소드를 찾기 위해 필요합니다. 부모 폴더를 허용하면 그 폴더 내 모든 하위 폴더도 포함됩니다.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "자막, 오디오 트랙, 다른 에피소드를 찾으려면 ‘{0}’ 폴더에 대한 접근을 허용하세요.\n‘취소’를 선택하면 선택한 파일만 재생합니다.",
   "Allow": "허용",
   "Choose what to add to the list": "플레이리스트에 추가할 파일을 선택하세요",
   "Choose a video, several, or a folder of them": "비디오 또는 폴더를 선택하세요",
@@ -12,7 +12,7 @@
   "Save": "저장",
   "Privacy Policy": "개인정보 처리방침",
   "Third-Party Licenses": "타사 라이선스",
-  "Support on GitHub…": "GitHub에서 지원 확인...",
+  "Support…": "지원…",
   "Chapter {0}": "챕터 {0}",
   "Night sound on": "야간 모드 켜기",
   "Night sound off": "야간 모드 끄기",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "비트스프링 비디오 정보",
   "Services": "서비스",
   "Open a video before adding subtitles.": "비디오를 열어 서브타이틀을 추가하세요.",
-  "Open a video before adding an audio track.": "비디오를 열어 오디오 트랙을 추가하세요."
+  "Open a video before adding an audio track.": "비디오를 열어 오디오 트랙을 추가하세요.",
+  "File": "파일"
 }

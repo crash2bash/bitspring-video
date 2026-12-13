@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Video heeft toegang nodig tot de map “{0}” om onderwerpen, audio- en afspeltracks te vinden. U kunt een ouder map kiezen om alle onderliggende mappen te inclusief te maken.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Sta toegang tot ‘{0}’ toe om ondertitels, audiosporen\nen afleveringen te vinden.\nKlik op ‘Annuleer’ om alleen het geselecteerde\nbestand af te spelen.",
   "Allow": "Toestaan",
   "Choose what to add to the list": "Kies bestanden om toe te voegen aan de afspeellijst",
   "Choose a video, several, or a folder of them": "Kies video's of een map",
@@ -12,7 +12,7 @@
   "Save": "Opslaan",
   "Privacy Policy": "Privacybeleid",
   "Third-Party Licenses": "Licenties van derden",
-  "Support on GitHub…": "Ondersteuning op GitHub…",
+  "Support…": "Ondersteuning…",
   "Chapter {0}": "Hoofdstuk {0}",
   "Night sound on": "Nachtmode ingeschakeld",
   "Night sound off": "Nachtmode uitgeschakeld",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "Over BitSpring Video",
   "Services": "Diensten",
   "Open a video before adding subtitles.": "Open een video voor het toevoegen van ondertitels.",
-  "Open a video before adding an audio track.": "Open een video voor het toevoegen van een audio track."
+  "Open a video before adding an audio track.": "Open een video voor het toevoegen van een audio track.",
+  "File": "Archief"
 }

@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "Zoek subtitels, geluidspaden en afleveringen naast de video die je opent.";
-"NSDownloadsFolderUsageDescription" = "Zoek subtitels, geluidspaden en afleveringen naast de video die je opent.";
-"NSDesktopFolderUsageDescription" = "Zoek subtitels, geluidspaden en afleveringen naast de video die je opent.";
-"NSRemovableVolumesUsageDescription" = "Open video's en hun bijbehorende bestanden op deze schijf.";
-"NSNetworkVolumesUsageDescription" = "Open video's en hun bijbehorende bestanden op deze netwerk-schijf.";
-"NSLocalNetworkUsageDescription" = "Laat je tv dit Mac vinden en video's afspelen uit de mappen die je deelt, na dat je de tv goedgekeurd hebt.";
+"NSDocumentsFolderUsageDescription" = "Zoek ondertitels, audiosporen en afleveringen in de map van de video.";
+"NSDownloadsFolderUsageDescription" = "Zoek ondertitels, audiosporen en afleveringen in de map van de video.";
+"NSDesktopFolderUsageDescription" = "Zoek ondertitels, audiosporen en afleveringen in de map van de video.";
+"NSRemovableVolumesUsageDescription" = "Open video's en bijbehorende bestanden op deze schijf.";
+"NSNetworkVolumesUsageDescription" = "Open video's en bijbehorende bestanden op deze netwerkschijf.";
+"NSLocalNetworkUsageDescription" = "Je tv kan deze Mac vinden en na je toestemming video's uit gedeelde mappen afspelen.";

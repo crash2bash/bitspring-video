@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "Το BitSpring Video χρειάζεται πρόσβαση στον φάκελο «{0}» για να βρει υπότιτλους, κομμάτια ήχου και επεισόδια. Αν επιλέξετε τον γονικό φάκελο, περιλαμβάνονται όλοι οι υποφάκελοί του.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Επιτρέψτε την πρόσβαση στον φάκελο «{0}» για εύρεση\nυποτίτλων, κομματιών ήχου και επεισοδίων.\nΕπιλέξτε «Ακύρωση» για αναπαραγωγή μόνο του\nεπιλεγμένου αρχείου.",
   "Allow": "Να επιτραπεί",
   "Choose what to add to the list": "Επιλέξτε αρχεία για τη λίστα αναπαραγωγής",
   "Choose a video, several, or a folder of them": "Επιλέξτε βίντεο ή φάκελο",
@@ -12,7 +12,7 @@
   "Save": "Αποθήκευση",
   "Privacy Policy": "Πολιτική απορρήτου",
   "Third-Party Licenses": "Άδειες τρίτων",
-  "Support on GitHub…": "Υποστήριξη στο GitHub…",
+  "Support…": "Υποστήριξη…",
   "Chapter {0}": "Κεφάλαιο {0}",
   "Night sound on": "Νύχτα ενεργοποιημένη",
   "Night sound off": "Νύχτα απενεργοποιημένη",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "Πληροφορίες για BitSpring Video",
   "Services": "Υπηρεσίες",
   "Open a video before adding subtitles.": "Ανοίξτε πρώτα ένα βίντεο για να προσθέσετε υπότιτλους.",
-  "Open a video before adding an audio track.": "Ανοίξτε πρώτα ένα βίντεο για να προσθέσετε κομμάτι ήχου."
+  "Open a video before adding an audio track.": "Ανοίξτε πρώτα ένα βίντεο για να προσθέσετε κομμάτι ήχου.",
+  "File": "Αρχείο"
 }

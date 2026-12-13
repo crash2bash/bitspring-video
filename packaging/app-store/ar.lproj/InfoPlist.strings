@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "ابحث عن الترجمات، والموسيقى، ومقاطع الفيديو بجانب الفيديو الذي تفتحه.";
-"NSDownloadsFolderUsageDescription" = "ابحث عن الترجمات، والموسيقى، ومقاطع الفيديو بجانب الفيديو الذي تفتحه.";
-"NSDesktopFolderUsageDescription" = "ابحث عن الترجمات، والموسيقى، ومقاطع الفيديو بجانب الفيديو الذي تفتحه.";
-"NSRemovableVolumesUsageDescription" = "افتح الفيديوهات وملفاتها المرتبطة على هذا القرص.";
-"NSNetworkVolumesUsageDescription" = "افتح الفيديوهات وملفاتها المرتبطة على هذا القرص الشبكي.";
-"NSLocalNetworkUsageDescription" = "أعِد لشاشة التلفاز أن تكتشف هذه Mac وتنقل الفيديوهات من المجلدات التي تشاركها بعد الموافقة على الشاشة.";
+"NSDocumentsFolderUsageDescription" = "البحث عن ملفات الترجمة والمسارات الصوتية والحلقات في مجلد الفيديو.";
+"NSDownloadsFolderUsageDescription" = "البحث عن ملفات الترجمة والمسارات الصوتية والحلقات في مجلد الفيديو.";
+"NSDesktopFolderUsageDescription" = "البحث عن ملفات الترجمة والمسارات الصوتية والحلقات في مجلد الفيديو.";
+"NSRemovableVolumesUsageDescription" = "فتح مقاطع الفيديو والملفات المرتبطة بها على قرص التخزين هذا.";
+"NSNetworkVolumesUsageDescription" = "فتح مقاطع الفيديو والملفات المرتبطة بها على قرص الشبكة هذا.";
+"NSLocalNetworkUsageDescription" = "يمكن للتلفاز اكتشاف جهاز Mac هذا وتشغيل مقاطع الفيديو من المجلدات المشتركة بعد موافقتك.";

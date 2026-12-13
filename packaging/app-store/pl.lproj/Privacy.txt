@@ -1,20 +1,20 @@
 BitSpring Video · Mac
-Polityka prywatności · 2026-12-13
+Prywatność · 2026-12-13
 
-BitSpring Video odtwarza pliki, które wybierzesz. Nie potrzebujesz konta. Odtwarzacz nie wysyła Twoich mediów, nazw plików, historii oglądania ani informacji o urządzeniu do dewelopera. Nie ma reklam, analiz ani SDK do śledzenia.
+Twój Mac
+BitSpring Video odtwarza Twoje pliki bez konta. Odtwarzacz przechowuje ustawienia, historię odtwarzania, pozycje i wybrane ścieżki lokalnie. Może zapisywać na Twoim Macu w pamięci podręcznej odciski dźwiękowe, aby znajdować pasujące czołówki. Nie wysyła tych informacji ani Twoich multimediów do dewelopera.
 
-Na tym Macu
-Player przechowuje ustawienia, nazwy plików i ścieżki, pozycje odtwarzania, wybrane trasy, miniatury oraz buforowanie odtwarzania lokalnie. Może wykonywać analizę fingerprint audio, aby zidentyfikować otwierające sekwencje i zmierzać głośność. Historia przechowuje do 500 plików i 200 list. Najstarsze wpisy są zastępowane, gdy osiągnięte są ograniczenia. macOS może wyświetlać aktualny tytuł i postęp odtwarzania w panelu „Teraz odtwarzane”.
-
-Pliki i uprawnienia
-Możesz odmówić dostępu do folderu, ale nadal oglądaj wybrany plik. Umożliwienie dostępu pomaga znaleźć bliskie podtytyry, audio i odcinki. Wersja z App Store pamięta wybrane katalogi i znaczniki dostępu dla do 200 ostatnich plików. Gdy zapiszesz ramkę, obraz pozostaje w Pictures/BitSpring Video. Listy są zapisywane w miejscu, które zaznaczyłeś.
-
-Opcjonalne udostępnianie przez TV
-Udostępnianie jest domyślnie wyłączone. Gdy jest włączone, ten Mac identyfikuje się na urządzeniach w sieci lokalnej. Po zatwierdzeniu TV, może przeglądać katalogi udostępnione i żądać plików mediów, podtytyrów, audio i prewizji. Połączenie używa autoryzacji. Media przesyłane są bez szyfrowania, dlatego używaj zaufanej sieci. Możesz zakończyć udostępnianie, usunąć katalogi lub zapomnieć o TV w panelu TV.
+Pliki i foldery
+Wersja z Mac App Store zapamiętuje Twoje decyzje dotyczące dostępu i przechowuje lokalne zakładki do zatwierdzonych folderów oraz maksymalnie 200 ostatnich plików. Możesz odmówić dostępu do folderu i obejrzeć tylko wybrany plik.
 
 Przechowywanie i usuwanie
-Ustawienia, znaczniki i informacje o parach pozostają na tym Macu, dopóki nie zostaną zmienione lub usunięte. System macOS może oczyścić buforowanie. Aby usunąć wszystkie dane lokalne, zakończ aplikację i przenieś jej kontener sandbox do kosza. W Finderze wybierz „Przejdź do folderu” i wpisz ~/Library/Containers/app.bitspring.video. To zresetuje gracz i jego uprawnienia. Oddzielne zapisane ramy, playlisty i oryginalne pliki pozostaną w miejscu, gdzie je zapiszesz.
+Historia obejmuje do 500 plików i 200 list odtwarzania. Najstarsze wpisy są zastępowane jako pierwsze. Ustawienia, uprawnienia i dane parowania z telewizorem pozostają na Macu do czasu zmiany lub usunięcia. macOS może wyczyścić pamięć podręczną. Aby usunąć dane lokalne i cofnąć dostęp do folderów w wersji z Mac App Store, zamknij BitSpring Video. W Finderze wybierz „Idź do folderu” i przenieś poniższy kontener aplikacji do Kosza. Oryginalne filmy i osobno wyeksportowane pliki pozostaną na miejscu.
+~/Library/Containers/app.bitspring.video
 
-Wsparcie
-Wykładowca nie posiada kopii danych o odtwarzaniu na serwerze. Jeśli zdecydujesz się otworzyć zgłoszenie dotyczące wsparcia, GitHub obsługuje Twoją wizytę zgodnie z własną polityką prywatności. Zgłoszenia są publiczne. Usuń informacje osobiste, ścieżki i obrazy prywatne przed ich publikowaniem.
-https://github.com/crash2bash/bitspring-video/issues
+Opcjonalne udostępnianie na telewizor
+Jeśli włączysz udostępnianie, sparowane urządzenie z Android TV, na którym działa BitSpring Video, może odczytywać multimedia z wybranych przez Ciebie folderów przez Twoją zaufaną sieć domową. Telewizor zatwierdzasz na Macu. Udostępnianie możesz wyłączyć. Pliki są przesyłane bez szyfrowania. Korzystaj z zaufanej sieci. W panelu telewizora możesz usunąć folder lub rozłączyć sparowany telewizor.
+
+Pomoc
+Zgłoszenia są publiczne. Usuń ze zrzutów ekranu i logów osobiste ścieżki plików, nazwiska i prywatne informacje.
+https://video.bitspring.app/pl/support/
+https://video.bitspring.app/pl/privacy/

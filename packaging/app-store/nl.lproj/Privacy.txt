@@ -1,20 +1,20 @@
 BitSpring Video · Mac
-Privacybeleid · 2026-12-13
+Privacy · 2026-12-13
 
-BitSpring Video speelt de bestanden die je kiest. Een account is niet nodig. De speler stuurt geen media, bestandsnamen, viewinggeschiedenis of apparaatgegevens naar de ontwikkelaar. Het bevat geen advertenties, analytics of tracking SDK's.
+Je Mac
+BitSpring Video speelt je bestanden af zonder account. De speler bewaart instellingen, afspeelgeschiedenis, posities en spoorkeuzes lokaal. Hij kan audiovingerafdrukken in een cache op je Mac bewaren om overeenkomende intro’s te vinden. Hij stuurt deze informatie en je media niet naar de ontwikkelaar.
 
-Op deze Mac
-De player slaat instellingen, bestandsnamen en paden, afspelposities, spelfouten, miniaturen en afspelcaches op. Hij kan audio-fingerprinten berekenen om openingsschermen te matchen en de luidheid te meten. De geschiedenis bevat maximaal 500 bestanden en 200 lijsten. De oudste items worden verwijderd zodra de limieten bereikt zijn. macOS toont de huidige titel en afspelprogress in 'Nu afspelen'.
+Bestanden en mappen
+De versie uit de Mac App Store onthoudt je toegangskeuzes en bewaart lokale bladwijzers voor goedgekeurde mappen en maximaal 200 recente bestanden. Je kunt toegang tot mappen weigeren en alleen het gekozen bestand bekijken.
 
-Bestanden en machtigingen
-Je kunt toegang tot de omgevende map weigeren en toch een geselecteerd bestand kunnen afspelen. Toegang verlenen helpt bij het vinden van naburige onderdelen zoals onderstellingen, audio en afleveringen. De versie van de App Store herinnert zich mapkeuzes en toegangspunten voor tot 200 recente bestanden. Wanneer je een frame opslaat, blijft het beeld in Pictures/BitSpring Video. Playlists worden opgeslagen waar je ze hebt geselecteerd.
+Bewaren en verwijderen
+De geschiedenis bevat maximaal 500 bestanden en 200 afspeellijsten. De oudste vermeldingen worden eerst vervangen. Instellingen, machtigingen en tv-koppelingen blijven op je Mac totdat je ze wijzigt of verwijdert. macOS kan de cache legen. Stop BitSpring Video om lokale gegevens te wissen en toegang tot mappen in de Mac App Store-versie in te trekken. Kies in de Finder ‘Ga naar map’ en verplaats de onderstaande appcontainer naar de prullenmand. Originele video's en apart geëxporteerde bestanden blijven behouden.
+~/Library/Containers/app.bitspring.video
 
-Delen met een tv
-Deelverdeling is standaard uitgeschakeld. Wanneer ingeschakeld is, herkent deze Mac zichzelf aan apparaten op het lokale netwerk. Zodra je een tv hebt goedgekeurd, kan het de mappen doorzoeken die je hebt gedeeld en media, onderstellingen, audio en voorbeelden aanvragen. De verbinding gebruikt authenticatie. De media worden zonder encryptie overgedragen, dus gebruik een betrouwbare netwerk. Je kunt de deling stoppen, mappen verwijderen of een tv vergeten in het televisiepaneel.
+Optioneel delen met tv
+Als je delen inschakelt, kan een gekoppelde Android TV met BitSpring Video via je vertrouwde thuisnetwerk media lezen in mappen die je kiest. Je keurt de tv goed op de Mac. Je kunt delen uitschakelen. De overdracht is niet versleuteld. Gebruik een vertrouwd netwerk. In het tv-paneel kun je een map verwijderen of een tv ontkoppelen.
 
-Opslag en verwijdering
-Instellingen, favorieten en koppelingsoverzichten blijven op deze Mac bestaan tot ze worden gewijzigd of verwijderd. macOS kan caches wissen. Om alle lokale spelergegevens te verwijderen, sluit de app af en verplaatst de sandbox-container naar de Prullenbak. In Finder kies je Ga naar map en voer ~/Library/Containers/app.bitspring.video in. Dat herstelt de speler en de machtigingen. Aangepaste frames, afspeellijsten en originele media blijven waar je ze hebt opgeslagen.
-
-Ondersteuning
-De ontwikkelaar heeft geen serverkopie van jouw afspelgegevens. Als je een ondersteuningsvraag opent, beheert GitHub de vraag volgens zijn eigen privacybeleid. Vragen zijn openbaar. Verwijder persoonlijke gegevens, paden en privéafbeeldingen voordat je ze publiceert.
-https://github.com/crash2bash/bitspring-video/issues
+Support
+Issues zijn openbaar. Verwijder persoonlijke bestandspaden, namen en privégegevens uit screenshots en logs.
+https://video.bitspring.app/nl/support/
+https://video.bitspring.app/nl/privacy/

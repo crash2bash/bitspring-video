@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "A BitSpring Video az „{0}” mappához szükséges hozzáférését, hogy a szövegkártyákat, hangvezetéseket és epizódokat találhassunk meg. Egy szülőmappát is megengedhet, hogy az összes részmappáját is tartalmazza.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Engedélyezze a hozzáférést a(z) „{0}” mappához a\nfeliratok, hangsávok és epizódok kereséséhez.\nA Mégse gombbal csak a kijelölt fájlt játssza le.",
   "Allow": "Engedélyezni",
   "Choose what to add to the list": "Válaszd ki a fájlokat a lejátszás listájához",
   "Choose a video, several, or a folder of them": "Válaszd ki a videókat vagy a mappát",
@@ -12,7 +12,7 @@
   "Save": "Mentés",
   "Privacy Policy": "Adatvédelmi tájékoztató",
   "Third-Party Licenses": "Harmadik felek licencei",
-  "Support on GitHub…": "GitHub támogatás...",
+  "Support…": "Támogatás…",
   "Chapter {0}": "Fejezet {0}",
   "Night sound on": "Éjszakai mód be",
   "Night sound off": "Éjszakai mód kikapcsolva",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "BitSpring Video rólunk",
   "Services": "Szolgáltatások",
   "Open a video before adding subtitles.": "Megnyit egy videót a szövegként való hozzáadás előtt.",
-  "Open a video before adding an audio track.": "Nyissa meg a videót, mielőtt hozzáadná az audiovezetéket."
+  "Open a video before adding an audio track.": "Nyissa meg a videót, mielőtt hozzáadná az audiovezetéket.",
+  "File": "Fájl"
 }

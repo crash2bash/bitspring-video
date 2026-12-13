@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Video a besoin d'accès au dossier « {0} » pour trouver les sous-titres, les pistes sonores et les épisodes. Vous pouvez autoriser un dossier parent afin d'inclure tous ses sous-dossiers.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Autorisez l’accès à « {0} » pour trouver les\nsous-titres, les pistes audio et les épisodes.\nCliquez sur Annuler pour lire uniquement le fichier\nsélectionné.",
   "Allow": "Autoriser",
   "Choose what to add to the list": "Sélectionnez des fichiers à ajouter à la playlist",
   "Choose a video, several, or a folder of them": "Sélectionnez des vidéos ou un dossier",
@@ -12,7 +12,7 @@
   "Save": "Enregistrer",
   "Privacy Policy": "Politique de confidentialité",
   "Third-Party Licenses": "Licences de tiers",
-  "Support on GitHub…": "Support sur GitHub…",
+  "Support…": "Assistance…",
   "Chapter {0}": "Chapitre {0}",
   "Night sound on": "Mode nuit activé",
   "Night sound off": "Mode nuit désactivé",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "À propos de BitSpring Video",
   "Services": "Services",
   "Open a video before adding subtitles.": "Ouvrez une vidéo avant d'ajouter des sous-titres.",
-  "Open a video before adding an audio track.": "Ouvrez une vidéo avant d'ajouter un canal audio."
+  "Open a video before adding an audio track.": "Ouvrez une vidéo avant d'ajouter un canal audio.",
+  "File": "Fichier"
 }

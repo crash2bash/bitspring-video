@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.",
   "Allow": "Allow",
   "Choose what to add to the list": "Choose what to add to the list",
   "Choose a video, several, or a folder of them": "Choose a video, several, or a folder of them",
@@ -12,7 +12,7 @@
   "Save": "Save",
   "Privacy Policy": "Privacy Policy",
   "Third-Party Licenses": "Third-Party Licenses",
-  "Support on GitHub…": "Support on GitHub…",
+  "Support…": "Support…",
   "Chapter {0}": "Chapter {0}",
   "Night sound on": "Night sound on",
   "Night sound off": "Night sound off",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "About BitSpring Video",
   "Services": "Services",
   "Open a video before adding subtitles.": "Open a video before adding subtitles.",
-  "Open a video before adding an audio track.": "Open a video before adding an audio track."
+  "Open a video before adding an audio track.": "Open a video before adding an audio track.",
+  "File": "File"
 }

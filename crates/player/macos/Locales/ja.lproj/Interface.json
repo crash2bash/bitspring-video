@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Videoは、「{0}」フォルダにアクセスすることで字幕、音声トラック、エピソードを検索します。親フォルダを許可することで、そのすべてのサブフォルダを含めることができます。",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "字幕、音声トラック、ほかのエピソードを検索するには「{0}」へのアクセスを許可してください。\n「キャンセル」を選ぶと、選択したファイルだけを再生します。",
   "Allow": "許可",
   "Choose what to add to the list": "プレイリストに追加するファイルを選択",
   "Choose a video, several, or a folder of them": "動画またはフォルダを選択",
@@ -12,7 +12,7 @@
   "Save": "保存",
   "Privacy Policy": "プライバシーポリシー",
   "Third-Party Licenses": "第三者ライセンス",
-  "Support on GitHub…": "GitHubでのサポート…",
+  "Support…": "サポート…",
   "Chapter {0}": "チャプター {0}",
   "Night sound on": "夜間モードオン",
   "Night sound off": "夜間モードオフ",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "BitSpring Videoについて",
   "Services": "サービス",
   "Open a video before adding subtitles.": "字幕を追加する前に動画を開く。",
-  "Open a video before adding an audio track.": "音声トラックを追加する前に、動画をまず開いてください。"
+  "Open a video before adding an audio track.": "音声トラックを追加する前に、動画をまず開いてください。",
+  "File": "ファイル"
 }

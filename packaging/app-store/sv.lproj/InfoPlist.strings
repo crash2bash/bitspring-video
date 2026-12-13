@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "Hitta underposter, ljudspår och episoder bredvid videon du öppnar.";
-"NSDownloadsFolderUsageDescription" = "Hitta underposter, ljudspår och episoder bredvid videon du öppnar.";
-"NSDesktopFolderUsageDescription" = "Hitta underposter, ljudspår och episoder bredvid videon du öppnar.";
-"NSRemovableVolumesUsageDescription" = "Öppna videor och deras kopplade filer på denna enhet.";
-"NSNetworkVolumesUsageDescription" = "Öppna videor och deras kopplade filer på detta nätverksenhet.";
-"NSLocalNetworkUsageDescription" = "Låt din TV hitta denna Mac och spela videor från mapparna du delar efter att du godkänner TV:n.";
+"NSDocumentsFolderUsageDescription" = "Sök efter undertexter, ljudspår och avsnitt i samma mapp som videon.";
+"NSDownloadsFolderUsageDescription" = "Sök efter undertexter, ljudspår och avsnitt i samma mapp som videon.";
+"NSDesktopFolderUsageDescription" = "Sök efter undertexter, ljudspår och avsnitt i samma mapp som videon.";
+"NSRemovableVolumesUsageDescription" = "Öppna videor och tillhörande filer på den här enheten.";
+"NSNetworkVolumesUsageDescription" = "Öppna videor och tillhörande filer på den här nätverksenheten.";
+"NSLocalNetworkUsageDescription" = "Din tv kan hitta den här datorn och med ditt godkännande spela upp videor från delade mappar.";

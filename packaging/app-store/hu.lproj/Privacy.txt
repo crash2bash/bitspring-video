@@ -1,20 +1,20 @@
 BitSpring Video · Mac
-Adatvédelmi tájékoztató · 2026-12-13
+Adatvédelem · 2026-12-13
 
-A BitSpring Video a választott fájlokat játsza. Nincs szükség fiókra. A lejátszó nem küldi a médiafájlt, fájlnév, nézési történelmet vagy eszközadatokat a fejlesztőnek. Nincs reklám, elemzés vagy nyomkövetés.
+A Maced
+A BitSpring Video fiók nélkül játssza le a fájljaidat. A lejátszó a beállításokat, a lejátszási előzményeket, a pozíciókat és a sávválasztásokat helyben tárolja. Az egyező főcímek megtalálásához hangujjlenyomatokat tárolhat gyorsítótárban a Maceden. Ezeket az adatokat és a médiafájljaidat nem küldi el a fejlesztőnek.
 
-Ez a Mac
-A lejátszó helyi beállításokat, fájlnévket és útvonalakat, játszásbeli pozíciókat, nyomtatási választásokat, kisnézeti képeket és játszás-ütemeket tárol. Hangfingerprint-eket számít, hogy megfelelő kezdőképekkel és hangintenzitással számoljon. A történet 500 fájlt és 200 listát tartalmaz, az elsők lecserélődnek, amikor a határok elérhetőek. A macOS a jelenlegi címet és játszásfolyamatot megjelenítheti a Most Playing ablakban.
+Fájlok és mappák
+A Mac App Store-os verzió megjegyzi a hozzáféréssel kapcsolatos döntéseidet, és helyi könyvjelzőket tárol a jóváhagyott mappákhoz, valamint legfeljebb 200 legutóbbi fájlhoz. A mappahozzáférést elutasíthatod, és csak a kiválasztott fájlt nézheted meg.
 
-Fájlok és jogosultságok
-Elvethető a környező mappához való hozzáférés, de a kiválasztott fájlt továbbá megjelenítheted. A hozzáférés engedélyezése segít a közvetlenül elérhető szöveg, hang és epizódok megtalálásában. A App Store verzió 200 legújabb fájlhoz hozzáférési pontokat és mappaválasztásokat emlékezhet. Amikor mentel egy képet, a kép marad Pictures/BitSpring Video-ben. A playlistek a megadott helyen mentődnek.
+Adatmegőrzés és törlés
+Az előzmények legfeljebb 500 fájl és 200 lejátszási lista adatait tárolják. Először a legrégebbi bejegyzések cserélődnek le. A beállítások, engedélyek és tévépárosítások módosításig vagy törlésig a Macen maradnak. A macOS törölheti a gyorsítótárat. A helyi adatok törléséhez és a mappákhoz való hozzáférés visszavonásához lépjen ki a BitSpring Video Mac App Store-ból telepített verziójából. A Finderben válassza az Ugrás mappához parancsot, majd helyezze az alábbi alkalmazástárolót a Kukába. Az eredeti videók és a külön exportált fájlok megmaradnak.
+~/Library/Containers/app.bitspring.video
 
-Opcionális tévés megosztás
-A megosztás alapértelmezés szerint kikapcsolva. Amikor engedélyezve, ez a Mac azonosítja magát a helyi hálózat eszközein. Amint megengedted egy TV-t, meg tudja nézni a megosztott mappákat és kérelmezhet fájlokat, szövegeket, hangokat és előnézeteket. A kapcsolat hitelesítéses. A média nincs kódolva, így használj biztonságos hálózatot. A megosztást leállíthatod, mappákat eltávolíthatod vagy a TV-t elfelejtheted a televíziós panelen.
-
-Megőrzés és törlés
-A beállítások, megjegyzések és párologatás-adatai maradnak ezen a Mac-en, amíg nem változnak vagy eltávolítják. A macOS eltávolíthatja a gyorsítótárakat. Az összes helyi játszási adat törléséhez zárjuk be az alkalmazást, és mozgassuk a sandbox mappát a Próba mappába. A Finderben választson „Mappához menjen” és írjon be ~/Library/Containers/app.bitspring.video. Ez visszaállítja a játszót és jogosultságait. Külön megmaradt képek, lejátszások és eredeti média maradnak azokban a helyeken, ahol őket tárolták.
+Opcionális megosztás tévével
+Ha bekapcsolod a megosztást, egy párosított Android TV, amelyen a BitSpring Video fut, a megbízható otthoni hálózatodon keresztül olvashatja az általad kiválasztott mappákban lévő médiát. A tévét a Macen hagyod jóvá. A megosztást kikapcsolhatod. A fájlátvitel nincs titkosítva. Használjon megbízható hálózatot. A tévépanelen eltávolíthat egy mappát vagy megszüntetheti a párosítást.
 
 Támogatás
-A fejlesztő nincs szerveren tárolva a játszási adataid. Ha támogatási kérdést választ, a GitHub kezeli a látogatásodat saját privátiság-irányelvei szerint. A kérdések nyilvánosak. Távolítsa el a személyes adatokat, útvonalakat és privát képeket a megosztás előtt.
-https://github.com/crash2bash/bitspring-video/issues
+A hibajegyek nyilvánosak. A képernyőképekről és a naplókból távolítsd el a személyes fájlútvonalakat, a neveket és a magánjellegű adatokat.
+https://video.bitspring.app/hu/support/
+https://video.bitspring.app/hu/privacy/

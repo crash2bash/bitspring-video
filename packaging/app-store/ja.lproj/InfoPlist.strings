@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "開くビデオの隣に、字幕、音声トラック、エピソードを検索します。";
-"NSDownloadsFolderUsageDescription" = "開くビデオの隣に、字幕、音声トラック、エピソードを検索します。";
-"NSDesktopFolderUsageDescription" = "開くビデオの隣に、字幕、音声トラック、エピソードを検索します。";
-"NSRemovableVolumesUsageDescription" = "このドライブ上のビデオおよび関連ファイルを開きます。";
-"NSNetworkVolumesUsageDescription" = "ネットワークドライブ上のビデオおよび関連ファイルを開きます。";
-"NSLocalNetworkUsageDescription" = "テレビがこのMacを検出し、承認後に共有したフォルダからビデオを再生できるようにします。";
+"NSDocumentsFolderUsageDescription" = "動画と同じフォルダ内の字幕、音声トラック、ほかのエピソードを検索します。";
+"NSDownloadsFolderUsageDescription" = "動画と同じフォルダ内の字幕、音声トラック、ほかのエピソードを検索します。";
+"NSDesktopFolderUsageDescription" = "動画と同じフォルダ内の字幕、音声トラック、ほかのエピソードを検索します。";
+"NSRemovableVolumesUsageDescription" = "このディスクの動画と関連ファイルを開きます。";
+"NSNetworkVolumesUsageDescription" = "このネットワークディスクの動画と関連ファイルを開きます。";
+"NSLocalNetworkUsageDescription" = "テレビがこのMacを検出し、承認後に共有フォルダの動画を再生できるようにします。";

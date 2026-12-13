@@ -6,8 +6,21 @@ final class Information: NSObject {
     static let shared = Information()
     private var window: NSWindow?
 
-    func install() {
-        guard let menu = NSApp.mainMenu?.items.first?.submenu else { return }
+    private var openFiles: (() -> Void)?
+    private weak var fileMenu: NSMenu?
+
+    func install(openFiles: @escaping () -> Void) {
+        self.openFiles = openFiles
+        guard let main = NSApp.mainMenu, let menu = main.items.first?.submenu else { return }
+        // winit creates only the application menu. Give AppKit a native Open command
+        // even when the player window does not receive the key-down event.
+        if fileMenu == nil {
+            let title = L("File")
+            let file = NSMenu(title: title)
+            file.addItem(withTitle: L("Open…"), action: #selector(openDocument), keyEquivalent: "o").target = self
+            main.insertItem(withTitle: title, action: nil, keyEquivalent: "", at: 1).submenu = file
+            fileMenu = file
+        }
         // winit supplies these titles in English, including on localized systems.
         for item in menu.items {
             switch item.action.map(NSStringFromSelector) {
@@ -24,13 +37,17 @@ final class Information: NSObject {
         let items = [
             (L("Privacy Policy"), #selector(privacy)),
             (L("Third-Party Licenses"), #selector(licenses)),
-            (L("Support on GitHub…"), #selector(support))
+            (L("Support…"), #selector(support))
         ]
         // Immediately after About, before the system services and window commands.
         let start = min(menu.numberOfItems, 1)
         for (index, item) in items.enumerated() {
             menu.insertItem(withTitle: item.0, action: item.1, keyEquivalent: "", at: start + index).target = self
         }
+    }
+
+    @objc private func openDocument() {
+        openFiles?()
     }
 
     @objc private func privacy(_ item: NSMenuItem) {
@@ -42,7 +59,8 @@ final class Information: NSObject {
     }
 
     @objc private func support() {
-        if let url = URL(string: "https://github.com/crash2bash/bitspring-video/issues") {
+        let prefix = UILanguage.code == "en" ? "" : UILanguage.code.lowercased() + "/"
+        if let url = URL(string: "https://video.bitspring.app/\(prefix)support/") {
             NSWorkspace.shared.open(url)
         }
     }

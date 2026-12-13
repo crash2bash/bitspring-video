@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "Плеер ищет субтитры, дорожки и следующие серии рядом с открытым видео.";
-"NSDownloadsFolderUsageDescription" = "Плеер ищет субтитры, дорожки и следующие серии рядом с открытым видео.";
-"NSDesktopFolderUsageDescription" = "Плеер ищет субтитры, дорожки и следующие серии рядом с открытым видео.";
-"NSRemovableVolumesUsageDescription" = "Плеер открывает видео и связанные с ним файлы на этом диске.";
-"NSNetworkVolumesUsageDescription" = "Плеер открывает видео и связанные с ним файлы на сетевом диске.";
-"NSLocalNetworkUsageDescription" = "Телевизор сможет найти Mac и с вашего разрешения воспроизводить видео из выбранных папок.";
+"NSDocumentsFolderUsageDescription" = "Поиск субтитров, звуковых дорожек и серий в папке с видео.";
+"NSDownloadsFolderUsageDescription" = "Поиск субтитров, звуковых дорожек и серий в папке с видео.";
+"NSDesktopFolderUsageDescription" = "Поиск субтитров, звуковых дорожек и серий в папке с видео.";
+"NSRemovableVolumesUsageDescription" = "Открытие видео и связанных с ним файлов на этом диске.";
+"NSNetworkVolumesUsageDescription" = "Открытие видео и связанных с ним файлов на этом сетевом диске.";
+"NSLocalNetworkUsageDescription" = "Телевизор сможет найти этот Mac и с вашего разрешения воспроизводить видео из открытых для него папок.";

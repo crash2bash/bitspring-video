@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "تحتاج تطبيق BitSpring Video إلى تصفح المجلد \"{0}\" لاسترجاع الترجمة، مسارات الصوت، ومقاطع الفيديو. يمكنك السماح بتفعيل المجلد الأب لتشمل جميع مجلداته الفرعية.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "اسمح بالوصول إلى المجلد «{0}» للعثور على ملفات\nالترجمة والمسارات الصوتية والحلقات.\nاختر «إلغاء» لتشغيل الملف المحدد فقط.",
   "Allow": "إذن",
   "Choose what to add to the list": "اختر ملفات لإضافتها إلى القائمة",
   "Choose a video, several, or a folder of them": "اختر فيديوهات أو مجلد",
@@ -12,7 +12,7 @@
   "Save": "حفظ",
   "Privacy Policy": "سياسة الخصوصية",
   "Third-Party Licenses": "تراخيص الجهات الخارجية",
-  "Support on GitHub…": "الدعم على GitHub…",
+  "Support…": "الدعم…",
   "Chapter {0}": "الفصل {0}",
   "Night sound on": "الوضع الليلي مفعول",
   "Night sound off": "الوضع الليلي ممنوع",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "عن BitSpring Video",
   "Services": "الخدمات",
   "Open a video before adding subtitles.": "افتح فيديو قبل إضافة ترجمة.",
-  "Open a video before adding an audio track.": "افتح فيديو قبل إضافة مسار صوتي."
+  "Open a video before adding an audio track.": "افتح فيديو قبل إضافة مسار صوتي.",
+  "File": "ملف"
 }

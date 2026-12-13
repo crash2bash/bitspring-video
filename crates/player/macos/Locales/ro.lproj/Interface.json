@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Video are nevoie de acces la folderul „{0}” pentru a găsi subtitrări, căi audio și episoade. Poți permite un folder părinte pentru a include toate subfolderurile sale.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Permite accesul la „{0}” pentru a găsi subtitrări,\npiste audio și episoade.\nAlege Anulați pentru a reda doar fișierul selectat.",
   "Allow": "Permite",
   "Choose what to add to the list": "Alege fișiere pentru adăugare în playlist",
   "Choose a video, several, or a folder of them": "Alege videoclipuri sau un folder",
@@ -12,7 +12,7 @@
   "Save": "Salvează",
   "Privacy Policy": "Politica de confidențialitate",
   "Third-Party Licenses": "Licențe terțe",
-  "Support on GitHub…": "Sprijin pe GitHub…",
+  "Support…": "Asistență…",
   "Chapter {0}": "Capitol {0}",
   "Night sound on": "Mod noapte activat",
   "Night sound off": "Mod noapte dezactivat",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "Despre BitSpring Video",
   "Services": "Servicii",
   "Open a video before adding subtitles.": "Deschide un video înainte de a adăuga subtitrări.",
-  "Open a video before adding an audio track.": "Deschide un video înainte de a adăuga un traseu de sunet."
+  "Open a video before adding an audio track.": "Deschide un video înainte de a adăuga un traseu de sunet.",
+  "File": "Fișier"
 }

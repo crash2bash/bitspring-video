@@ -82,7 +82,8 @@ Run `python3 scripts/check-localizations.py` from the repository root to compare
 Swift messages and placeholders with every Interface.json file. Run it again with
 the path to the built Contents/Resources to check the shipped files. The packaging
 check also validates each InfoPlist.strings and offline privacy policy.
-Use `BSV_LANG=ar`, `BSV_LANG=de` or another supported tag to inspect the interface
+After packaging, run `scripts/test-macos-menu.sh` to test the File menu, Command-O
+and the offline policy for every language. Use `BSV_LANG=ar`, `BSV_LANG=de` or another supported tag to inspect the interface
 without changing macOS preferences. System dialogs still follow macOS settings.
 
 ## App Store Connect
@@ -93,8 +94,9 @@ without changing macOS preferences. System dialogs still follow macOS settings.
 - Suggested categories are Photo & Video and Entertainment. Confirm price and
   availability, answer the age-rating questionnaire and complete any applicable
   business, tax and trader declarations. No price or rating is assumed in the copy.
-- Use https://video.bitspring.app/ with /privacy/ and /support/ for the policy and
-  support links. Use /ru/, /ru/privacy/ and /ru/support/ for Russian. Check these
+- Use https://video.bitspring.app/ with /privacy/ and /support/ for English. For
+  other locales, prefix all three paths with the lowercase app language tag such as
+  /ru/, /pt-br/ or /zh-hant/. Check these
   pages anonymously before each submission. The published privacy page
   should include the retention, removal and unencrypted sharing details from
   [English](en.lproj/Privacy.txt) and [Russian](ru.lproj/Privacy.txt).
@@ -117,8 +119,8 @@ without changing macOS preferences. System dialogs still follow macOS settings.
   email and [all minimum terms](https://www.apple.com/legal/internet-services/itunes/dev/minterms/).
   Confirm redistribution rights and any codec licensing requirements separately.
 - Use actual [Mac screenshots](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/)
-  at 2560×1600 with no alpha. Use the six original demo clips, starting with Orbit
-  in HDR10. Check that any companion software mentioned is available.
+  at 2560×1600 with no alpha. Use the first five original demo clips, starting with
+  Orbit in HDR10. Leave the TV scene out until the companion app is publicly available.
 
 ## Source release
 

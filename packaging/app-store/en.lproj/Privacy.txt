@@ -16,5 +16,6 @@ Retention and removal
 Settings, bookmarks and pairing information remain on this Mac until changed or removed. macOS may clear caches. To remove all local player data, quit the app and move its sandbox container to the Trash. In Finder, choose Go to Folder and enter ~/Library/Containers/app.bitspring.video. This resets the player and its permissions. Separately saved frames, playlists and original media stay where you put them.
 
 Support
-The developer has no server copy of your playback data. If you choose to open a support issue, GitHub handles your visit under its own privacy policy. Issues are public. Remove personal information, paths and private images before posting.
-https://github.com/crash2bash/bitspring-video/issues
+Issues are public. Remove personal file paths, names and private information from any screenshots or logs.
+https://video.bitspring.app/support/
+https://video.bitspring.app/privacy/

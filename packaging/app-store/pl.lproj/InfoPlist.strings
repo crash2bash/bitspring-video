@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "Znajdź podtyty, dźwięki i odcinki obok filmu, który otwierasz.";
-"NSDownloadsFolderUsageDescription" = "Znajdź podtyty, dźwięki i odcinki obok filmu, który otwierasz.";
-"NSDesktopFolderUsageDescription" = "Znajdź podtyty, dźwięki i odcinki obok filmu, który otwierasz.";
-"NSRemovableVolumesUsageDescription" = "Otwórz filmy i ich pliki powiązane na tym dysku.";
-"NSNetworkVolumesUsageDescription" = "Otwórz filmy i ich pliki powiązane na tym dysku sieciowym.";
-"NSLocalNetworkUsageDescription" = "Pozwól TV na znalezienie tego Maca i odtwarzanie filmów z folderów, które udostępnisz po zatwierdzeniu TV.";
+"NSDocumentsFolderUsageDescription" = "Wyszukiwanie napisów, ścieżek dźwiękowych i odcinków w folderze z filmem.";
+"NSDownloadsFolderUsageDescription" = "Wyszukiwanie napisów, ścieżek dźwiękowych i odcinków w folderze z filmem.";
+"NSDesktopFolderUsageDescription" = "Wyszukiwanie napisów, ścieżek dźwiękowych i odcinków w folderze z filmem.";
+"NSRemovableVolumesUsageDescription" = "Otwieranie filmów i powiązanych plików na tym dysku.";
+"NSNetworkVolumesUsageDescription" = "Otwieranie filmów i powiązanych plików na tym dysku sieciowym.";
+"NSLocalNetworkUsageDescription" = "Telewizor będzie mógł wykryć tego Maca i po uzyskaniu Twojej zgody odtwarzać filmy z udostępnionych folderów.";

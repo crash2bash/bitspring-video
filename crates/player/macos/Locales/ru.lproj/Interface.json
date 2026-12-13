@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "Чтобы найти субтитры, другие звуковые дорожки и следующие серии,\nBitSpring Video нужно видеть папку «{0}».\nИли выберите папку выше, например весь диск, чтобы разрешить всё в ней.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Разрешите доступ к папке «{0}» для поиска субтитров,\nзвуковых дорожек и серий.\nНажмите «Отменить», чтобы открыть только выбранный\nфайл.",
   "Allow": "Разрешить",
   "Choose what to add to the list": "Выберите, что добавить в список",
   "Choose a video, several, or a folder of them": "Выберите видео, несколько или папку с ними",
@@ -12,7 +12,7 @@
   "Save": "Сохранить",
   "Privacy Policy": "Политика конфиденциальности",
   "Third-Party Licenses": "Лицензии компонентов",
-  "Support on GitHub…": "Поддержка на GitHub…",
+  "Support…": "Поддержка…",
   "Chapter {0}": "Глава {0}",
   "Night sound on": "Ночной звук включён",
   "Night sound off": "Ночной звук выключен",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "О программе BitSpring Video",
   "Services": "Службы",
   "Open a video before adding subtitles.": "Прежде чем добавить субтитры, откройте видео.",
-  "Open a video before adding an audio track.": "Прежде чем добавить звуковую дорожку, откройте видео."
+  "Open a video before adding an audio track.": "Прежде чем добавить звуковую дорожку, откройте видео.",
+  "File": "Файл"
 }

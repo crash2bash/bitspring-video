@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Video potřebuje přístup k složce „{0}“ pro nalezení návazných textů, zvukových streamů a epizod. Můžete povolit přístup k rodičovské složce, aby se zahrály všechny její podsložky.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Povolte přístup ke složce „{0}“ pro vyhledání\ntitulků, zvukových stop a epizod.\nVolbou Zrušit přehrajete pouze vybraný soubor.",
   "Allow": "Povolit",
   "Choose what to add to the list": "Vyberte soubory, které chcete přidat do seznamu",
   "Choose a video, several, or a folder of them": "Vyberte videa nebo složku",
@@ -12,7 +12,7 @@
   "Save": "Uložit",
   "Privacy Policy": "Zásady ochrany osobních údajů",
   "Third-Party Licenses": "Licence třetích stran",
-  "Support on GitHub…": "Podpora na GitHub…",
+  "Support…": "Podpora…",
   "Chapter {0}": "Kapitola {0}",
   "Night sound on": "Noční režim zapnuty",
   "Night sound off": "Noční režm vypnuty",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "O BitSpring Video",
   "Services": "Služby",
   "Open a video before adding subtitles.": "Otevři video předtím, než přidáš návazné texty.",
-  "Open a video before adding an audio track.": "Otevři video předtím, než přidáš zvukový kanál."
+  "Open a video before adding an audio track.": "Otevři video předtím, než přidáš zvukový kanál.",
+  "File": "Soubor"
 }

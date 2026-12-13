@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Video потребує доступу до папки “{0}” для знаходження субтитрів, шляхів до аудіо та епізодів. Ви можете дозволити доступ до батьківської папки, щоб включити всі її підпапки.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Надайте доступ до папки «{0}» для пошуку субтитрів,\nзвукових доріжок і серій.\nЩоб відкрити лише вибраний файл, натисніть\n«Скасувати».",
   "Allow": "Дозволити",
   "Choose what to add to the list": "Виберіть файли для додавання до плейлісту",
   "Choose a video, several, or a folder of them": "Виберіть відео або папку",
@@ -12,7 +12,7 @@
   "Save": "Зберегти",
   "Privacy Policy": "Політика конфіденційності",
   "Third-Party Licenses": "Ліцензії третіх сторін",
-  "Support on GitHub…": "Підтримка на GitHub…",
+  "Support…": "Підтримка…",
   "Chapter {0}": "Розділ {0}",
   "Night sound on": "Нічний режим увімкнений",
   "Night sound off": "Нічний режим вимкнений",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "Про BitSpring Video",
   "Services": "Сервіси",
   "Open a video before adding subtitles.": "Спочатку відкрийте відео, щоб додати субтитри.",
-  "Open a video before adding an audio track.": "Спочатку відкрийте відео, щоб додати звукову доріжку."
+  "Open a video before adding an audio track.": "Спочатку відкрийте відео, щоб додати звукову доріжку.",
+  "File": "Файл"
 }

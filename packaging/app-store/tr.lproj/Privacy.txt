@@ -1,20 +1,20 @@
 BitSpring Video · Mac
-Gizlilik Politikası · 2026-12-13
+Gizlilik · 2026-12-13
 
-BitSpring Video, seçtiğiniz dosyaları oynatır. Hesap gerekmez. Oynatıcı, medya, dosya isimleri, izleme tarihleri veya cihaz bilgilerini geliştiriciye göndermez. Pazarlama, analiz ya da takip SDK'leri yoktur.
+Mac’inde
+BitSpring Video dosyalarını hesap olmadan oynatır. Oynatıcı ayarları, oynatma geçmişini, konumları ve parça seçimlerini yerel olarak saklar. Eşleşen girişleri bulmak için ses parmak izlerini Mac’inde önbelleğe alabilir. Bu bilgileri veya medyanı geliştiriciye göndermez.
 
-Bu Mac'te
-Oynatıcı, ayarlar, dosya isimleri ve yollar, oynatma pozisyonları, takipçiler, küçük resimler ve oynatma önbelleklerini yerel olarak saklar. Ses parmak izleri hesaplanabilir ve başlangıç dizileriyle eşleştirilebilir; ses seviyesi ölçülür. Geçmiş, 500 dosya ve 200 listede tutulur. Bu sınırlar aşıldıkça en eski kayıtlar yer değiştirir. macOS, şu anda gösterilen başlık ve oynatma ilerlemesini "Şu An Oynatılıyor" sekmesinde gösterir.
-
-Dosyalar ve izinler
-Yakın klasör erişimini reddedebilirsiniz ve hâlâ seçilen bir dosyayı izleyebilirsiniz. Erişime izin vererek, komşu alt dosyalar, ses ve bölümler arar. Uygulama mağazası sürümü, 200 son dosyaya kadar klasör seçimlerini ve erişim kayıtlarını hatırlar. Bir çerçeve kaydettiğinizde, görüntü Pictures/BitSpring Video’de kalır. Oynatma listeleri seçtiğiniz yere kaydedilir.
-
-İsteğe bağlı televizyon paylaşımı
-Paylaşım varsayılan olarak devre dışıdır. Etkinleştirildiğinde, bu Mac, yerel ağ cihazlarına kendini tanıtır. Bir televizyon onaylandığında, bu cihaz, paylaştığınız klasörleri tarayabilir ve medya, alt metin, ses ve önizleme dosyalarını isteyebilir. Bağlantı kimlik doğrulamasıyla çalışır. Medya şifrelenmez, bu yüzden güvenilir bir ağ kullanın. Paylaşmayı durdurabilir, klasörleri kaldırabilir veya televizyonu unutabilirsiniz televizyon panelinde.
+Dosyalar ve klasörler
+Mac App Store sürümü erişim tercihlerini hatırlar ve onaylanan klasörler ile en fazla 200 son dosya için yerel yer işaretleri tutar. Klasör erişimini reddedip yalnızca seçtiğin dosyayı izleyebilirsin.
 
 Saklama ve silme
-Ayarlar, işaretlendirme bilgileri ve eşleştirme bilgileri, bu Mac'te değişiklik ya da silinmedikçe kalır. macOS, önceden oluşturulan verileri temizleyebilir. Tüm yerel oynatma verilerini silmek için uygulamayı kapatıp, sandbok kapsülü Geriye Döndür (Trash)'e taşıyın. Finder'da Git'e Git seçeneğini seçip ~/Library/Containers/app.bitspring.video değerini girin. Bu, oynatma motorunu ve izinlerini sıfırlar. Ayrı olarak kaydedilen çerçeveler, oynatma listeleri ve orijinal medya, koyduğunuz yerlerde kalır.
+Geçmişte en fazla 500 dosya ve 200 oynatma listesi tutulur. Önce en eski kayıtlar değiştirilir. Ayarlar, izinler ve TV eşlemeleri değiştirilene veya silinene kadar Mac'inizde kalır. macOS önbelleği temizleyebilir. Mac App Store sürümünde yerel verileri silmek ve klasör izinlerini kaldırmak için BitSpring Video'dan çıkın. Finder'da Klasöre Git'i seçin ve aşağıdaki uygulama kapsayıcısını Çöp Sepeti'ne taşıyın. Orijinal videolar ve ayrı olarak dışa aktarılan dosyalar korunur.
+~/Library/Containers/app.bitspring.video
 
-Yardım
-Geliştirici, oynatma verilerinizi sunucuda saklamaz. Destek talebiniz varsa, GitHub, kendi gizlilik politikasına göre bu erişimi yönetir. Talepler genel olarak erişilebilirdir. Talep oluştururken kişisel bilgiler, yollar ve özel görüntülerin kaldırılması gerekir.
-https://github.com/crash2bash/bitspring-video/issues
+İsteğe bağlı TV paylaşımı
+Paylaşımı açarsan, BitSpring Video çalıştıran eşleştirilmiş bir Android TV, güvenilir ev ağın üzerinden seçtiğin klasörlerdeki medyayı okuyabilir. TV’yi Mac’te onaylarsın. Paylaşımı kapatabilirsin. Dosyalar şifrelenmeden aktarılır. Güvenilir bir ağ kullanın. TV panelinden klasörleri kaldırabilir veya TV eşlemesini silebilirsiniz.
+
+Destek
+Sorun kayıtları herkese açıktır. Ekran görüntülerinden ve günlüklerden kişisel dosya yollarını, adları ve özel bilgileri kaldır.
+https://video.bitspring.app/tr/support/
+https://video.bitspring.app/tr/privacy/

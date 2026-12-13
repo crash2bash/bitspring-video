@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Video har brug for adgang til mappen “{0}” for at finde overskrifter, lydspor og afsnit. Du kan tillade adgang til en overordnet mappe, så alle undermapper også inkluderes.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Giv adgang til ”{0}” for at finde undertekster,\nlydspor og afsnit.\nVælg Annuller for kun at afspille den valgte fil.",
   "Allow": "Tillad",
   "Choose what to add to the list": "Vælg filer til at tilføje til spilleliste",
   "Choose a video, several, or a folder of them": "Vælg videoer eller en mappe",
@@ -12,7 +12,7 @@
   "Save": "Gem",
   "Privacy Policy": "Privatlivspolitik",
   "Third-Party Licenses": "Tredjepartslicenser",
-  "Support on GitHub…": "Support på GitHub…",
+  "Support…": "Support…",
   "Chapter {0}": "Kapitel {0}",
   "Night sound on": "Nattemodus aktiveret",
   "Night sound off": "Nattemodus deaktiveret",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "Om BitSpring Video",
   "Services": "Tjenester",
   "Open a video before adding subtitles.": "Åbn en video før du tilføjer undertitler.",
-  "Open a video before adding an audio track.": "Åbn en video før du tilføjer en lydtrack."
+  "Open a video before adding an audio track.": "Åbn en video før du tilføjer en lydtrack.",
+  "File": "Arkiv"
 }

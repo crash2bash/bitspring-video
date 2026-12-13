@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "Finde Untertitel, Soundtracks und Episoden neben dem Video, das du öffnest.";
-"NSDownloadsFolderUsageDescription" = "Finde Untertitel, Soundtracks und Episoden neben dem Video, das du öffnest.";
-"NSDesktopFolderUsageDescription" = "Finde Untertitel, Soundtracks und Episoden neben dem Video, das du öffnest.";
-"NSRemovableVolumesUsageDescription" = "Öffne Videos und ihre zugehörigen Dateien auf diesem Laufwerk.";
-"NSNetworkVolumesUsageDescription" = "Öffne Videos und ihre zugehörigen Dateien auf diesem Netzwerklaufwerk.";
-"NSLocalNetworkUsageDescription" = "Lass deinen TV diesen Mac erkennen und abspielen, sobald du die Genehmigung erteilt hast, Videos aus den geteilten Ordnern.";
+"NSDocumentsFolderUsageDescription" = "Untertitel, Tonspuren und Folgen im Ordner des Videos suchen.";
+"NSDownloadsFolderUsageDescription" = "Untertitel, Tonspuren und Folgen im Ordner des Videos suchen.";
+"NSDesktopFolderUsageDescription" = "Untertitel, Tonspuren und Folgen im Ordner des Videos suchen.";
+"NSRemovableVolumesUsageDescription" = "Videos und zugehörige Dateien auf diesem Laufwerk öffnen.";
+"NSNetworkVolumesUsageDescription" = "Videos und zugehörige Dateien auf diesem Netzlaufwerk öffnen.";
+"NSLocalNetworkUsageDescription" = "Der Fernseher kann diesen Mac finden und nach deiner Zustimmung Videos aus freigegebenen Ordnern abspielen.";

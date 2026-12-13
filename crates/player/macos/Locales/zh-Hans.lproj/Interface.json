@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Video 需要访问文件夹“{0}”以查找字幕、音频轨道和剧集。您可以选择父文件夹来包含其所有子文件夹。",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "允许访问“{0}”以查找字幕、音轨和其他剧集。\n选择“取消”仅播放所选文件。",
   "Allow": "允许",
   "Choose what to add to the list": "选择要添加到播放列表的文件",
   "Choose a video, several, or a folder of them": "选择视频文件或文件夹",
@@ -12,7 +12,7 @@
   "Save": "保存",
   "Privacy Policy": "隐私政策",
   "Third-Party Licenses": "第三方许可",
-  "Support on GitHub…": "GitHub 上的支援…",
+  "Support…": "支持…",
   "Chapter {0}": "章节 {0}",
   "Night sound on": "夜间模式已开启",
   "Night sound off": "夜间模式已关闭",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "关于 BitSpring Video",
   "Services": "服务",
   "Open a video before adding subtitles.": "先打开视频再添加字幕。",
-  "Open a video before adding an audio track.": "先打开一个视频，再添加音频轨道。"
+  "Open a video before adding an audio track.": "先打开一个视频，再添加音频轨道。",
+  "File": "文件"
 }

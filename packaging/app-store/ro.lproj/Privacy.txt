@@ -1,20 +1,20 @@
 BitSpring Video · Mac
-Politica de confidențialitate · 2026-12-13
+Confidențialitate · 2026-12-13
 
-BitSpring Video îți permite să vezi fișierele ales. Nu este nevoie de cont. Player nu trimite mediul, numele fișierelor, istoricul vizualizărilor sau informațiile despre dispozitiv dezvoltatorului. Nu are publicitate, analitice sau SDK-uri de urmărire.
+Mac-ul tău
+BitSpring Video îți redă fișierele fără cont. Playerul păstrează local setările, istoricul de redare, pozițiile și alegerile de piste. Poate stoca în cache pe Mac amprente audio pentru a găsi genericele care se potrivesc. Nu trimite aceste informații sau fișierele tale media dezvoltatorului.
 
-Pe acest Mac
-Player-ul păstrează setări, nume și căi de fișiere, poziții de reproducere, alegerea traseelor, miniaturi și cache-urile de reproducere local. Poate calcula fingerprint-uri audio pentru a identifica secvențele de pornire și măsura intensitatea sunetului. Istoricul păstrează până la 500 fișiere și 200 liste. Intrările mai vechi sunt înlocuite când limitele sunt atinse. macOS poate afișa titlul curent și progresul de reproducere în Now Playing.
+Fișiere și dosare
+Versiunea din Mac App Store reține alegerile tale privind accesul și păstrează local marcaje pentru dosarele aprobate și pentru cel mult 200 de fișiere recente. Poți refuza accesul la dosar și poți viziona doar fișierul selectat.
 
-Fișiere și permisiuni
-Poți refuza accesul la folderul înconjurător și totuși să vezi un fișier selectat. Permiterea accesului te ajută să găsești subtitrări, audio și episoade în apropiere. Versiunea din App Store încearcă să amintească alegările de folder și marcarea de acces pentru până la 200 fișiere recente. Când salvezi un cadru, imaginea rămâne în Pictures/BitSpring Video. Playlist-urile sunt păstrate unde le alegi.
+Păstrarea și ștergerea datelor
+Istoricul păstrează până la 500 de fișiere și 200 de liste de redare, înlocuind mai întâi cele mai vechi intrări. Configurările, permisiunile și asocierile cu televizoare rămân pe Mac până la modificare sau ștergere. macOS poate goli memoria cache. Pentru a șterge datele locale și a revoca accesul la dosare în versiunea din Mac App Store, închide BitSpring Video. În Finder, alege „Accesare dosar” și mută la Coș containerul aplicației indicat mai jos. Videoclipurile originale și fișierele exportate separat se păstrează.
+~/Library/Containers/app.bitspring.video
 
 Partajare opțională cu televizorul
-Împărtășirea este dezactivată implicit. Când este activată, acest Mac se identifică pe dispozitivele din rețeaua locală. După ce ai aprobat un televizor, acesta poate naviga prin folderele împărtășite și solicita fișiere de medii, subtitrări, audio și prezentări. Conexiunea folosește autentificare. Medii se transmit fără criptare, așa că folosește o rețea încredere. Poți opri împărtășirea, șterge foldere sau șterge un televizor din panelul de televizor.
+Dacă activezi partajarea, un Android TV asociat pe care rulează BitSpring Video poate citi conținutul media din dosarele pe care le selectezi, prin rețeaua ta de acasă de încredere. Aprobi televizorul pe Mac. Poți dezactiva partajarea. Fișierele sunt transferate fără criptare. Folosește o rețea de încredere. În panoul TV poți elimina un dosar sau anula asocierea cu un televizor.
 
-Păstrare și ștergere
-Setările, marci și informațiile de păstrare rămân pe acest Mac până când sunt modificate sau șterse. macOS poate șterge cache-urile. Pentru a șterge toate datele locale, închide aplicația și mută containerul de sandbox în Coș. În Finder, alege Merg la Folder și introdu ~/Library/Containers/app.bitspring.video. Aceasta reface player și permisiunile. Fișierele salvate separat, playlist-urile și mediile originale rămân unde le-ai păstrat.
-
-Sprijin
-Developerul nu are o copie pe server a datelor tale de vizualizare. Dacă alegi să deschizi o problemă de sprijin, GitHub gestionează vizita ta conform propriei politici de confidențialitate. Problemele sunt publice. Șterge informațiile personale, calele și imaginile private înainte de a le posta.
-https://github.com/crash2bash/bitspring-video/issues
+Asistență
+Problemele raportate sunt publice. Elimină căile personale ale fișierelor, numele și informațiile private din capturile de ecran sau din jurnale.
+https://video.bitspring.app/ro/support/
+https://video.bitspring.app/ro/privacy/

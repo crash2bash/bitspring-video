@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Video tarvitsee kansion \" {0} \" päästä etsimään kuvia, ääniä ja osia. Voit sallita yläkansion, joka sisältää kaikki sen alakansion.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Salli kansion ”{0}” käyttö, jotta soitin voi etsiä\ntekstityksiä, ääniraitoja ja jaksoja.\nValitse Kumoa, jos haluat toistaa vain valitun\ntiedoston.",
   "Allow": "Salli",
   "Choose what to add to the list": "Valitse tiedostot, jotka lisätään listaan",
   "Choose a video, several, or a folder of them": "Valitse videot tai kansion",
@@ -12,7 +12,7 @@
   "Save": "Tallenna",
   "Privacy Policy": "Tietosuojakäytäntö",
   "Third-Party Licenses": "Kolmannen osapuolen lisenssit",
-  "Support on GitHub…": "Tuki GitHubissa…",
+  "Support…": "Tuki…",
   "Chapter {0}": "Luku {0}",
   "Night sound on": "Yötila päällä",
   "Night sound off": "Yötila pois",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "Tietoja BitSpring Video",
   "Services": "Palvelut",
   "Open a video before adding subtitles.": "Avaa video-asiakseen ennen kuin lisätään käännöksiä.",
-  "Open a video before adding an audio track.": "Avaa video-asiakseen ennen kuin lisätään ääni- tai kenttä."
+  "Open a video before adding an audio track.": "Avaa video-asiakseen ennen kuin lisätään ääni- tai kenttä.",
+  "File": "Arkisto"
 }

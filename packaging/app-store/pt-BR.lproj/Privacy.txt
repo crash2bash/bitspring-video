@@ -1,20 +1,20 @@
 BitSpring Video · Mac
-Política de Privacidade · 2026-12-13
+Privacidade · 2026-12-13
 
-O BitSpring Video reproduz os arquivos que você escolher. Não é necessário conta. O player não envia seus vídeos, nomes de arquivos, histórico de visualização ou informações do dispositivo para o desenvolvedor. Não possui anúncios, análises ou SDKs de rastreamento.
+Seu Mac
+O BitSpring Video reproduz seus arquivos sem conta. O player guarda localmente ajustes, histórico de reprodução, posições e escolhas de faixas. Ele pode armazenar em cache no seu Mac impressões digitais de áudio para encontrar aberturas correspondentes. Ele não envia essas informações nem as suas mídias ao desenvolvedor.
 
-Nesse Mac
-O player armazena configurações, nomes e caminhos de arquivos, posições de reprodução, escolhas de trilhas, miniaturas e caches de reprodução localmente. Pode calcular impressões auditivas para identificar aberturas e medir a intensidade sonora. O histórico armazena até 500 arquivos e 200 listas. Os itens mais antigos são substituídos quando os limites são atingidos. O macOS pode exibir o título atual e o progresso de reprodução na tela de reprodução atual.
+Arquivos e pastas
+A versão da Mac App Store lembra suas escolhas de acesso e mantém marcadores locais para as pastas aprovadas e até 200 arquivos recentes. Você pode recusar o acesso à pasta e assistir apenas ao arquivo selecionado.
 
-Arquivos e permissões
-Você pode recusar o acesso ao diretório adjacente e ainda assistir a um arquivo selecionado. Permitir o acesso ajuda a encontrar legendas, áudios e episódios próximos. A versão do App Store lembra as escolhas de diretório e marcadores de acesso para até 200 arquivos recentes. Quando você salva um quadro, a imagem permanece em Pictures/BitSpring Video. As listas são salvas no local que você escolher.
+Retenção e exclusão
+O histórico mantém até 500 arquivos e 200 playlists, substituindo primeiro os registros mais antigos. Ajustes, permissões e emparelhamentos com TVs ficam no Mac até serem alterados ou removidos. O macOS pode limpar o cache. Para apagar dados locais e revogar o acesso às pastas na versão da Mac App Store, encerre o BitSpring Video. No Finder, escolha “Ir para a Pasta” e mova o contêiner abaixo para o Lixo. Os vídeos originais e os arquivos exportados separadamente serão preservados.
+~/Library/Containers/app.bitspring.video
 
-Compartilhamento opcional de TV
-O compartilhamento está desativado por padrão. Quando habilitado, este Mac se identifica aos dispositivos na rede local. Após você aprovar uma TV, ela poderá navegar pelos diretórios compartilhados e solicitar arquivos de mídia, legendas, áudios e prévias. A conexão utiliza autenticação. A mídia é transmitida sem criptografia, então use uma rede confiável. Você pode parar o compartilhamento, remover diretórios ou esquecer uma TV no painel de TV.
-
-Retenção e remoção
-Configurações, marcadores e informações de pareamento permanecem neste Mac até que sejam alteradas ou removidas. O macOS pode limpar caches. Para remover todos os dados locais do player, feche o aplicativo e mova seu container de sandbox para a Lixeira. No Finder, escolha Ir para Pasta e digite ~/Library/Containers/app.bitspring.video. Isso reinicia o player e seus permissões. Arquivos salvos separadamente, listas de reprodução e mídia original permanecem no local onde os colocou.
+Compartilhamento opcional com a TV
+Se você ativar o compartilhamento, uma Android TV pareada que esteja executando o BitSpring Video pode ler mídias nas pastas que você selecionar pela sua rede doméstica confiável. Você aprova a TV no Mac. Você pode desativar o compartilhamento. Os arquivos são transferidos sem criptografia. Use uma rede confiável. No painel da TV, você pode remover uma pasta ou desemparelhar a TV.
 
 Suporte
-O desenvolvedor não possui cópia no servidor dos dados de exibição. Se você optar por abrir um problema de suporte, o GitHub trata sua solicitação sob sua própria política de privacidade. Os problemas são públicos. Remova informações pessoais, caminhos e imagens privadas antes de publicar.
-https://github.com/crash2bash/bitspring-video/issues
+As issues são públicas. Remova caminhos de arquivos pessoais, nomes e informações privadas de capturas de tela e logs.
+https://video.bitspring.app/pt-br/support/
+https://video.bitspring.app/pt-br/privacy/

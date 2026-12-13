@@ -78,7 +78,7 @@ final class InterfaceController {
         }
 
         nowPlaying = NowPlaying(model: model)
-        Information.shared.install()
+        Information.shared.install { [weak self] in self?.chooseFiles(adding: false) }
 
         // A file may already be waiting: the one whose double-click launched the app.
         Arrivals.controller = self
@@ -175,7 +175,8 @@ final class InterfaceController {
             return true
         }
         if flags.contains(.command) {
-            if event.charactersIgnoringModifiers == "o" {
+            if flags.isDisjoint(with: [.control, .option, .shift]),
+               event.charactersIgnoringModifiers?.lowercased() == "o" || event.keyCode == 31 {
                 chooseFiles(adding: false)
                 return true
             }
@@ -261,7 +262,8 @@ final class InterfaceController {
     /// Choose what to play, or what to put at the end of the list: videos, a folder of
     /// them, a playlist, or a subtitle file for the video that is playing.
     private func chooseFiles(adding: Bool) {
-        guard let window = view.window else { return }
+        guard let window = view.window, window.attachedSheet == nil else { return }
+        window.makeKeyAndOrderFront(nil)
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true

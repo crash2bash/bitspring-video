@@ -1,5 +1,5 @@
 {
-  "To find a video's subtitles, other sound tracks and next episodes,\nBitSpring Video needs to see the folder “{0}”.\nOr choose a folder above it, a whole disk say, to allow all within.": "BitSpring Video, \" {0} \" klasörünün erişimine ihtiyaç duyar çünkü burada alt metinler, ses yolları ve bölümler bulunur. Eski bir klasör seçmek istersen, tüm alt klasörlerini de dahil eder.",
+  "Allow access to “{0}” to find subtitles, audio tracks\nand episodes.\nChoose Cancel to play only the selected file.": "Altyazıları, ses parçalarını ve bölümleri bulmak için\n“{0}” klasörüne erişime izin verin.\nYalnızca seçili dosyayı oynatmak için İptal’i seçin.",
   "Allow": "İzın ver",
   "Choose what to add to the list": "Listeye eklemek için dosyaları seç",
   "Choose a video, several, or a folder of them": "Videoları veya bir klasör seç",
@@ -12,7 +12,7 @@
   "Save": "Kaydet",
   "Privacy Policy": "Gizlilik Politikası",
   "Third-Party Licenses": "Üçüncü Parti Lisansları",
-  "Support on GitHub…": "GitHub'ta Destek…",
+  "Support…": "Destek…",
   "Chapter {0}": "Bölüm {0}",
   "Night sound on": "Gecikmiş mod açık",
   "Night sound off": "Gecikmiş mod kapalı",
@@ -288,5 +288,6 @@
   "About BitSpring Video": "BitSpring Video hakkında",
   "Services": "Hizmetler",
   "Open a video before adding subtitles.": "Bir videoyu açın, ardından alt metin ekleyin.",
-  "Open a video before adding an audio track.": "Bir videoyu açın, ardından ses yolu ekleme."
+  "Open a video before adding an audio track.": "Bir videoyu açın, ardından ses yolu ekleme.",
+  "File": "Dosya"
 }

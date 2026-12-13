@@ -121,12 +121,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
   <key>NSHighResolutionCapable</key><true/>
   <!-- Shown by macOS the first time a video is opened from one of these places. -->
-  <key>NSDocumentsFolderUsageDescription</key><string>To find subtitle files kept next to the video.</string>
-  <key>NSDownloadsFolderUsageDescription</key><string>To find subtitle files kept next to the video.</string>
-  <key>NSDesktopFolderUsageDescription</key><string>To find subtitle files kept next to the video.</string>
-  <key>NSRemovableVolumesUsageDescription</key><string>To play videos from this disk and find their subtitle files.</string>
-  <key>NSNetworkVolumesUsageDescription</key><string>To play videos from this network disk and find their subtitle files.</string>
-  <key>NSLocalNetworkUsageDescription</key><string>To let your television find this Mac and play films from the folders you share with it.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Find subtitles, audio tracks and episodes in the same folder as the video.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Find subtitles, audio tracks and episodes in the same folder as the video.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Find subtitles, audio tracks and episodes in the same folder as the video.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Open videos and related files on this drive.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Open videos and related files on this network drive.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Let a TV discover this Mac and play videos from shared folders after you approve the TV.</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <!-- Every entry is offered in "Open With" and never takes a file type away from the player
        already chosen (the rank). Each names a picture for its files: without one a video file

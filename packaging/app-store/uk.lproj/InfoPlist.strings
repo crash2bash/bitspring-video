@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "Знайди підписи, субтитри, та епізоди поруч із відео, яке відкриваєш.";
-"NSDownloadsFolderUsageDescription" = "Знайди підписи, субтитри, та епізоди поруч із відео, яке відкриваєш.";
-"NSDesktopFolderUsageDescription" = "Знайди підписи, субтитри, та епізоди поруч із відео, яке відкриваєш.";
-"NSRemovableVolumesUsageDescription" = "Відкрити відео та пов’язані файли на цьому диску.";
-"NSNetworkVolumesUsageDescription" = "Відкрити відео та пов’язані файли на цьому мережному диску.";
-"NSLocalNetworkUsageDescription" = "Дозволь телевізору знайти цей Mac і відтворювати відео з папок, які ви поділили, після того, як ви підтверджуєте телевізор.";
+"NSDocumentsFolderUsageDescription" = "Пошук субтитрів, звукових доріжок і серій у папці з відео.";
+"NSDownloadsFolderUsageDescription" = "Пошук субтитрів, звукових доріжок і серій у папці з відео.";
+"NSDesktopFolderUsageDescription" = "Пошук субтитрів, звукових доріжок і серій у папці з відео.";
+"NSRemovableVolumesUsageDescription" = "Відкриття відео й пов’язаних файлів на цьому диску.";
+"NSNetworkVolumesUsageDescription" = "Відкриття відео й пов’язаних файлів на цьому мережевому диску.";
+"NSLocalNetworkUsageDescription" = "Телевізор зможе знайти цей Mac і з вашого дозволу відтворювати відео зі спільних папок.";

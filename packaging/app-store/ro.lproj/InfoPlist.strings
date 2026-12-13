@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "Găsește subtitrări, trăsături sonore și episoade lângă video-ul deschis.";
-"NSDownloadsFolderUsageDescription" = "Găsește subtitrări, trăsături sonore și episoade lângă video-ul deschis.";
-"NSDesktopFolderUsageDescription" = "Găsește subtitrări, trăsături sonore și episoade lângă video-ul deschis.";
-"NSRemovableVolumesUsageDescription" = "Deschide videoclipuri și fișierele legate de ele pe acest disc.";
-"NSNetworkVolumesUsageDescription" = "Deschide videoclipuri și fișierele legate de ele pe acest disc de rețea.";
-"NSLocalNetworkUsageDescription" = "Să permită televizorului să găsească acest Mac și să afișeze videoclipuri din folderele împărtășite după ce le aprobi.";
+"NSDocumentsFolderUsageDescription" = "Caută subtitrări, piste audio și episoade în dosarul fișierului video.";
+"NSDownloadsFolderUsageDescription" = "Caută subtitrări, piste audio și episoade în dosarul fișierului video.";
+"NSDesktopFolderUsageDescription" = "Caută subtitrări, piste audio și episoade în dosarul fișierului video.";
+"NSRemovableVolumesUsageDescription" = "Deschide fișiere video și fișiere asociate de pe această unitate.";
+"NSNetworkVolumesUsageDescription" = "Deschide fișiere video și fișiere asociate de pe această unitate de rețea.";
+"NSLocalNetworkUsageDescription" = "Televizorul va putea găsi acest Mac și, cu acordul tău, va putea reda fișiere video din dosarele partajate.";

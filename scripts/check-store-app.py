@@ -40,8 +40,10 @@ def check(app, team):
     for source in Path("packaging/app-store").glob("*.lproj"):
         lang = source.stem
         folder = resources / f"{lang}.lproj"
-        require("https://github.com/crash2bash/bitspring-video/issues" in
-                (folder / "Privacy.txt").read_text(), f"Missing {lang} support contact")
+        policy = (folder / "Privacy.txt").read_text()
+        home = "https://video.bitspring.app/" + ("" if lang == "en" else lang.lower() + "/")
+        for item in [home + "support/", home + "privacy/", "~/Library/Containers/app.bitspring.video"]:
+            require(item in policy, f"Missing {lang} privacy information: {item}")
         strings = plistlib.loads(subprocess.check_output([
             "plutil", "-convert", "xml1", "-o", "-", folder / "InfoPlist.strings"]))
         for key in info:

@@ -1,6 +1,6 @@
-"NSDocumentsFolderUsageDescription" = "Encontre legendas, trilhas sonoras e episódios ao lado do vídeo que você abrir.";
-"NSDownloadsFolderUsageDescription" = "Encontre legendas, trilhas sonoras e episódios ao lado do vídeo que você abrir.";
-"NSDesktopFolderUsageDescription" = "Encontre legendas, trilhas sonoras e episódios ao lado do vídeo que você abrir.";
-"NSRemovableVolumesUsageDescription" = "Abra vídeos e seus arquivos relacionados nesse drive.";
-"NSNetworkVolumesUsageDescription" = "Abra vídeos e seus arquivos relacionados nesse drive de rede.";
-"NSLocalNetworkUsageDescription" = "Deixe a sua TV encontrar este Mac e reproduzir vídeos das pastas que você compartilhar após aprovar a TV.";
+"NSDocumentsFolderUsageDescription" = "Buscar legendas, faixas de áudio e episódios na pasta do vídeo.";
+"NSDownloadsFolderUsageDescription" = "Buscar legendas, faixas de áudio e episódios na pasta do vídeo.";
+"NSDesktopFolderUsageDescription" = "Buscar legendas, faixas de áudio e episódios na pasta do vídeo.";
+"NSRemovableVolumesUsageDescription" = "Abrir vídeos e arquivos relacionados nesta unidade.";
+"NSNetworkVolumesUsageDescription" = "Abrir vídeos e arquivos relacionados nesta unidade de rede.";
+"NSLocalNetworkUsageDescription" = "A TV poderá encontrar este Mac e, com sua autorização, reproduzir vídeos das pastas compartilhadas.";
