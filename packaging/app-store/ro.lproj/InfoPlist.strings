@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Caută subtitrări, piste audio și episoade în dosarul fișierului video.";
+"NSDownloadsFolderUsageDescription" = "Caută subtitrări, piste audio și episoade în dosarul fișierului video.";
+"NSDesktopFolderUsageDescription" = "Caută subtitrări, piste audio și episoade în dosarul fișierului video.";
+"NSRemovableVolumesUsageDescription" = "Deschide fișiere video și fișiere asociate de pe această unitate.";
+"NSNetworkVolumesUsageDescription" = "Deschide fișiere video și fișiere asociate de pe această unitate de rețea.";
+"NSLocalNetworkUsageDescription" = "Televizorul va putea găsi acest Mac și, cu acordul tău, va putea reda fișiere video din dosarele partajate.";

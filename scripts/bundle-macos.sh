@@ -3,21 +3,53 @@
 #
 #   scripts/bundle-macos.sh
 #
-# The libraries come from Homebrew as installed on this machine. Homebrew's FFmpeg includes
-# GPL parts (x264, x265), so an app built this way is for your own use; one to hand to other
-# people needs an FFmpeg built with decoders only.
+# The libraries are the ones scripts/build-libraries-macos.sh made (FFmpeg's LGPL parts,
+# decoders only; all of them for the oldest macOS the app runs on), where they are:
+# $BSV_MAC_LIBS, or target/macos-libs/prefix; MoltenVK alone is Homebrew's. Without them
+# Homebrew's are taken, whose FFmpeg includes GPL parts (x264, x265) and which are built for
+# the macOS of this machine: an app built that way is for your own use, not to be given out.
+# The licence of each library goes into Contents/Resources/Licenses.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+LIBS="${BSV_MAC_LIBS:-${BSV_MAC_LIBS_HOME:-$PWD/target/macos-libs}/prefix}"
+if [ -f "$LIBS/lib/pkgconfig/libavcodec.pc" ]; then
+  # Absolute, with its links resolved: cargo runs the engine's build script from the
+  # engine's own folder, and the libraries are named by where they really are.
+  export BSV_MAC_LIBS="$(cd "$LIBS" && pwd -P)"
+  # Built to the end, and by the script as it is now: the source published with the app is
+  # that script's archives, so the libraries in it must be what they make.
+  if [ "$(cat "$BSV_MAC_LIBS/.ready" 2>/dev/null)" != "$(shasum -a 256 scripts/build-libraries-macos.sh | cut -d' ' -f1)" ]; then
+    echo "the libraries in $BSV_MAC_LIBS were not built to the end by scripts/build-libraries-macos.sh as it is now: run it again" >&2
+    exit 1
+  fi
+  echo "Libraries: $BSV_MAC_LIBS"
+elif [ -n "${BSV_MAC_LIBS:-}" ]; then
+  echo "BSV_MAC_LIBS names $BSV_MAC_LIBS, which has no libraries in it" >&2
+  exit 1
+else
+  unset BSV_MAC_LIBS
+  echo "Libraries: Homebrew's, whose FFmpeg is GPL: this app is not to be given out (see scripts/build-libraries-macos.sh)" >&2
+fi
+
 NAME="BitSpring Video"
 IDENTIFIER="app.bitspring.video"
-VERSION=$(cargo metadata --no-deps --format-version 1 |
+VERSION=$(cargo metadata --locked --no-deps --format-version 1 |
   python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "bitspring-video"))')
 APP="target/bundle/$NAME.app"
 MOLTENVK="$(brew --prefix molten-vk)/lib/libMoltenVK.dylib"
 
 echo "Building $NAME $VERSION"
-cargo build --release -p bitspring-video
+# BSV_CARGO_FEATURES: "app-store" for the App Store's build (scripts/package-app-store.sh).
+cargo build --locked --release -p bitspring-video ${BSV_CARGO_FEATURES:+--features "$BSV_CARGO_FEATURES"}
+# The build took the libraries it was pointed at, and not others lying in a folder that a
+# different library's .pc file names: whatever is not the system's is from there.
+FFMPEG_LIBS="avcodec|avdevice|avfilter|avformat|avutil|postproc|swresample|swscale"
+if [ -n "${BSV_MAC_LIBS:-}" ]; then
+  stray="$(otool -L target/release/bitspring-video | tail -n +2 | awk '{print $1}' |
+    grep -v -E '^(/usr/lib/|/System/)' | grep -v "^$BSV_MAC_LIBS/" || true)"
+  [ -z "$stray" ] || { echo "the player is linked with libraries from elsewhere than $BSV_MAC_LIBS: $stray" >&2; exit 1; }
+fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/vulkan/icd.d" "$APP/Contents/Frameworks"
@@ -89,12 +121,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
   <key>NSHighResolutionCapable</key><true/>
   <!-- Shown by macOS the first time a video is opened from one of these places. -->
-  <key>NSDocumentsFolderUsageDescription</key><string>To find subtitle files kept next to the video.</string>
-  <key>NSDownloadsFolderUsageDescription</key><string>To find subtitle files kept next to the video.</string>
-  <key>NSDesktopFolderUsageDescription</key><string>To find subtitle files kept next to the video.</string>
-  <key>NSRemovableVolumesUsageDescription</key><string>To play videos from this disk and find their subtitle files.</string>
-  <key>NSNetworkVolumesUsageDescription</key><string>To play videos from this network disk and find their subtitle files.</string>
-  <key>NSLocalNetworkUsageDescription</key><string>To let your television find this Mac and play films from the folders you share with it.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Find subtitles, audio tracks and episodes in the same folder as the video.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Find subtitles, audio tracks and episodes in the same folder as the video.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Find subtitles, audio tracks and episodes in the same folder as the video.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Open videos and related files on this drive.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Open videos and related files on this network drive.</string>
+  <key>NSLocalNetworkUsageDescription</key><string>Let a TV discover this Mac and play videos from shared folders after you approve the TV.</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <!-- Every entry is offered in "Open With" and never takes a file type away from the player
        already chosen (the rank). Each names a picture for its files: without one a video file
@@ -125,9 +157,27 @@ $DOCUMENT_TYPES
 </plist>
 PLIST
 
+for folder in crates/player/macos/Locales/*.lproj; do
+  ditto "$folder" "$APP/Contents/Resources/${folder##*/}"
+done
+
 # Libraries. MoltenVK is not linked: the Vulkan loader opens it at run time through the
 # driver description written below, so it is named here by hand.
-python3 scripts/gather-libraries.py "$APP" "$MOLTENVK"
+python3 scripts/gather-libraries.py --licenses "$APP/Contents/Resources/Licenses.txt" \
+  ${BSV_MAC_LIBS:+--only-from "$BSV_MAC_LIBS"} "$APP" "$MOLTENVK"
+if [ -n "${BSV_MAC_LIBS:-}" ]; then
+  # Every FFmpeg library given out says itself that it is LGPL, and none of the GPL encoders
+  # came along.
+  for lib in "$APP"/Contents/Frameworks/lib*.dylib; do
+    name="$(basename "$lib" | cut -d. -f1)"
+    [[ "$name" =~ ^lib($FFMPEG_LIBS)$ ]] || continue
+    licence="$(strings "$lib" | sed -n "s/^$name license: //p")"
+    [ "$licence" = "LGPL version 2.1 or later" ] \
+      || { echo "the bundled $name says it is under \"$licence\"" >&2; exit 1; }
+  done
+  gpl="$(cd "$APP/Contents/Frameworks" && ls | grep -E '^lib(x264|x265|SvtAv1|mp3lame|vmaf|vpx)' || true)"
+  [ -z "$gpl" ] || { echo "encoders that are not to be given out are in the bundle: $gpl" >&2; exit 1; }
+fi
 cat > "$APP/Contents/Resources/vulkan/icd.d/MoltenVK_icd.json" <<JSON
 {
     "file_format_version": "1.0.0",

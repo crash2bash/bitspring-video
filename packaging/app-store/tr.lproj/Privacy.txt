@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Gizlilik · 2026-12-13
+
+Mac’inde
+BitSpring Video dosyalarını hesap olmadan oynatır. Oynatıcı ayarları, oynatma geçmişini, konumları ve parça seçimlerini yerel olarak saklar. Eşleşen girişleri bulmak için ses parmak izlerini Mac’inde önbelleğe alabilir. Bu bilgileri veya medyanı geliştiriciye göndermez.
+
+Dosyalar ve klasörler
+Mac App Store sürümü erişim tercihlerini hatırlar ve onaylanan klasörler ile en fazla 200 son dosya için yerel yer işaretleri tutar. Klasör erişimini reddedip yalnızca seçtiğin dosyayı izleyebilirsin.
+
+Saklama ve silme
+Geçmişte en fazla 500 dosya ve 200 oynatma listesi tutulur. Önce en eski kayıtlar değiştirilir. Ayarlar, izinler ve TV eşlemeleri değiştirilene veya silinene kadar Mac'inizde kalır. macOS önbelleği temizleyebilir. Mac App Store sürümünde yerel verileri silmek ve klasör izinlerini kaldırmak için BitSpring Video'dan çıkın. Finder'da Klasöre Git'i seçin ve aşağıdaki uygulama kapsayıcısını Çöp Sepeti'ne taşıyın. Orijinal videolar ve ayrı olarak dışa aktarılan dosyalar korunur.
+~/Library/Containers/app.bitspring.video
+
+İsteğe bağlı TV paylaşımı
+Paylaşımı açarsan, BitSpring Video çalıştıran eşleştirilmiş bir Android TV, güvenilir ev ağın üzerinden seçtiğin klasörlerdeki medyayı okuyabilir. TV’yi Mac’te onaylarsın. Paylaşımı kapatabilirsin. Dosyalar şifrelenmeden aktarılır. Güvenilir bir ağ kullanın. TV panelinden klasörleri kaldırabilir veya TV eşlemesini silebilirsiniz.
+
+Destek
+Sorun kayıtları herkese açıktır. Ekran görüntülerinden ve günlüklerden kişisel dosya yollarını, adları ve özel bilgileri kaldır.
+https://video.bitspring.app/tr/support/
+https://video.bitspring.app/tr/privacy/

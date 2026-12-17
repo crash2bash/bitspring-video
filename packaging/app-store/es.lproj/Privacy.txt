@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Privacidad · 2026-12-13
+
+Tu Mac
+BitSpring Video reproduce tus archivos sin cuenta. El reproductor guarda localmente los ajustes, el historial de reproducción, las posiciones y las pistas elegidas. Puede guardar en caché en tu Mac huellas de audio para encontrar intros coincidentes. No envía esta información ni tus archivos multimedia al desarrollador.
+
+Archivos y carpetas
+La versión del Mac App Store recuerda los permisos de acceso que eliges y guarda marcadores locales de las carpetas autorizadas y de hasta 200 archivos recientes. Puedes rechazar el acceso a la carpeta y ver solo el archivo seleccionado.
+
+Conservación y eliminación
+El historial admite hasta 500 archivos y 200 listas de reproducción. Las entradas más antiguas se sustituyen primero. Los ajustes, permisos y enlaces con televisores se guardan en el Mac hasta que los cambies o elimines. macOS puede vaciar la caché. Para borrar los datos locales y revocar el acceso a las carpetas en la versión del Mac App Store, cierra BitSpring Video. En el Finder, elige «Ir a la carpeta» y mueve a la papelera el contenedor que se indica a continuación. Se conservan los vídeos originales y los archivos exportados por separado.
+~/Library/Containers/app.bitspring.video
+
+Compartir con un televisor (opcional)
+Si activas el uso compartido, un Android TV vinculado que ejecute BitSpring Video puede leer contenido de las carpetas que selecciones a través de tu red doméstica de confianza. Tú apruebas el televisor en el Mac. Puedes desactivar el uso compartido. Los archivos se transfieren sin cifrar. Usa una red de confianza. Puedes retirar una carpeta o desvincular el televisor desde el panel de TV.
+
+Soporte
+Las incidencias son públicas. Elimina de las capturas de pantalla y los registros las rutas de archivos personales, los nombres y cualquier información privada.
+https://video.bitspring.app/es/support/
+https://video.bitspring.app/es/privacy/

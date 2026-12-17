@@ -16,12 +16,12 @@ extension QueueInfo {
     /// The folder's name or the playlist's, or what to call a list nobody has named yet.
     var title: String {
         if !name.isEmpty { return name }
-        return isPlaylist ? L("New playlist", "Новый плейлист") : L("Folder", "Папка")
+        return isPlaylist ? L("New playlist") : L("Folder")
     }
 }
 
 func videos(_ count: Int) -> String {
-    L(count == 1 ? "1 video" : "\(count) videos", "\(count) видео")
+    count == 1 ? L("1 video") : L("{0} videos", count)
 }
 
 /// The lens, or the panel it opens into.
@@ -61,8 +61,8 @@ struct QueueCorner: View {
                 .fixedSize()
                 .glassEffect(playerGlass(interactive: true), in: .capsule)
                 .glassEffectID("queue", in: glass)
-                .help(L("What plays next", "Что играет дальше"))
-                .accessibilityLabel(L("What plays next", "Что играет дальше"))
+                .help(L("What plays next"))
+                .accessibilityLabel(L("What plays next"))
             }
         }
     }
@@ -108,13 +108,13 @@ private struct QueuePanel: View {
 
             if queue.items.count > 1 {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(L("When this one ends", "Когда это видео закончится"))
+                    Text(L("When this one ends"))
                         .font(.system(size: 12))
                         .foregroundStyle(Color.quiet)
                     Choice(
                         options: [
-                            ("1", L("Play the next", "Играть следующее")),
-                            ("0", L("Stop", "Остановиться")),
+                            ("1", L("Play the next")),
+                            ("0", L("Stop")),
                         ],
                         selected: model.status.settings.autoNext ? "1" : "0",
                         onSelect: { model.set("autoNext", $0) })
@@ -122,10 +122,10 @@ private struct QueuePanel: View {
             }
 
             HStack(spacing: 8) {
-                action(L("Add…", "Добавить…")) { model.send("add-dialog") }
+                action(L("Add…")) { model.send("add-dialog") }
                 action(queue.isPlaylist && !queue.name.isEmpty
-                    ? L("Save as…", "Сохранить как…")
-                    : L("Save as a playlist…", "Сохранить как плейлист…")
+                    ? L("Save as…")
+                    : L("Save as a playlist…")
                 ) { model.send("save-dialog") }
                 Spacer(minLength: 0)
             }
@@ -142,7 +142,11 @@ private struct QueuePanel: View {
         }
         // Dropped on the list, files join it; dropped on the picture, they replace it.
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
-            droppedPaths(providers) { model.send("queue-add " + $0.joined(separator: "\n")) }
+            droppedPaths(providers) { paths in
+                Access.opening(paths.map { URL(fileURLWithPath: $0) }, in: NSApp.keyWindow) {
+                    model.send("queue-add " + paths.joined(separator: "\n"))
+                }
+            }
             return true
         }
     }
@@ -152,28 +156,25 @@ private struct QueuePanel: View {
         let count = videos(queue.items.count)
         let what = queue.isPlaylist
             ? (queue.unsaved
-                ? L("A playlist of \(count), changed since it was saved.", "Плейлист, \(count), изменён после сохранения.")
+                ? L("A playlist of {0}, changed since it was saved.", count)
                 : queue.name.isEmpty
-                    ? L("A playlist of \(count), not saved yet.", "Плейлист, \(count), пока не сохранён.")
-                    : L("A playlist of \(count).", "Плейлист, \(count)."))
-            : L("A folder with \(count).", "Папка, \(count).")
+                    ? L("A playlist of {0}, not saved yet.", count)
+                    : L("A playlist of {0}.", count))
+            : L("A folder with {0}.", count)
         guard queue.items.count > 1 else {
             return queue.isPlaylist
                 ? what
-                : L("The only video in its folder. Add others to make a playlist.",
-                    "Единственное видео в папке. Добавьте другие, чтобы собрать плейлист.")
+                : L("The only video in its folder. Add others to make a playlist.")
         }
         let then: String
         if !queue.hasNext {
-            then = L("This is the last one.", "Это последнее.")
+            then = L("This is the last one.")
         } else if !model.status.settings.autoNext {
-            then = L("The player stops after each one.", "После каждого плеер останавливается.")
+            then = L("The player stops after each one.")
         } else if queue.continues {
-            then = L("The next one starts by itself.", "Следующее начнётся само.")
+            then = L("The next one starts by itself.")
         } else {
-            then = L(
-                "The next one is not a continuation of this one by its name, so the player stops after it.",
-                "Следующее по названию не продолжает это, поэтому после него плеер остановится.")
+            then = L("The next one is not a continuation of this one by its name, so the player stops after it.")
         }
         return what + " " + then
     }
@@ -238,7 +239,7 @@ private struct QueuePanel: View {
                 Image(systemName: "checkmark")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Color.quiet)
-                    .accessibilityLabel(L("Watched", "Просмотрено"))
+                    .accessibilityLabel(L("Watched"))
             }
             if hovered == index, !current, dragged == nil {
                 Button {
@@ -251,7 +252,7 @@ private struct QueuePanel: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .help(L("Take out of the list", "Убрать из списка"))
+                .help(L("Take out of the list"))
             }
         }
         .padding(.horizontal, 8)

@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Confidențialitate · 2026-12-13
+
+Mac-ul tău
+BitSpring Video îți redă fișierele fără cont. Playerul păstrează local setările, istoricul de redare, pozițiile și alegerile de piste. Poate stoca în cache pe Mac amprente audio pentru a găsi genericele care se potrivesc. Nu trimite aceste informații sau fișierele tale media dezvoltatorului.
+
+Fișiere și dosare
+Versiunea din Mac App Store reține alegerile tale privind accesul și păstrează local marcaje pentru dosarele aprobate și pentru cel mult 200 de fișiere recente. Poți refuza accesul la dosar și poți viziona doar fișierul selectat.
+
+Păstrarea și ștergerea datelor
+Istoricul păstrează până la 500 de fișiere și 200 de liste de redare, înlocuind mai întâi cele mai vechi intrări. Configurările, permisiunile și asocierile cu televizoare rămân pe Mac până la modificare sau ștergere. macOS poate goli memoria cache. Pentru a șterge datele locale și a revoca accesul la dosare în versiunea din Mac App Store, închide BitSpring Video. În Finder, alege „Accesare dosar” și mută la Coș containerul aplicației indicat mai jos. Videoclipurile originale și fișierele exportate separat se păstrează.
+~/Library/Containers/app.bitspring.video
+
+Partajare opțională cu televizorul
+Dacă activezi partajarea, un Android TV asociat pe care rulează BitSpring Video poate citi conținutul media din dosarele pe care le selectezi, prin rețeaua ta de acasă de încredere. Aprobi televizorul pe Mac. Poți dezactiva partajarea. Fișierele sunt transferate fără criptare. Folosește o rețea de încredere. În panoul TV poți elimina un dosar sau anula asocierea cu un televizor.
+
+Asistență
+Problemele raportate sunt publice. Elimină căile personale ale fișierelor, numele și informațiile private din capturile de ecran sau din jurnale.
+https://video.bitspring.app/ro/support/
+https://video.bitspring.app/ro/privacy/

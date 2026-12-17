@@ -37,18 +37,18 @@ struct TelevisionCorner: View {
                 .glassEffect(playerGlass(interactive: true), in: .circle)
                 .glassEffectID("television", in: glass)
                 .help(lensHelp(sharing))
-                .accessibilityLabel(L("Films for the television", "Фильмы для телевизора"))
+                .accessibilityLabel(L("Films for the television"))
             }
         }
     }
 
     private func lensHelp(_ sharing: SharingInfo) -> String {
         if let watching = sharing.televisions.first(where: \.watching) {
-            return L("\(watching.name) is watching", "\(watching.name) смотрит")
+            return L("{0} is watching", watching.name)
         }
         return sharing.on
-            ? L("The television can watch films from this Mac", "Телевизор может смотреть фильмы с этого Mac")
-            : L("Watch this Mac's films on the television", "Смотреть фильмы с этого Mac на телевизоре")
+            ? L("The television can watch films from this Mac")
+            : L("Watch this Mac's films on the television")
     }
 }
 
@@ -72,7 +72,7 @@ private struct TelevisionPanel: View {
                 model.toggle(.television)
             } label: {
                 HStack {
-                    Text(L("On the television", "На телевизоре"))
+                    Text(L("On the television"))
                         .font(.system(size: 15, weight: .semibold))
                     Spacer()
                     Image(systemName: "chevron.up")
@@ -92,7 +92,7 @@ private struct TelevisionPanel: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 10) {
-                    Text(L("Let the television watch", "Показывать фильмы телевизору"))
+                    Text(L("Let the television watch"))
                         .font(.system(size: 13, weight: .semibold))
                     Spacer(minLength: 8)
                     Toggle("", isOn: Binding(
@@ -108,17 +108,15 @@ private struct TelevisionPanel: View {
                         .tint(Color.porcelain.opacity(0.85))
                 }
                 if let error = sharing.error {
-                    note(L("It could not be started: \(error)", "Не удалось начать: \(error)"), color: .alarm)
+                    note(L("It could not be started: {0}", error), color: .alarm)
                 } else {
                     note(stateNote)
                 }
             }
 
-            group(L("Folders", "Папки")) {
+            group(L("Folders")) {
                 if sharing.folders.isEmpty {
-                    note(L(
-                        "Add a folder of films: without one the television has nothing to show.",
-                        "Добавьте папку с фильмами: без неё телевизору нечего показать."))
+                    note(L("Add a folder of films: without one the television has nothing to show."))
                 }
                 ForEach(sharing.folders, id: \.path) { folder in
                     HStack(alignment: .center, spacing: 10) {
@@ -128,7 +126,7 @@ private struct TelevisionPanel: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Text(folder.missing
-                                ? L("Not found. Is its disk connected?", "Не найдена. Подключён ли её диск?")
+                                ? L("Not found. Is its disk connected?")
                                 : folder.path)
                                 .font(.system(size: 10))
                                 .foregroundStyle(Color.porcelain.opacity(folder.missing ? 0.66 : 0.45))
@@ -148,20 +146,18 @@ private struct TelevisionPanel: View {
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
-                        .help(L("Stop sharing this folder", "Больше не показывать эту папку"))
-                        .accessibilityLabel(L("Stop sharing \(folder.name)", "Больше не показывать «\(folder.name)»"))
+                        .help(L("Stop sharing this folder"))
+                        .accessibilityLabel(L("Stop sharing {0}", folder.name))
                     }
                     .help(folder.path)
                 }
-                action(L("Add a folder…", "Добавить папку…")) { model.send("share-dialog") }
+                action(L("Add a folder…")) { model.send("share-dialog") }
             }
 
             if sharing.on {
-                group(L("Televisions", "Телевизоры")) {
+                group(L("Televisions")) {
                     if sharing.televisions.isEmpty {
-                        note(L(
-                            "Open BitSpring Video on the television: this Mac appears there by itself. The first time, the television shows a code and you are asked here whether to let it in.",
-                            "Откройте BitSpring Video на телевизоре: этот Mac появится там сам. В первый раз телевизор покажет код, а здесь спросят, пускать ли его."))
+                        note(L("Open BitSpring Video on the television: this Mac appears there by itself. The first time, the television shows a code and you are asked here whether to let it in."))
                     }
                     ForEach(sharing.televisions, id: \.id) { television in
                         HStack(alignment: .center, spacing: 10) {
@@ -170,24 +166,20 @@ private struct TelevisionPanel: View {
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                             if television.watching {
-                                Text(L("watching now", "смотрит сейчас"))
+                                Text(L("watching now"))
                                     .font(.system(size: 11))
                                     .foregroundStyle(Color.quiet)
                                     .fixedSize()
                             }
                             Spacer(minLength: 8)
-                            action(L("Forget", "Забыть")) { model.send("share-forget \(television.id)") }
-                                .help(L(
-                                    "It will have to ask to be let in again",
-                                    "Ему придётся просить доступ заново"))
+                            action(L("Forget")) { model.send("share-forget \(television.id)") }
+                                .help(L("It will have to ask to be let in again"))
                         }
                     }
                 }
             }
 
-            note(L(
-                "For a home network: what is sent is not encrypted. Only videos and the subtitle and sound files beside them are read from these folders, and nothing is written.",
-                "Для домашней сети: передача не шифруется. Из этих папок читаются только видео и лежащие рядом субтитры и звуковые дорожки; ничего не записывается."))
+            note(L("For a home network: what is sent is not encrypted. Only videos and the subtitle and sound files beside them are read from these folders, and nothing is written."))
         }
         .padding(16)
         .animation(.smooth(duration: 0.3), value: sharing.asking)
@@ -196,19 +188,15 @@ private struct TelevisionPanel: View {
     /// What stands under the switch: what it would do, or what it is doing.
     private var stateNote: String {
         if !sharing.on {
-            return L(
-                "A television on the same network, running BitSpring Video, plays films from the folders you choose here.",
-                "Телевизор в той же сети, на котором открыт BitSpring Video, играет фильмы из папок, выбранных здесь.")
+            return L("A television on the same network, running BitSpring Video, plays films from the folders you choose here.")
         }
-        return L(
-            "The television sees this Mac as \"\(sharing.name)\", for as long as the player is open.",
-            "Телевизор видит этот Mac как «\(sharing.name)», пока плеер открыт.")
+        return L("The television sees this Mac as \"{0}\", for as long as the player is open.", sharing.name)
     }
 
     /// A television asks to be let in: its name, the code it claims, and the two answers.
     private func question(_ asking: SharingAsking) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(L("\"\(asking.name)\" asks to be let in", "«\(asking.name)» просит доступ"))
+            Text(L("\"{0}\" asks to be let in", asking.name))
                 .font(.system(size: 13, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
             // The same four figures, at the same moment, on two screens.
@@ -216,9 +204,7 @@ private struct TelevisionPanel: View {
                 .font(.figures(44, weight: .semibold))
                 .tracking(10)
                 .accessibilityLabel(asking.code.map(String.init).joined(separator: " "))
-            Text(L(
-                "Is this the code on the television's screen? Then it is yours.",
-                "Этот код сейчас на экране телевизора? Значит, телевизор ваш."))
+            Text(L("Is this the code on the television's screen? Then it is yours."))
                 .font(.system(size: 12))
                 .foregroundStyle(Color.quiet)
                 .fixedSize(horizontal: false, vertical: true)
@@ -226,7 +212,7 @@ private struct TelevisionPanel: View {
                 Button {
                     model.send("share-answer yes")
                 } label: {
-                    Text(L("Let it in", "Пустить"))
+                    Text(L("Let it in"))
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Color.slate)
                         .padding(.horizontal, 18)
@@ -238,7 +224,7 @@ private struct TelevisionPanel: View {
                 Button {
                     model.send("share-answer no")
                 } label: {
-                    Text(L("Refuse", "Отказать"))
+                    Text(L("Refuse"))
                         .font(.system(size: 13, weight: .medium))
                         .padding(.horizontal, 16)
                         .frame(height: 32)

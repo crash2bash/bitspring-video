@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Privatliv · 2026-12-13
+
+Din Mac
+BitSpring Video afspiller dine filer uden en konto. Afspilleren gemmer indstillinger, afspilningshistorik, positioner og valg af spor lokalt. Den kan cache lydfingeraftryk på din Mac for at finde matchende introer. Den sender ikke disse oplysninger eller dine medier til udvikleren.
+
+Filer og mapper
+Versionen fra Mac App Store husker dine valg om adgang og gemmer lokale bogmærker for godkendte mapper og op til 200 nylige filer. Du kan afvise adgang til mapper og kun se den valgte fil.
+
+Opbevaring og sletning
+Historikken rummer op til 500 filer og 200 afspilningslister. De ældste poster erstattes først. Indstillinger, tilladelser og parringer med tv bliver på din Mac, indtil du ændrer eller sletter dem. macOS kan rydde cachen. Luk BitSpring Video for at slette lokale data og tilbagekalde mappeadgang i Mac App Store-versionen. Vælg Gå til mappe i Finder, og flyt appbeholderen nedenfor til papirkurven. Originale videoer og særskilt eksporterede filer bevares.
+~/Library/Containers/app.bitspring.video
+
+Valgfri deling med tv
+Hvis du slår deling til, kan et parret Android TV med BitSpring Video læse medier i mapper, du vælger, via dit betroede hjemmenetværk. Du godkender tv’et på din Mac. Du kan slå deling fra. Filer overføres uden kryptering. Brug et netværk, du har tillid til. I tv-panelet kan du fjerne en mappe eller ophæve parringen med et tv.
+
+Support
+Issues er offentlige. Fjern personlige filstier, navne og private oplysninger fra skærmbilleder og logfiler.
+https://video.bitspring.app/da/support/
+https://video.bitspring.app/da/privacy/

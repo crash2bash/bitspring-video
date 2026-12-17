@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "동영상과 같은 폴더에서 자막, 오디오 트랙, 다른 에피소드를 찾습니다.";
+"NSDownloadsFolderUsageDescription" = "동영상과 같은 폴더에서 자막, 오디오 트랙, 다른 에피소드를 찾습니다.";
+"NSDesktopFolderUsageDescription" = "동영상과 같은 폴더에서 자막, 오디오 트랙, 다른 에피소드를 찾습니다.";
+"NSRemovableVolumesUsageDescription" = "이 드라이브의 동영상과 관련 파일을 엽니다.";
+"NSNetworkVolumesUsageDescription" = "이 네트워크 드라이브의 동영상과 관련 파일을 엽니다.";
+"NSLocalNetworkUsageDescription" = "TV가 이 Mac을 찾고 사용자의 승인을 받은 후 공유 폴더의 동영상을 재생할 수 있습니다.";

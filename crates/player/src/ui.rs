@@ -217,7 +217,7 @@ pub struct Interface {
     #[cfg(target_os = "macos")]
     ptr: *mut c_void,
     #[cfg(target_os = "macos")]
-    last: String,
+    last: Option<State>,
 }
 
 impl Interface {
@@ -230,10 +230,7 @@ impl Interface {
         let _ = WAKE.set(Box::new(wake));
         // SAFETY: upheld by the caller.
         let ptr = unsafe { bsv_ui_attach(view, receive, std::ptr::null_mut()) };
-        Interface {
-            ptr,
-            last: String::new(),
-        }
+        Interface { ptr, last: None }
     }
 
     /// # Safety
@@ -246,22 +243,22 @@ impl Interface {
 
     /// Show this state. Does nothing when it is what the interface already has.
     #[cfg(target_os = "macos")]
-    pub fn show(&mut self, state: &State) {
-        let Ok(json) = serde_json::to_string(state) else {
-            return;
-        };
-        if json == self.last {
+    pub fn show(&mut self, state: State) {
+        if self.last.as_ref() == Some(&state) {
             return;
         }
-        if let Ok(c) = CString::new(json.as_str()) {
+        let Ok(json) = serde_json::to_string(&state) else {
+            return;
+        };
+        if let Ok(c) = CString::new(json) {
             // SAFETY: the string outlives the call; main thread, as `attach` required.
             unsafe { bsv_ui_update(self.ptr, c.as_ptr()) };
         }
-        self.last = json;
+        self.last = Some(state);
     }
 
     #[cfg(not(target_os = "macos"))]
-    pub fn show(&mut self, _state: &State) {}
+    pub fn show(&mut self, _state: State) {}
 
     /// Interface-only actions for scripted runs: "panel", "settings", "pin".
     #[cfg(target_os = "macos")]
@@ -286,7 +283,7 @@ impl Drop for Interface {
 
 // ---- The state, as the interface reads it -----------------------------------------------------
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State {
     file: Option<String>,
@@ -350,7 +347,7 @@ pub struct State {
 }
 
 /// The preferences the settings panel shows.
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SettingsState {
     /// The user's own figure for the display's peak, when set.
@@ -402,13 +399,13 @@ struct SettingsState {
     system_device: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 struct DeviceState {
     id: String,
     name: String,
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RecentState {
     name: String,
@@ -417,7 +414,7 @@ struct RecentState {
     duration: f64,
 }
 
-#[derive(Serialize, Default)]
+#[derive(PartialEq, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct PictureState {
     /// Width over height it is shown at; 0 for its own.
@@ -427,14 +424,14 @@ struct PictureState {
     fill: bool,
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ThumbnailState {
     at: f64,
     path: String,
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ChapterState {
     start: f64,
@@ -442,7 +439,7 @@ struct ChapterState {
     title: String,
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TrackState {
     id: i32,
@@ -474,7 +471,7 @@ fn track_states(tracks: &[bsv_engine::Track], kind: bsv_engine::TrackKind) -> Ve
         .collect()
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct VideoState {
     codec: String,
@@ -495,7 +492,7 @@ struct VideoState {
     hardware: bool,
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SignalState {
     dolby_vision: bool,
@@ -520,7 +517,7 @@ struct SignalState {
     in_between_every: u32,
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SoundState {
     codec: String,
@@ -536,7 +533,7 @@ struct SoundState {
     passed_on: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DisplayState {
     name: String,
@@ -591,7 +588,7 @@ pub struct View<'a> {
     pub muted: bool,
     pub mode: HdrMode,
     pub prefs: &'a Preferences,
-    pub queue: Option<&'a QueueState>,
+    pub queue: Option<QueueState>,
     /// Files played lately; shown when nothing is open.
     pub recent: &'a [crate::history::Recent],
     /// The sound outputs there are, and the name of the one the system uses.
@@ -796,7 +793,10 @@ impl State {
                 output_primaries: primaries(out_primaries),
                 output_bits: stats.output_bits,
                 output_peak: stats.output_nits.1,
-                passthrough: output.passthrough && transfer != Transfer::Sdr,
+                passthrough: output.passthrough
+                    && transfer != Transfer::Sdr
+                    && stats.source_transfer == Some(transfer)
+                    && stats.source_primaries == Some(out_primaries),
                 upscaled: stats.upscaled,
                 upscaling_slow: status.upscaling_slow,
                 interlaced: stats.interlaced,
@@ -889,7 +889,7 @@ impl State {
             sleep,
             display: display_state,
             settings,
-            queue: queue.cloned(),
+            queue,
             sharing,
         }
     }

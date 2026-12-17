@@ -1853,7 +1853,9 @@ bsv_still *bsv_still_open(const char *path, char *error, int error_len)
     }
     avcodec_parameters_to_context(s->dec, s->st->codecpar);
     s->dec->pkt_timebase = s->st->time_base;
-    s->dec->thread_count = 0;
+    // A hover needs just one picture. Auto frame threading can retain a full
+    // 4K decoder pool per CPU and decode far past the requested keyframe.
+    s->dec->thread_count = 3;
     if ((ret = avcodec_open2(s->dec, codec, NULL)) < 0) {
         set_error(error, error_len, "cannot start the decoder", ret);
         goto fail;
@@ -1928,6 +1930,11 @@ static AVFrame *still_scale(AVFrame *in, int width, int height)
     AVRational sar = in->sample_aspect_ratio.num > 0 ? in->sample_aspect_ratio : (AVRational){ 1, 1 };
     snprintf(args, sizeof(args), "video_size=%dx%d:pix_fmt=%d:time_base=1/1000:pixel_aspect=%d/%d:colorspace=%d:range=%d",
              in->width, in->height, in->format, sar.num, sar.den, in->colorspace, in->color_range);
+#if LIBAVFILTER_VERSION_INT >= AV_VERSION_INT(12, 5, 100)
+    // FFmpeg now negotiates chroma siting as part of the filter graph.
+    size_t used = strlen(args);
+    snprintf(args + used, sizeof(args) - used, ":chroma_location=%d", in->chroma_location);
+#endif
     if (ret >= 0)
         ret = avfilter_graph_create_filter(&src, avfilter_get_by_name("buffer"), "in", args, NULL, graph);
     last = src;
@@ -2342,6 +2349,11 @@ struct bsv_gpu {
     // graphics device cannot, and they are copied instead.
     bsv_vt *vt;
     struct vt_mapped *vt_retired; // pictures the queue is done with, the GPU perhaps not
+    void *metal_layer; // borrowed for the lifetime of the GPU
+    struct bsv_refresh *refresh;
+    bool clocked, can_repeat, explicit_peak;
+    uint64_t last_signature;
+    struct bsv_render_stats last_stats;
     bool vt_said; // which of the two was said in the log
 #endif
     pl_gpu gpu;
@@ -3077,6 +3089,7 @@ void bsv_gpu_destroy(bsv_gpu *g)
     if (g->vt_retired && g->gpu)
         pl_gpu_finish(g->gpu);
     vt_release_retired(g, true);
+    bsv_refresh_close(g->refresh);
     bsv_vt_close(g->vt);
 #endif
     motion_close(g);
@@ -3161,6 +3174,7 @@ bsv_gpu *bsv_gpu_create_metal(void *layer, char *error, int error_len)
     if (!g)
         return NULL;
 
+    g->metal_layer = layer;
     const char *extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_METAL_SURFACE_EXTENSION_NAME };
     g->inst = pl_vk_inst_create(g->log, pl_vk_inst_params(
         .extensions = extensions,
@@ -3318,6 +3332,9 @@ void bsv_gpu_set_scale(bsv_gpu *g, float scale)
 void bsv_gpu_resize(bsv_gpu *g, int width, int height)
 {
     pl_swapchain_resize(g->sw, &width, &height);
+#if defined(__APPLE__)
+    g->can_repeat = false;
+#endif
 }
 
 // Whether `options` ("key=value,key=value") sets `key`, or one of its parts ("key_param1").
@@ -3351,6 +3368,10 @@ int bsv_gpu_set_options(bsv_gpu *g, int preset, const char *options)
     put_upscaler(g);
     g->downscaler_chosen = names_option(options, "downscaler");
     g->linear_chosen = names_option(options, "disable_linear_scaling");
+#if defined(__APPLE__)
+    g->explicit_peak = names_option(options, "peak_detect");
+    g->can_repeat = false;
+#endif
     if (options && *options && !pl_options_load(g->opts, options))
         return -1;
     return 0;
@@ -3421,13 +3442,32 @@ void bsv_gpu_set_dolby_vision(bsv_gpu *g, int use)
     g->ignore_dovi = !use;
 }
 
+#if defined(__APPLE__)
+// With no present on repeated frames, the swapchain alone cannot pace the
+// queue. Wait for the actual display and continue asking for every refresh.
+int bsv_gpu_wait_refresh(bsv_gpu *g, uint32_t screen, double hz, int redraw)
+{
+    if (redraw || !screen)
+        g->can_repeat = false;
+    g->clocked = bsv_refresh_wait(&g->refresh, screen, hz);
+    return g->clocked;
+}
+#endif
+
 int bsv_gpu_frames_in_line(const bsv_gpu *g)
 {
+#if defined(__APPLE__)
+    if (g->clocked)
+        return 2; // display-link tick to visible frame, measured at 120 Hz
+#endif
     return pl_swapchain_latency(g->sw);
 }
 
 void bsv_gpu_reset(bsv_gpu *g)
 {
+#if defined(__APPLE__)
+    g->can_repeat = false;
+#endif
     pl_queue_reset(g->queue);
     pl_renderer_flush_cache(g->rr);
     // What stood for the last refresh is of the place the film was at.
@@ -3768,7 +3808,7 @@ static struct pl_color_space choose_signal(const struct bsv_target *target, cons
     signal.hdr.max_luma = target->max_nits;
     signal.hdr.min_luma = target->min_nits;
     // After mapping nothing is brighter than the display's peak, or than the content was to begin with.
-    // The light levels must not be left at zero: macOS reads zero as "no highlights" and gives no headroom.
+    // Supply nonzero light levels to backends that forward this metadata.
     const struct pl_hdr_metadata *src = &ref->color.hdr;
     signal.hdr.max_cll = src->max_cll > 0 ? fminf(src->max_cll, target->max_nits) : target->max_nits;
     signal.hdr.max_fall = src->max_fall > 0 ? fminf(src->max_fall, signal.hdr.max_cll) : signal.hdr.max_cll;
@@ -4004,9 +4044,32 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     describe_source(ref, stats);
     stats->fps = pl_queue_estimate_fps(g->queue);
 
+#if defined(__APPLE__)
+    // Only an identical, whole progressive picture without subtitle tracks
+    // can be reused. Blends and timed overlays still run at display rate.
+    bool reusable = g->clocked && status == PL_QUEUE_OK && mix.num_frames == 1 &&
+                    !g->subs_kind && !g->ass_track2 && ref->first_field == PL_FIELD_NONE;
+    if (reusable && g->can_repeat && mix.signatures[0] == g->last_signature) {
+        *stats = g->last_stats;
+        stats->new_picture = 0;
+        stats->gpu_ms = 0;
+        stats->fps = pictures_a_second;
+        return BSV_RENDER_OK;
+    }
+    g->can_repeat = false;
+#endif
+
     // The system switches the surface between SDR and HDR on the next frame after a new request.
     struct pl_color_space signal = choose_signal(target, ref);
     pl_swapchain_colorspace_hint(g->sw, &signal);
+#if defined(__APPLE__)
+    // Finish any format change before acquiring the first drawable. MoltenVK
+    // can restore HDR metadata on recreation, including after a resize.
+    int width = 0, height = 0;
+    if (!pl_swapchain_resize(g->sw, &width, &height))
+        return BSV_RENDER_WAIT;
+    bsv_metal_prepare_layer(g->metal_layer, target->transfer == BSV_TRC_SRGB);
+#endif
 
     struct pl_swapchain_frame surface;
     if (!pl_swapchain_start_frame(g->sw, &surface))
@@ -4017,7 +4080,26 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     if (pl_color_space_is_hdr(&out.color)) {
         // The range libplacebo maps into. For passthrough it equals the source's, so nothing moves.
         out.color.hdr = signal.hdr;
+    } else if (target->transfer == BSV_TRC_SRGB && target->min_nits > 0 &&
+               ref->color.transfer == PL_COLOR_TRC_BT_1886) {
+        // BT.1886 takes its black point from the output when the source
+        // leaves it unspecified. Leave explicit mastering values alone.
+        out.color.hdr.min_luma = target->min_nits;
     }
+#if defined(__APPLE__)
+    // Scene peak detection changes midtones even on PQ titles that fit.
+    // Keep it for unknown/over-range titles and HDR to SDR conversion.
+    struct pl_render_params stable;
+    float peak = ref->color.hdr.max_cll > 0 ? ref->color.hdr.max_cll : ref->color.hdr.max_luma;
+    bool fits = ref->color.transfer == PL_COLOR_TRC_PQ &&
+                !stats->src_dolby_vision && !stats->src_hdr10_plus &&
+                peak > 0 && peak <= target->max_nits;
+    if (!g->explicit_peak && pl_color_space_is_hdr(&out.color) && (target->passthrough || fits)) {
+        stable = *params;
+        stable.peak_detect_params = NULL;
+        params = &stable;
+    }
+#endif
     // The frames of the mix are copied when part of the picture is cut away: the queue's own
     // are not to be changed.
     struct pl_frame cut_frames[16];
@@ -4115,6 +4197,11 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     pl_swapchain_swap_buffers(g->sw);
 #if defined(__APPLE__)
     bsv_vt_tidy(g->vt);
+    if (ok && reusable) {
+        g->can_repeat = true;
+        g->last_signature = mix.signatures[0];
+        g->last_stats = *stats;
+    }
 #endif
 
     if (!ok)

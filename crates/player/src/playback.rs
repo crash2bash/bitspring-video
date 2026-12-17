@@ -52,7 +52,19 @@ pub fn quality_name(quality: Quality) -> &'static str {
 }
 
 /// Decoded frames waiting for the renderer. A 4K 10-bit frame is about 25 MB.
-const FRAMES_AHEAD: usize = 8;
+fn frames_ahead(width: u32, height: u32, fps: f64, hardware: bool) -> usize {
+    // Four frames of 24 fps cinema already cover more time than eight at
+    // 60 fps. Keep the extra runway for high rates and software decoding.
+    if cfg!(target_os = "macos")
+        && hardware
+        && width.saturating_mul(height) >= 3840 * 1600
+        && (1.0..=30.0).contains(&fps)
+    {
+        4
+    } else {
+        8
+    }
+}
 /// Compressed video kept ahead of the decoder, in seconds of content. It also bounds how far
 /// apart a file may store a moment's picture and its sound before one of them runs dry.
 const VIDEO_PACKETS_AHEAD: f64 = 1.5;
@@ -393,9 +405,22 @@ fn stills_loop(
     let mut waiting: VecDeque<StillJob> = VecDeque::new();
     loop {
         if waiting.is_empty() {
-            match jobs.recv() {
-                Ok(job) => waiting.push_back(job),
-                Err(_) => return,
+            // A short burst of hovering shares a decoder. Afterwards give
+            // the frame pool back even if this movie stays open for hours.
+            if still.is_some() {
+                match jobs.recv_timeout(Duration::from_secs(10)) {
+                    Ok(job) => waiting.push_back(job),
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        still = None;
+                        continue;
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                }
+            } else {
+                match jobs.recv() {
+                    Ok(job) => waiting.push_back(job),
+                    Err(_) => return,
+                }
             }
         }
         while let Ok(job) = jobs.try_recv() {
@@ -409,6 +434,18 @@ fn stills_loop(
                 waiting.clear();
                 last
             }
+        };
+        // A cached hover after an idle timeout needs no decoder at all.
+        let thumbnail = if let StillJob::Thumbnail(at) = job {
+            let Some(folder) = &folder else { continue };
+            let file = folder.join(format!("{}.png", (at * 10.0).round() as i64));
+            if file.exists() {
+                status.lock().unwrap().thumbnail = Some((at, file.to_string_lossy().into_owned()));
+                continue;
+            }
+            Some(file)
+        } else {
+            None
         };
         if still.is_none() {
             match Still::open(&path) {
@@ -428,11 +465,8 @@ fn stills_loop(
         let still = still.as_mut().expect("opened");
         match job {
             StillJob::Thumbnail(at) => {
-                let Some(folder) = &folder else { continue };
-                let file = folder.join(format!("{}.png", (at * 10.0).round() as i64));
-                let made =
-                    file.exists() || still.save(at, Some(THUMBNAIL_WIDTH), false, &file).is_ok();
-                if made {
+                let file = thumbnail.expect("thumbnail path");
+                if still.save(at, Some(THUMBNAIL_WIDTH), false, &file).is_ok() {
                     status.lock().unwrap().thumbnail =
                         Some((at, file.to_string_lossy().into_owned()));
                 }
@@ -2715,7 +2749,9 @@ fn video_loop(
             if shared.stale(generation) {
                 return true;
             }
-            thread::sleep(Duration::from_millis(2));
+            // The renderer unparks us when it consumes a message, seeks or
+            // closes. A token sent between try_send and park is retained.
+            thread::park_timeout(Duration::from_millis(250));
         }
     };
 
@@ -2878,6 +2914,17 @@ fn gain_for(volume: f32, muted: bool) -> f32 {
 /// Where to go next, with the track changes to make on the way: the sound track, the
 /// subtitle track, and the second subtitle track shown at the top.
 type Jump = (f64, Option<i32>, Option<Option<i32>>, Option<Option<i32>>);
+
+// Restrict sparse presentation to cinema cadences on fast displays.
+// Fractional blends (e.g. 24 on 60) need a new drawable every refresh.
+#[cfg(target_os = "macos")]
+fn whole_repeats(hz: f64, fps: f64) -> bool {
+    let ratio = hz / fps;
+    hz >= 90.0
+        && fps > 0.0
+        && ratio.round() >= 3.0
+        && (ratio - ratio.round()).abs() <= ratio.round() * 0.005
+}
 
 fn render_loop(
     target: Target,
@@ -3061,7 +3108,12 @@ fn render_loop(
     let (reader_commands, reader_rx) = channel();
     let (setup_tx, setup_rx) = channel();
     let (news_tx, news) = channel();
-    let (frames_tx, frames) = sync_channel(FRAMES_AHEAD);
+    let (frames_tx, frames) = sync_channel(frames_ahead(
+        info.width,
+        info.height,
+        info.fps,
+        info.hardware,
+    ));
 
     let reader_thread = {
         let (packets, shared, sound) = (packets.clone(), shared.clone(), options.sound);
@@ -3203,12 +3255,32 @@ fn render_loop(
     gpu.set_subtitle_style(options.subtitle_style);
     gpu.set_adjustment(options.adjustment);
 
+    let mut resting = false;
     'playing: loop {
+        #[cfg(target_os = "macos")]
+        let mut redraw = false;
+        // A paused surface retains its last drawable. Commands wake us
+        // immediately. Periodically check the separate channels for fonts,
+        // subtitles, devices and newly discovered sidecars.
+        if resting && pending.is_empty() {
+            match commands.recv_timeout(Duration::from_millis(150)) {
+                Ok(command) => pending.push_back(command),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        }
         loop {
             let command = match pending.pop_front() {
                 Some(command) => Ok(command),
                 None => commands.try_recv(),
             };
+            if command.is_ok() {
+                #[cfg(target_os = "macos")]
+                {
+                    redraw = true;
+                }
+                resting = false;
+            }
             let mut jump: Option<Jump> = None;
             match command {
                 Ok(Command::Quit) | Err(TryRecvError::Disconnected) => break 'playing,
@@ -3526,6 +3598,7 @@ fn render_loop(
             if let Some((to, audio, subtitle, second)) = jump {
                 generation += 1;
                 shared.generation.store(generation, Ordering::Relaxed);
+                video_thread.thread().unpark();
                 let _ = reader_commands.send(ReaderCommand::Seek {
                     to,
                     generation,
@@ -3616,6 +3689,7 @@ fn render_loop(
         }
         // Subtitles and track changes from the reading thread.
         while let Ok(item) = news.try_recv() {
+            resting = false;
             match item {
                 FromReader::Subtitles {
                     generation: g,
@@ -3661,6 +3735,9 @@ fn render_loop(
                 }
                 FromReader::PassOnAgain => pending.push_back(Command::SetSoundDevice(None)),
             }
+        }
+        if resting {
+            continue;
         }
         // Towards the level wanted at 6 dB a second: a change heard as a turn of the knob,
         // not a jump.
@@ -3713,7 +3790,11 @@ fn render_loop(
                 return Pull::Pending;
             }
             loop {
-                match frames.try_recv() {
+                let message = frames.try_recv();
+                if message.is_ok() {
+                    video_thread.thread().unpark();
+                }
+                match message {
                     Ok(FromVideo::Frame {
                         generation: g,
                         frame,
@@ -3741,6 +3822,26 @@ fn render_loop(
         // each (measured on the Mac at 120 Hz: 20 to 30 ms, with three in line), so the one
         // drawn is the one that belongs to that moment: it then meets its sound. Never an
         // earlier time than the last one, which the queue of frames could not go back to.
+        #[cfg(target_os = "macos")]
+        let tick = Instant::now();
+        #[cfg(target_os = "macos")]
+        let clocked = {
+            let eligible = !timeline.held
+                && !waiting_for_picture
+                && !ended
+                && !display.builtin
+                && !away.load(Ordering::Relaxed)
+                && unsettled.is_none()
+                && subtitle_track.is_none()
+                && second_track.is_none()
+                && !stats.interlaced
+                && whole_repeats(display.refresh_hz, stats.fps * speed);
+            gpu.wait_refresh(
+                if eligible { display.id as u32 } else { 0 },
+                display.refresh_hz,
+                redraw,
+            )
+        };
         let ahead = gpu.frames_in_line() as f64 * vsync;
         // In the film's own time, which runs `speed` times as fast as the display's.
         let due = timeline.position() + ahead * speed;
@@ -3755,6 +3856,9 @@ fn render_loop(
             pacer.moment(due, vsync * speed)
         };
         let moment = due.max(drawn_for);
+        #[cfg(target_os = "macos")]
+        let asked = if clocked { tick } else { Instant::now() };
+        #[cfg(not(target_os = "macos"))]
         let asked = Instant::now();
         // There each picture is given the moment it is due at, which depends on the speed.
         #[cfg(target_os = "android")]
@@ -3961,6 +4065,9 @@ fn render_loop(
                     // from here.
                     keeping_up.reset();
                 }
+                // The renderer recognizes a still from two requests for the
+                // same time. Settle any blend after a paused seek or step.
+                let settled = moment == drawn_for;
                 drawn_for = moment;
                 over_at = None;
                 if waiting_for_picture {
@@ -3970,8 +4077,21 @@ fn render_loop(
                     }
                 }
                 if standing.stands() {
-                    // The picture is not changing: no need to redraw at the display's full rate.
-                    thread::sleep(Duration::from_millis(30));
+                    resting = cfg!(target_os = "macos")
+                        && settled
+                        && standing.paused()
+                        && !standing.held()
+                        && !ran_dry
+                        && !stream
+                        && new_info.is_none()
+                        && unsettled.is_none()
+                        && (lift - lift_wanted).abs() <= 0.5
+                        && (level_wanted - level_now).abs() < 0.001;
+                    if resting {
+                        pictures = (0, 0);
+                    } else {
+                        thread::sleep(Duration::from_millis(30));
+                    }
                 }
             }
             Ok((RenderStatus::Waiting, _)) => {
@@ -4075,6 +4195,7 @@ fn render_loop(
 
     shared.quit.store(true, Ordering::Relaxed);
     drop(frames);
+    video_thread.thread().unpark();
     drop(reader_commands);
     let _ = reader_thread.join();
     let _ = video_thread.join();
@@ -4083,6 +4204,26 @@ fn render_loop(
 
 #[cfg(test)]
 mod tests {
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn repeated_pictures_require_a_whole_cadence() {
+        assert!(super::whole_repeats(120.0, 24000.0 / 1001.0));
+        assert!(super::whole_repeats(120.0, 30.0));
+        for (hz, fps) in [(60., 24.), (120., 25.), (120., 60.), (120., 0.), (0., 24.)] {
+            assert!(!super::whole_repeats(hz, fps));
+        }
+    }
+
+    #[test]
+    fn only_large_hardware_decoded_films_get_the_short_queue() {
+        let cinema = if cfg!(target_os = "macos") { 4 } else { 8 };
+        assert_eq!(super::frames_ahead(3840, 2160, 23.976, true), cinema);
+        assert_eq!(super::frames_ahead(3840, 2160, 60.0, true), 8);
+        assert_eq!(super::frames_ahead(3840, 2160, 24.0, false), 8);
+        assert_eq!(super::frames_ahead(1920, 1080, 24.0, true), 8);
+        assert_eq!(super::frames_ahead(3840, 2160, 0.0, true), 8);
+    }
 
     /// A Dolby Digital Plus frame of `blocks` blocks (1, 2, 3 or 6), `size` bytes long, of
     /// the programme itself (`kind` 0) or of channels added to it (`kind` 1).

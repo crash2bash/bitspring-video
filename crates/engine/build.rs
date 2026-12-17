@@ -89,6 +89,57 @@ fn main() {
         }
     }
 
+    // The libraries the Mac app is given out with (scripts/build-libraries-macos.sh: FFmpeg
+    // without its GPL parts, all of them for the oldest macOS the app runs on) are in a folder
+    // of their own, named by BSV_MAC_LIBS; their .pc files are found before any others.
+    // Without it, whatever pkg-config finds is taken: Homebrew's, for development.
+    println!("cargo:rerun-if-env-changed=BSV_MAC_LIBS");
+    if let Some(prefix) = std::env::var_os("BSV_MAC_LIBS").filter(|_| !android) {
+        let found = std::path::Path::new(&prefix).join("lib/pkgconfig");
+        // Built again in the same place (a new version of FFmpeg, say), the player is linked
+        // again with what is there now.
+        println!("cargo:rerun-if-changed={}", found.display());
+        assert!(
+            found.join("libavcodec.pc").is_file(),
+            "BSV_MAC_LIBS names {}, which has no lib/pkgconfig/libavcodec.pc: run scripts/build-libraries-macos.sh",
+            found.display()
+        );
+        // The pkg-config crate reads the first of these that is set (see its targeted_env_var),
+        // so that is the one the folder goes in front of.
+        let target = std::env::var("TARGET").unwrap_or_default();
+        let kind = if std::env::var("HOST").ok().as_deref() == Some(&target) {
+            "HOST"
+        } else {
+            "TARGET"
+        };
+        let names = [
+            format!("PKG_CONFIG_PATH_{target}"),
+            format!("PKG_CONFIG_PATH_{}", target.replace('-', "_")),
+            format!("{kind}_PKG_CONFIG_PATH"),
+            "PKG_CONFIG_PATH".to_string(),
+        ];
+        let read = names
+            .iter()
+            .find(|name| std::env::var_os(name).is_some())
+            .unwrap_or(&names[3]);
+        let mut path = std::ffi::OsString::from(&found);
+        if let Some(rest) = std::env::var_os(read).filter(|p| !p.is_empty()) {
+            path.push(":");
+            path.push(rest);
+        }
+        for name in &names {
+            println!("cargo:rerun-if-env-changed={name}");
+        }
+        // SAFETY: a build script is one thread.
+        unsafe { std::env::set_var(read, path) };
+        // Searched before any folder another library's .pc file names, where libraries of
+        // Homebrew's may lie as well.
+        println!(
+            "cargo:rustc-link-search=native={}",
+            found.parent().unwrap().display()
+        );
+    }
+
     // The neural network that makes frames in between runs through ncnn. A machine without
     // that library builds a player without that one method.
     let ncnn = pkg(android).cargo_metadata(false).probe("ncnn").ok();

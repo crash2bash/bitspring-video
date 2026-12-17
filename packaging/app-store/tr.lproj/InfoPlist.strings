@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Video klasöründe altyazıları, ses parçalarını ve bölümleri ara.";
+"NSDownloadsFolderUsageDescription" = "Video klasöründe altyazıları, ses parçalarını ve bölümleri ara.";
+"NSDesktopFolderUsageDescription" = "Video klasöründe altyazıları, ses parçalarını ve bölümleri ara.";
+"NSRemovableVolumesUsageDescription" = "Bu sürücüdeki videoları ve ilgili dosyaları aç.";
+"NSNetworkVolumesUsageDescription" = "Bu ağ sürücüsündeki videoları ve ilgili dosyaları aç.";
+"NSLocalNetworkUsageDescription" = "Televizyonunuz bu Mac’i bulabilir ve onayınızla paylaşılan klasörlerdeki videoları oynatabilir.";

@@ -78,6 +78,7 @@ final class InterfaceController {
         }
 
         nowPlaying = NowPlaying(model: model)
+        Information.shared.install { [weak self] in self?.chooseFiles(adding: false) }
 
         // A file may already be waiting: the one whose double-click launched the app.
         Arrivals.controller = self
@@ -174,7 +175,8 @@ final class InterfaceController {
             return true
         }
         if flags.contains(.command) {
-            if event.charactersIgnoringModifiers == "o" {
+            if flags.isDisjoint(with: [.control, .option, .shift]),
+               event.charactersIgnoringModifiers?.lowercased() == "o" || event.keyCode == 31 {
                 chooseFiles(adding: false)
                 return true
             }
@@ -260,19 +262,22 @@ final class InterfaceController {
     /// Choose what to play, or what to put at the end of the list: videos, a folder of
     /// them, a playlist, or a subtitle file for the video that is playing.
     private func chooseFiles(adding: Bool) {
-        guard let window = view.window else { return }
+        guard let window = view.window, window.attachedSheet == nil else { return }
+        window.makeKeyAndOrderFront(nil)
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
         panel.message = adding
-            ? L("Choose what to add to the list", "Выберите, что добавить в список")
-            : L("Choose a video, several, or a folder of them", "Выберите видео, несколько или папку с ними")
-        panel.prompt = adding ? L("Add", "Добавить") : L("Play", "Играть")
+            ? L("Choose what to add to the list")
+            : L("Choose a video, several, or a folder of them")
+        panel.prompt = adding ? L("Add") : L("Play")
         panel.beginSheetModal(for: window) { [weak self] response in
-            let paths = panel.urls.map(\.path)
-            guard response == .OK, !paths.isEmpty else { return }
-            self?.model.send((adding ? "queue-add " : "open ") + paths.joined(separator: "\n"))
+            let urls = panel.urls
+            guard response == .OK, !urls.isEmpty else { return }
+            Access.opening(urls, in: window) {
+                self?.model.send((adding ? "queue-add " : "open ") + urls.map(\.path).joined(separator: "\n"))
+            }
         }
     }
 
@@ -283,13 +288,14 @@ final class InterfaceController {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = true
-        panel.message = L(
-            "Choose folders of films for the television. Everything in them, folders within folders too, can be watched there.",
-            "Выберите папки с фильмами для телевизора. Смотреть там можно будет всё, что в них лежит, включая вложенные папки.")
-        panel.prompt = L("Share", "Показывать")
+        panel.message = L("Choose folders of films for the television. Everything in them, folders within folders too, can be watched there.")
+        panel.prompt = L("Share")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK else { return }
-            for url in panel.urls { self?.model.set("shareAdd", url.path) }
+            for url in panel.urls {
+                Access.allow(folder: url)
+                self?.model.set("shareAdd", url.path)
+            }
         }
     }
 
@@ -298,11 +304,9 @@ final class InterfaceController {
         guard let window = view.window, let queue = model.status.queue else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "m3u8") ?? .plainText]
-        panel.nameFieldStringValue = (queue.name.isEmpty ? L("Playlist", "Плейлист") : queue.name) + ".m3u8"
-        panel.message = L(
-            "The playlist is a text file that names the videos. They stay where they are.",
-            "Плейлист — текстовый файл с именами видео. Сами видео остаются на месте.")
-        panel.prompt = L("Save", "Сохранить")
+        panel.nameFieldStringValue = (queue.name.isEmpty ? L("Playlist") : queue.name) + ".m3u8"
+        panel.message = L("The playlist is a text file that names the videos. They stay where they are.")
+        panel.prompt = L("Save")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.model.send("queue-save \(url.path)")
@@ -360,6 +364,9 @@ final class InterfaceController {
         }
     }
 
+    /// The window the interface is in, for a question asked from outside it to sit on.
+    var window: NSWindow? { view.window }
+
     /// The close, minimise and zoom buttons come and go with the rest of the controls.
     private func showWindowButtons(_ visible: Bool) {
         guard let window = view.window, !window.styleMask.contains(.fullScreen) else { return }
@@ -397,7 +404,9 @@ enum Arrivals {
     static func open(_ paths: [String]) {
         guard !paths.isEmpty else { return }
         if let controller {
-            controller.model.send("open " + paths.joined(separator: "\n"))
+            Access.opening(paths.map { URL(fileURLWithPath: $0) }, in: controller.window) { [weak controller] in
+                controller?.model.send("open " + paths.joined(separator: "\n"))
+            }
         } else {
             waiting = paths
         }
@@ -426,6 +435,16 @@ final class OpenDocumentsHandler: NSObject {
 /// and the request that launched the app has already gone by.
 @_cdecl("bsv_app_prepare")
 public func bsvAppPrepare() {
+    // The application menu (winit's) says "About …", "Hide …" and "Quit …" with the process's
+    // name, which is the program's file, bitspring-video: the app's own name is put in its
+    // place before the menu is made. Run outside an app (cargo run) it stays as it is.
+    if let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+        ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String {
+        ProcessInfo.processInfo.processName = name
+    }
+    // In the App Store's sandbox: the folders and files allowed before, before anything is
+    // opened or shared.
+    MainActor.assumeIsolated { Access.restore() }
     NotificationCenter.default.addObserver(
         forName: NSApplication.willFinishLaunchingNotification, object: nil, queue: nil
     ) { _ in

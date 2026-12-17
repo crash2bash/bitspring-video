@@ -4,6 +4,11 @@ description = "BitSpring Video: a player built around getting HDR right"
 edition.workspace = true
 version.workspace = true
 
+[features]
+# The build for the Mac App Store (scripts/package-app-store.sh): without the loopback stream
+# of BitSpring Torrent, which the App Store does not take (guideline 5.2.3).
+app-store = []
+
 [dependencies]
 bsv-audio = { path = "../audio" }
 bsv-display = { path = "../display" }

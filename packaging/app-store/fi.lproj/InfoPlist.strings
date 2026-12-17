@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Etsi tekstityksiä, ääniraitoja ja jaksoja videon kansiosta.";
+"NSDownloadsFolderUsageDescription" = "Etsi tekstityksiä, ääniraitoja ja jaksoja videon kansiosta.";
+"NSDesktopFolderUsageDescription" = "Etsi tekstityksiä, ääniraitoja ja jaksoja videon kansiosta.";
+"NSRemovableVolumesUsageDescription" = "Avaa tällä levyllä olevia videoita ja niihin liittyviä tiedostoja.";
+"NSNetworkVolumesUsageDescription" = "Avaa tällä verkkolevyllä olevia videoita ja niihin liittyviä tiedostoja.";
+"NSLocalNetworkUsageDescription" = "Televisio voi löytää tämän Macin ja luvallasi toistaa videoita jaetuista kansioista.";

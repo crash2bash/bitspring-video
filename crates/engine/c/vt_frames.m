@@ -7,11 +7,92 @@
 
 #import <CoreVideo/CoreVideo.h>
 #import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
 #import <VideoToolbox/VideoToolbox.h>
 
 #include <stdlib.h>
 
 #include "vt_frames.h"
+
+// The swapchain carries encoded PQ/HLG or SDR. CAEDRMetadata requests
+// system tone mapping of linear EDR pixels and also survives a switch to
+// SDR on the same layer. Keep the layer's color space and EDR request.
+void bsv_metal_prepare_layer(void *layer, bool sdr)
+{
+    CAMetalLayer *metal = (__bridge CAMetalLayer *)layer;
+    if (metal.EDRMetadata)
+        metal.EDRMetadata = nil;
+    // MoltenVK also enables EDR for wide-gamut Display P3, even when
+    // the player has already mapped an HDR movie down to SDR.
+    if (sdr && metal.wantsExtendedDynamicRangeContent)
+        metal.wantsExtendedDynamicRangeContent = NO;
+}
+
+// A render thread has no AppKit run loop. Core Video can drive it directly
+// for a specific CGDirectDisplayID without waiting on the main thread (which
+// may itself be joining the renderer). The callback retains only the semaphore.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+struct bsv_refresh {
+    uint32_t screen;
+    CVDisplayLinkRef link;
+    void *tick;
+};
+
+void bsv_refresh_close(struct bsv_refresh *clock)
+{
+    if (!clock)
+        return;
+    if (clock->link) {
+        CVDisplayLinkStop(clock->link);
+        CVDisplayLinkRelease(clock->link);
+    }
+    if (clock->tick)
+        CFRelease(clock->tick);
+    free(clock);
+}
+
+bool bsv_refresh_wait(struct bsv_refresh **slot, uint32_t screen, double hz)
+{
+    if (*slot && (*slot)->screen != screen) {
+        bsv_refresh_close(*slot);
+        *slot = NULL;
+    }
+    if (!screen)
+        return false;
+    if (!*slot) {
+        struct bsv_refresh *clock = *slot = calloc(1, sizeof(*clock));
+        if (!clock)
+            return false;
+        clock->screen = screen;
+        // A failure leaves this screen on ordinary swapchain pacing.
+        if (CVDisplayLinkCreateWithCGDisplay(screen, &clock->link) != kCVReturnSuccess)
+            return false;
+        dispatch_semaphore_t tick = dispatch_semaphore_create(0);
+        CVReturn result = CVDisplayLinkSetOutputHandler(clock->link,
+            ^CVReturn(CVDisplayLinkRef link, const CVTimeStamp *now, const CVTimeStamp *out,
+                      CVOptionFlags flags, CVOptionFlags *flagsOut) {
+                dispatch_semaphore_signal(tick);
+                return kCVReturnSuccess;
+            });
+        if (result != kCVReturnSuccess || CVDisplayLinkStart(clock->link) != kCVReturnSuccess)
+            return false;
+        clock->tick = (__bridge_retained void *)tick;
+    }
+    if (!(*slot)->tick)
+        return false;
+    dispatch_semaphore_t tick = (__bridge dispatch_semaphore_t)(*slot)->tick;
+    // Never replay missed ticks after a slow frame or display sleep.
+    while (dispatch_semaphore_wait(tick, DISPATCH_TIME_NOW) == 0) {}
+    if (dispatch_semaphore_wait(tick, dispatch_time(DISPATCH_TIME_NOW, 3e9 / hz))) {
+        CVDisplayLinkStop((*slot)->link);
+        CFRelease((*slot)->tick);
+        (*slot)->tick = NULL;
+        return false;
+    }
+    return true;
+}
+#pragma clang diagnostic pop
 
 struct bsv_vt {
     CVMetalTextureCacheRef cache;

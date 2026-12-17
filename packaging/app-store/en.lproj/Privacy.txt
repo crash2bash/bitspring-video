@@ -1,0 +1,21 @@
+BitSpring Video for Mac
+Privacy Policy · 13 December 2026
+
+BitSpring Video plays files you choose. No account is needed. The player does not send your media, file names, viewing history or device information to the developer. It has no advertising, analytics or tracking SDKs.
+
+On this Mac
+The player stores settings, file names and paths, playback positions, track choices, thumbnails and playback caches locally. It may compute audio fingerprints to match opening sequences and measure loudness. The history holds up to 500 files and 200 lists. The oldest entries are replaced as these limits are reached. macOS may display the current title and playback progress in Now Playing.
+
+Files and permissions
+You can decline access to the surrounding folder and still watch a selected file. Allowing access helps find nearby subtitles, audio and episodes. The App Store version remembers folder choices and access bookmarks for up to 200 recent files. When you save a frame, the image stays in Pictures/BitSpring Video. Playlists are saved where you choose.
+
+Optional TV sharing
+Sharing is off by default. When enabled, this Mac identifies itself to devices on the local network. Once you approve a TV, it can browse the folders you shared and request media files, subtitles, audio and previews. The connection uses authentication. Media travels without encryption, so use a trusted network. You can stop sharing, remove folders or forget a TV in the television panel.
+
+Retention and removal
+Settings, bookmarks and pairing information remain on this Mac until changed or removed. macOS may clear caches. To remove all local player data, quit the app and move its sandbox container to the Trash. In Finder, choose Go to Folder and enter ~/Library/Containers/app.bitspring.video. This resets the player and its permissions. Separately saved frames, playlists and original media stay where you put them.
+
+Support
+Issues are public. Remove personal file paths, names and private information from any screenshots or logs.
+https://video.bitspring.app/support/
+https://video.bitspring.app/privacy/

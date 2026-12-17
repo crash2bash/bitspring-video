@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Soukromí · 2026-12-13
+
+Váš Mac
+BitSpring Video přehrává vaše soubory bez účtu. Přehrávač ukládá nastavení, historii přehrávání, pozice a volbu stop místně. Na vašem Macu může ukládat do mezipaměti zvukové otisky, aby našel shodné úvody. Tyto informace ani vaše média vývojáři neposílá.
+
+Soubory a složky
+Verze z Mac App Store si pamatuje vaše rozhodnutí o přístupu a uchovává místní záložky pro schválené složky a až 200 nedávných souborů. Přístup ke složce můžete odmítnout a sledovat jen vybraný soubor.
+
+Uchování a odstranění dat
+Historie obsahuje až 500 souborů a 200 seznamů stop. Nejstarší záznamy se přepisují jako první. Nastavení, oprávnění a párování s televizorem zůstávají na Macu do změny nebo odstranění. macOS může vymazat mezipaměť. Chcete-li vymazat místní data a zrušit přístup ke složkám ve verzi z Mac App Storu, ukončete BitSpring Video. Ve Finderu zvolte Přejít do složky a přesuňte níže uvedený kontejner aplikace do koše. Původní videa a samostatně exportované soubory zůstanou zachovány.
+~/Library/Containers/app.bitspring.video
+
+Volitelné sdílení s televizí
+Pokud sdílení zapnete, spárovaná televize s Android TV, na které běží BitSpring Video, může přes vaši důvěryhodnou domácí síť číst média ve vybraných složkách. Televizi schválíte na Macu. Sdílení můžete vypnout. Přenos souborů není šifrovaný. Používejte důvěryhodnou síť. Na panelu televizoru můžete odebrat složku nebo zrušit párování.
+
+Podpora
+Hlášení jsou veřejná. Ze snímků obrazovky a protokolů odstraňte osobní cesty k souborům, jména a soukromé údaje.
+https://video.bitspring.app/cs/support/
+https://video.bitspring.app/cs/privacy/

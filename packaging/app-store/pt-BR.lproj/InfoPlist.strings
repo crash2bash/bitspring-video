@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Buscar legendas, faixas de áudio e episódios na pasta do vídeo.";
+"NSDownloadsFolderUsageDescription" = "Buscar legendas, faixas de áudio e episódios na pasta do vídeo.";
+"NSDesktopFolderUsageDescription" = "Buscar legendas, faixas de áudio e episódios na pasta do vídeo.";
+"NSRemovableVolumesUsageDescription" = "Abrir vídeos e arquivos relacionados nesta unidade.";
+"NSNetworkVolumesUsageDescription" = "Abrir vídeos e arquivos relacionados nesta unidade de rede.";
+"NSLocalNetworkUsageDescription" = "A TV poderá encontrar este Mac e, com sua autorização, reproduzir vídeos das pastas compartilhadas.";

@@ -1,0 +1,10 @@
+BitSpring Video is a local media player for Apple silicon Macs running macOS 26 or later. No account, subscription or external hardware is needed for normal playback. The app does not provide a movie catalog or download media.
+
+The attached ZIP contains two original, silent, eight-second examples. Unzip the files and drop one into the player, or use File > Open. You can also use Finder > Open With. If asked for folder access, cancel to play just that file or grant access to discover nearby tracks and episodes. The app remembers user selections with security-scoped bookmarks.
+
+1. Open Orbit.mp4. Click the indicator at the top right or press I. The signal panel shows the source and output formats. HDR output requires compatible hardware with HDR enabled. SDR displays are supported.
+2. Open Aurora.mkv. Select English and Russian as the two subtitle tracks. Pause around 00:04 to see both. Try seeking and resuming. Saved frames go to Pictures/BitSpring Video.
+3. Local network sharing is optional and off by default. To inspect it without additional hardware, click the TV icon, add a folder with the samples, turn sharing on, then turn it off and remove the folder. Playback on a TV requires the separate compatible BitSpring Video client, which can be built from the Android TV source at https://github.com/crash2bash/bitspring-video/tree/main/android. No TV or additional software is needed for Mac playback. Each TV needs explicit approval on the Mac. Media travels unencrypted on the local network. No remote developer service is involved.
+4. The BitSpring Video application menu contains the offline Privacy Policy, Third-Party Licenses and a link to the support site.
+
+The five videos in the screenshots were rendered from original scenes created for BitSpring Video. They are not bundled in the app.

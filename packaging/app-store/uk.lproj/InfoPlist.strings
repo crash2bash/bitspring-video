@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Пошук субтитрів, звукових доріжок і серій у папці з відео.";
+"NSDownloadsFolderUsageDescription" = "Пошук субтитрів, звукових доріжок і серій у папці з відео.";
+"NSDesktopFolderUsageDescription" = "Пошук субтитрів, звукових доріжок і серій у папці з відео.";
+"NSRemovableVolumesUsageDescription" = "Відкриття відео й пов’язаних файлів на цьому диску.";
+"NSNetworkVolumesUsageDescription" = "Відкриття відео й пов’язаних файлів на цьому мережевому диску.";
+"NSLocalNetworkUsageDescription" = "Телевізор зможе знайти цей Mac і з вашого дозволу відтворювати відео зі спільних папок.";
