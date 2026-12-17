@@ -793,6 +793,11 @@ impl Running {
             if key == "quality" {
                 self.send(Command::SetQuality(self.quality));
             }
+            // So too the frames in between: given up or drawn less often for a GPU that
+            // fell behind, they are tried at every refresh again.
+            if key == "interpolation" {
+                self.send(Command::SetInterpolation(self.prefs.interpolation()));
+            }
             return;
         }
         if key == "soundDevice" {

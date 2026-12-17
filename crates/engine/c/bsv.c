@@ -4001,6 +4001,11 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
             mix.num_frames = 2;
         }
     }
+    // A refresh that shows one of the film's own pictures ends what stood (`every`): the
+    // picture kept is of an earlier moment than the one just seen, and shown after it
+    // would be a step back.
+    if (!between)
+        g->motion.held = MOTION_HELD_NONE;
 
     // Two pictures: the one due before this refresh begins, and the next. The queue gives
     // their times in pictures, by its own count of how long one lasts.

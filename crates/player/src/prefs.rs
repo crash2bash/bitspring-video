@@ -186,6 +186,13 @@ impl Preferences {
         if !["off", "faithful", "restoring"].contains(&self.upscaling.as_str()) {
             self.upscaling = Preferences::UPSCALING.into();
         }
+        // A file written by hand may hold any number: one the interface cannot read back
+        // (not finite) would cost it the whole of the player's state.
+        self.smoothness = if self.smoothness.is_finite() {
+            self.smoothness.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         crate::keys::tidy(&mut self.keys);
         if !["button", "auto", "off"].contains(&self.skip_segments.as_str()) {
             self.skip_segments = "button".into();
@@ -566,6 +573,16 @@ mod tests {
         assert!(p.hardware_decoding);
         // The display is left alone unless asked for.
         assert!(!p.match_refresh);
+    }
+
+    #[test]
+    fn a_number_written_by_hand_is_held_to_what_the_interface_allows() {
+        for (written, kept) in [("1e99", 1.0), ("-3", 0.0), ("0.7", 0.7)] {
+            let mut p: Preferences =
+                serde_json::from_str(&format!(r#"{{"smoothness":{written}}}"#)).unwrap();
+            p.tidy();
+            assert_eq!(p.smoothness, kept, "{written}");
+        }
     }
 
     #[test]
