@@ -4136,6 +4136,9 @@ fn render_loop(
                         && !stream
                         && new_info.is_none()
                         && unsettled.is_none()
+                        // Its highlights were to be raised and the surface was not yet an
+                        // HDR one: the picture is drawn again until it is.
+                        && (output.expand.is_none() || stats.expanded || !sdr_film)
                         && (lift - lift_wanted).abs() <= 0.5
                         && (level_wanted - level_now).abs() < 0.001;
                     if resting {

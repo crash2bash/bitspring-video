@@ -4180,9 +4180,14 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
 
     struct pl_frame out;
     pl_frame_from_swapchain(&out, &surface);
+    // Asked to be raised and drawn as it is: such a drawing is not the one to stand for the
+    // refreshes that follow.
+    bool not_raised = false;
+    (void) not_raised; // read on the Mac only
     if (params == &raised && !pl_color_space_is_hdr(&out.color)) {
         // The system gave an SDR surface after all (it switches a frame late, or refused):
         // the picture is drawn as it is, and nothing says it was raised.
+        not_raised = true;
         params = &g->opts->params;
         stats->expanded = 0;
         stats->expand_nits = 0;
@@ -4326,7 +4331,7 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     pl_swapchain_swap_buffers(g->sw);
 #if defined(__APPLE__)
     bsv_vt_tidy(g->vt);
-    if (ok && reusable) {
+    if (ok && reusable && !not_raised) {
         g->can_repeat = true;
         g->last_signature = mix.signatures[0];
         g->last_stats = *stats;
