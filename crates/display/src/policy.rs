@@ -196,6 +196,11 @@ pub fn plan_with(display: &Display, source: &Source, mode: HdrMode, auto_hdr: Au
         expand: Some(Expand {
             white_nits: white,
             knee: expand::KNEE,
+            // The black `plan` shows this picture with as SDR: a Mac display with deep
+            // blacks has its own.
+            black_nits: output
+                .min_nits
+                .filter(|_| matches!(output.signal, Signal::Sdr(_))),
         }),
         advice: output.advice,
     }
@@ -336,6 +341,32 @@ mod tests {
     }
 
     #[test]
+    fn a_raised_picture_keeps_the_black_it_has_as_sdr() {
+        let mut d = display(HdrStatus::Active, true, 1316.0, LuminanceSource::Edid);
+        d.os = OsReport::MacOs {
+            edr_now: 6.58,
+            edr_potential: 13.16,
+            edr_reference: 1.0,
+            color_profile: String::new(),
+        };
+        let black = |d: &Display, a| {
+            let raised = plan_with(d, &BLURAY, HdrMode::Auto, a);
+            (raised.expand.and_then(|e| e.black_nits), raised.min_nits)
+        };
+        // Shown as SDR this display's black is the deep one, and so it is when raised; the
+        // signal sent is still told the display's own.
+        assert_eq!(plan(&d, &BLURAY, HdrMode::Auto).min_nits, Some(1e-6));
+        assert_eq!(
+            black(&d, AutoHdr::Standard),
+            (Some(1e-6), d.luminance.min_nits)
+        );
+        // A display whose black is not that deep has SDR's usual one, raised or not.
+        d.luminance.min_nits = Some(0.05);
+        assert_eq!(plan(&d, &BLURAY, HdrMode::Auto).min_nits, None);
+        assert_eq!(black(&d, AutoHdr::Standard), (None, Some(0.05)));
+    }
+
+    #[test]
     fn sdr_asked_for_as_hdr_has_its_highlights_raised_and_nothing_else() {
         let d = display(HdrStatus::Active, true, 1316.0, LuminanceSource::Edid);
         let out = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Standard);
@@ -346,7 +377,8 @@ mod tests {
             out.expand,
             Some(Expand {
                 white_nits: 203.0,
-                knee: expand::KNEE
+                knee: expand::KNEE,
+                black_nits: None
             })
         );
         // Even where HDR itself is left to the display.

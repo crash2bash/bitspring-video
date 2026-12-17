@@ -153,6 +153,7 @@ pub struct bsv_target {
     pub passthrough: c_int,
     pub expand_knee: c_float,
     pub expand_white: c_float,
+    pub expand_black: c_float,
     pub expand_judge:
         Option<extern "C" fn(*mut c_void, *const bsv_light, c_double, c_int) -> c_float>,
     pub expand_judge_user: *mut c_void,

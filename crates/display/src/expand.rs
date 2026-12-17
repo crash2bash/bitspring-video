@@ -69,6 +69,10 @@ pub struct Expand {
     pub white_nits: f32,
     /// See [`KNEE`].
     pub knee: f32,
+    /// SDR's black on this display where it is not the usual thousandth of its white, cd/m²:
+    /// the one the picture is shown with when it is shown as SDR here, so that what lies
+    /// below the knee is the same picture with raising on and off.
+    pub black_nits: Option<f32>,
 }
 
 /// What a picture's light is like. Levels are signal levels: 0 black, 1 white.

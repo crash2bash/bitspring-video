@@ -3267,6 +3267,9 @@ fn render_loop(
     gpu.set_adjustment(options.adjustment);
 
     let mut resting = false;
+    // Drawings in a row of a picture that was to be raised and came out plain.
+    const PLAIN_DRAWS_MOST: u32 = 30;
+    let mut plain_draws = 0u32;
     'playing: loop {
         #[cfg(target_os = "macos")]
         let mut redraw = false;
@@ -3291,6 +3294,7 @@ fn render_loop(
                     redraw = true;
                 }
                 resting = false;
+                plain_draws = 0;
             }
             let mut jump: Option<Jump> = None;
             match command {
@@ -4127,6 +4131,11 @@ fn render_loop(
                         timeline.run();
                     }
                 }
+                // Its highlights were to be raised and the surface was not yet an HDR one:
+                // a paused picture is drawn again until it is, for a second at most, so a
+                // system that goes on refusing does not keep the GPU at it.
+                let raise_awaited = output.expand.is_some() && sdr_film && !stats.expanded;
+                plain_draws = if raise_awaited { plain_draws + 1 } else { 0 };
                 if standing.stands() {
                     resting = cfg!(target_os = "macos")
                         && settled
@@ -4136,9 +4145,7 @@ fn render_loop(
                         && !stream
                         && new_info.is_none()
                         && unsettled.is_none()
-                        // Its highlights were to be raised and the surface was not yet an
-                        // HDR one: the picture is drawn again until it is.
-                        && (output.expand.is_none() || stats.expanded || !sdr_film)
+                        && (!raise_awaited || plain_draws > PLAIN_DRAWS_MOST)
                         && (lift - lift_wanted).abs() <= 0.5
                         && (level_wanted - level_now).abs() < 0.001;
                     if resting {
