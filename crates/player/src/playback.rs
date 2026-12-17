@@ -3826,7 +3826,17 @@ fn render_loop(
         let tick = Instant::now();
         #[cfg(target_os = "macos")]
         let clocked = {
+            // Pictures drawn between two of the film's are a new one at every refresh:
+            // nothing is repeated, so there is nothing to wait out on the display's clock,
+            // and a picture a little late would lose a whole refresh to that wait. The
+            // surface paces them, as it does a film whose pictures share refreshes.
+            let smoothing = shared.interpolation.load(Ordering::Relaxed)
+                == Interpolation::Motion as u8
+                && smoothness > 0.0
+                && shared.not_drawn.load(Ordering::Relaxed) == 0
+                && shared.in_between.load(Ordering::Relaxed) == InBetween::On as u8;
             let eligible = !timeline.held
+                && !smoothing
                 && !waiting_for_picture
                 && !ended
                 && !display.builtin
