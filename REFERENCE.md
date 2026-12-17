@@ -258,8 +258,23 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   on 2026-12-11 against some twenty other ways (ArtCNN's larger and newer ones, CuNNy, Anime4K,
   RAVU, the Mac's own scaler in VideoToolbox): none gave a better picture for its time on
   film, and those four to six times heavier gave the same one
-- Frames in between, off until switched on in settings: a video at up to 30 pictures a second
-  gets one made between every two (25 become 50). Two ways to choose from: the system's
+- Smooth movement, off until switched on in settings (the Mac, macOS 15.4 or later): every
+  refresh of the display that falls between two of the film's pictures shows the picture of
+  its own moment, so a film at 24 a second moves as evenly as a display at 60 or 120 allows,
+  as a television's motion smoothing does. The movement from each picture to the next is
+  found once (by VideoToolbox, on a small copy, 12 ms on an M4 Max) and travels with the
+  picture; the renderer draws from it on the picture's own planes, so any size and depth
+  goes, 4K and HDR too, at up to 60 pictures a second. No frame is added to the video's own:
+  a pair that carries no movement (a cut, movement beyond following) is shown as it is.
+  Where the graphics card has no time for a picture at every refresh, the upscaling network
+  is given up first, then one is drawn at every second or third refresh, and none once that
+  is no longer worth it; only then is the quality lowered. A film that stands shows a
+  picture of its own. `scripts/motion-check.sh` measures it against a film's own pictures:
+  on Tears of Steel at 1920x800 with every second picture left out, 33.6 dB of brightness
+  against the truth where the picture before held gives 25.8 and the two neighbours mixed
+  28.5
+- Frames in between, the two earlier ways of the same setting: a video at up to 30 pictures
+  a second gets one made between every two (25 become 50). Two ways to choose from: the system's
   (VideoToolbox, the Mac only; 8-bit pictures up to 1920x1080, about 15 ms each), and a
   neural network (RIFE through ncnn; 8-bit pictures of any size, heavier: 17 ms at 960x540
   and 51 ms at 1920x1080 on an M4 Max). Nothing is made across a cut, and it is given up for

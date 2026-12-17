@@ -439,6 +439,7 @@ impl Running {
             upscaler: self.prefs.upscaler(),
             shader_cache: Some(Preferences::shader_cache(&self.preferences_path)),
             interpolation: self.prefs.interpolation(),
+            smoothness: self.prefs.smoothness as f64,
             renderer_options: settings.renderer_options.clone(),
             start: start.or(recalled.start).unwrap_or(0.0),
             sound: settings.sound,
@@ -647,6 +648,18 @@ impl Running {
         if since.elapsed() < FULL_SCREEN_SETTLED {
             return Wanted::Hold;
         }
+        if self.prefs.interpolation() == Some(bsv_engine::Interpolation::Motion) {
+            // Pictures drawn for each refresh from the movement between two need no rate
+            // that is a multiple of the film's, only as many refreshes as there are: the
+            // display stays as it usually is. (From the start, not from when the first is
+            // drawn: the display would go to the film's rate and back within a second.)
+            // Once they are not drawn after all, the film is matched like any other.
+            use playback::InBetween::{Off, On};
+            if matches!(status.in_between, Off | On) {
+                return Wanted::Usual;
+            }
+            return Wanted::Rate(refresh::shown(info.fps, status.speed, false));
+        }
         // What the display is to suit is the pictures shown: the film's frames at the
         // speed it is played at, and twice as many with a frame made between every two.
         // A change of speed is a change of this, and is decided for anew.
@@ -780,6 +793,11 @@ impl Running {
             if key == "quality" {
                 self.send(Command::SetQuality(self.quality));
             }
+            // So too the frames in between: given up or drawn less often for a GPU that
+            // fell behind, they are tried at every refresh again.
+            if key == "interpolation" {
+                self.send(Command::SetInterpolation(self.prefs.interpolation()));
+            }
             return;
         }
         if key == "soundDevice" {
@@ -797,6 +815,11 @@ impl Running {
             "upscaling" => self.send(Command::SetUpscaler(self.prefs.upscaler())),
             "interpolation" => {
                 self.send(Command::SetInterpolation(self.prefs.interpolation()));
+            }
+            "smoothness" => {
+                // None of the way is the same as off, and back again.
+                self.send(Command::SetInterpolation(self.prefs.interpolation()));
+                self.send(Command::SetSmoothness(self.prefs.smoothness as f64));
             }
             "hardwareDecoding" => self.hardware = self.prefs.hardware_decoding,
             "dolbyVision" => self.send(Command::SetDolbyVision(self.prefs.dolby_vision)),
@@ -1454,7 +1477,11 @@ impl App {
                     } else {
                         ""
                     },
-                    report::in_between(status.in_between, status.in_between_ms),
+                    report::in_between(
+                        status.in_between,
+                        status.in_between_ms,
+                        status.movement_followed,
+                    ),
                     if status.stats.subtitle_shown {
                         ", a subtitle on screen"
                     } else {

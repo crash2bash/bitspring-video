@@ -116,11 +116,24 @@ private struct SettingsPanel: View {
                         Choice(
                             options: [("off", L("Off"))]
                                 + settings.interpolations.map {
-                                    ($0, $0 == "fast" ? L("Fast") : L("Neural"))
+                                    ($0, $0 == "smooth" ? L("Smooth") : $0 == "fast" ? L("Fast") : L("Neural"))
                                 },
                             selected: settings.interpolation,
                             onSelect: { model.set("interpolation", $0) })
                             .frame(width: 236)
+                    }
+                    if settings.interpolation == "smooth" {
+                        row(L("How smooth")) {
+                            Choice(
+                                options: [
+                                    ("0.4", L("Film")),
+                                    ("0.7", L("Balanced")),
+                                    ("1", L("Full")),
+                                ],
+                                selected: settings.smoothness < 0.55 ? "0.4" : settings.smoothness < 0.85 ? "0.7" : "1",
+                                onSelect: { model.set("smoothness", $0) })
+                                .frame(width: 236)
+                        }
                     }
                     Text(motionNote)
                         .font(.system(size: 11))
@@ -485,12 +498,14 @@ private struct SettingsPanel: View {
 
     private var motionNote: String {
         switch settings.interpolation {
+        case "smooth":
+            return L("Smooth: every refresh of the display shows the picture of its own moment, drawn from the movement between two of the film's pictures, so a film at 24 a second moves as evenly as a display at 60 or 120 allows. Any video at up to 60 a second, 4K and HDR too. Full follows the movement all the way, as a television's smoothing does; Film and Balanced let what moves rest a little at each of the film's own pictures, which keeps some of the look of film. When the Mac cannot keep up, fewer are drawn, and the signal panel says so.")
         case "fast":
             return L("Fast: macOS itself makes a frame between every two, so 25 a second become 50. For 8-bit video up to 1080p and 30 a second.")
         case "neural":
             return L("Neural: a neural network (RIFE) makes the frames. 8-bit video of any size, but heavy: when the graphics card cannot keep up, frames stop being added and the signal panel says so.")
         default:
-            return L("A frame can be made between every two: 25 pictures a second become 50. For videos at up to 30 a second.")
+            return L("Pictures can be drawn between the film's own, so that what moves moves more evenly than the film's 24 or 25 a second.")
         }
     }
 
