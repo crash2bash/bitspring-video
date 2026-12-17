@@ -180,6 +180,7 @@ pub struct bsv_render_stats {
     pub upscaled: c_int,
     pub interlaced: c_int,
     pub new_picture: c_int,
+    pub between: c_int,
     pub gpu_ms: c_float,
     pub fps: c_double,
 }
@@ -307,6 +308,12 @@ unsafe extern "C" {
         moved: *mut c_float,
         relit: *mut c_float,
     ) -> c_int;
+    pub fn bsv_between_note(
+        m: *mut bsv_between,
+        avframe: *mut c_void,
+        fresh: c_int,
+        astray: *mut c_float,
+    ) -> c_int;
 
     pub fn bsv_audio_open(
         s: *const bsv_source,
@@ -372,6 +379,8 @@ unsafe extern "C" {
     pub fn bsv_gpu_cache_signature(g: *mut bsv_gpu) -> u64;
     pub fn bsv_gpu_reset(g: *mut bsv_gpu);
     pub fn bsv_gpu_set_dolby_vision(g: *mut bsv_gpu, use_it: c_int);
+    #[cfg(target_os = "macos")]
+    pub fn bsv_gpu_wait_refresh(g: *mut bsv_gpu, screen: u32, hz: f64, redraw: c_int) -> c_int;
     pub fn bsv_gpu_frames_in_line(g: *const bsv_gpu) -> c_int;
     pub fn bsv_gpu_subs_add_font(
         g: *mut bsv_gpu,
@@ -400,6 +409,9 @@ unsafe extern "C" {
     pub fn bsv_gpu_subs2_push(g: *mut bsv_gpu, e: *mut bsv_sub_event);
     pub fn bsv_gpu_subs_set_delay(g: *mut bsv_gpu, seconds: c_double);
     pub fn bsv_gpu_set_picture(g: *mut bsv_gpu, shape: c_double, cut: c_double, fill: c_int);
+    pub fn bsv_gpu_set_motion_every(g: *mut bsv_gpu, every: c_int);
+    pub fn bsv_gpu_motion_draws(g: *const bsv_gpu) -> c_int;
+    pub fn bsv_gpu_set_motion(g: *mut bsv_gpu, on: c_int, curve: *const c_float, count: c_int);
     pub fn bsv_still_open(
         path: *const c_char,
         error: *mut c_char,

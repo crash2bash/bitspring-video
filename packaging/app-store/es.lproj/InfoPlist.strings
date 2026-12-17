@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Buscar subtítulos, pistas de audio y episodios en la carpeta del vídeo.";
+"NSDownloadsFolderUsageDescription" = "Buscar subtítulos, pistas de audio y episodios en la carpeta del vídeo.";
+"NSDesktopFolderUsageDescription" = "Buscar subtítulos, pistas de audio y episodios en la carpeta del vídeo.";
+"NSRemovableVolumesUsageDescription" = "Abrir vídeos y archivos relacionados en esta unidad.";
+"NSNetworkVolumesUsageDescription" = "Abrir vídeos y archivos relacionados en esta unidad de red.";
+"NSLocalNetworkUsageDescription" = "El televisor podrá detectar este Mac y, con tu permiso, reproducir vídeos de las carpetas compartidas.";

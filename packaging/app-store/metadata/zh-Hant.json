@@ -1,0 +1,6 @@
+{
+  "name": "BitSpring Video HDR",
+  "subtitle": "支援雙語字幕的影片播放器",
+  "keywords": "mkv,4k,hevc,av1,hlg,webm,電影,影集,播放清單,影片,音軌,本機播放",
+  "description": "在 Finder 中打開自己的影片，或將檔案拖入 BitSpring Video。在訊號面板中查看 Mac 如何配合顯示器調整 HDR 畫面。你可以同時顯示兩條字幕，下次再從上次暫停的地方繼續觀看。\n\n需要配備 Apple 晶片的 Mac 和 macOS 26 或以上版本。若要以 HDR 播放，請使用支援 HDR 的顯示器，並在 macOS 中開啟 HDR。"
+}

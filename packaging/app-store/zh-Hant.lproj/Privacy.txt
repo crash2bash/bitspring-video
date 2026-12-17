@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+隱私權 · 2026-12-13
+
+你的 Mac
+BitSpring Video 不需要帳號就能播放你的檔案。播放器會在本機儲存設定、播放記錄、播放位置與音軌選擇。它可以在你的 Mac 上快取音訊指紋，以找出相同的片頭。它不會將這些資訊或你的媒體傳送給開發者。
+
+檔案與資料夾
+Mac App Store 版本會記住你的存取選擇，並在本機為已核准的資料夾和最多 200 個最近使用的檔案保存書籤。你可以拒絕資料夾存取，只觀看所選的檔案。
+
+保留與刪除
+記錄最多包含 500 個檔案和 200 個播放清單，超出上限時會先取代最舊的記錄。設定、取用權限和電視配對資訊會保留在 Mac 上，直到你更改或刪除為止。macOS 可能會清除快取。 如要在 Mac App Store 版本中清除本機資料並撤銷檔案夾取用權限，請結束 BitSpring Video。在 Finder 中選擇「前往檔案夾」，將下方的 App 容器移到垃圾桶。原始影片和另外輸出的檔案會保留。
+~/Library/Containers/app.bitspring.video
+
+選用的電視分享
+如果你開啟分享，已配對且執行 BitSpring Video 的 Android TV 可以透過你信任的家用網路，讀取你所選資料夾中的媒體。你需要在 Mac 上核准這台電視。你可以關閉分享。 檔案傳輸未經加密，請使用可信任的網路。你可以在電視面板中移除檔案夾或取消電視配對。
+
+支援
+Issue 是公開的。請從截圖或記錄檔中移除個人檔案路徑、姓名和私人資訊。
+https://video.bitspring.app/zh-hant/support/
+https://video.bitspring.app/zh-hant/privacy/

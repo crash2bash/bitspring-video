@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Vyhledat titulky, zvukové stopy a epizody ve složce s videem.";
+"NSDownloadsFolderUsageDescription" = "Vyhledat titulky, zvukové stopy a epizody ve složce s videem.";
+"NSDesktopFolderUsageDescription" = "Vyhledat titulky, zvukové stopy a epizody ve složce s videem.";
+"NSRemovableVolumesUsageDescription" = "Otevírat videa a související soubory na tomto disku.";
+"NSNetworkVolumesUsageDescription" = "Otevírat videa a související soubory na tomto síťovém disku.";
+"NSLocalNetworkUsageDescription" = "Televizor bude moci najít tento Mac a s vaším svolením přehrávat videa ze sdílených složek.";

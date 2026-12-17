@@ -394,6 +394,7 @@ impl Host {
             upscaler: self.prefs.upscaler(),
             shader_cache: Some(Preferences::shader_cache(&self.preferences_path)),
             interpolation: self.prefs.interpolation(),
+            smoothness: self.prefs.smoothness as f64,
             renderer_options: String::new(),
             start: recalled.start.unwrap_or(0.0),
             sound: self.sound,
@@ -470,6 +471,11 @@ impl Host {
             "upscaling" => self.send(Command::SetUpscaler(self.prefs.upscaler())),
             "interpolation" => {
                 self.send(Command::SetInterpolation(self.prefs.interpolation()));
+            }
+            "smoothness" => {
+                // None of the way is the same as off, and back again.
+                self.send(Command::SetInterpolation(self.prefs.interpolation()));
+                self.send(Command::SetSmoothness(self.prefs.smoothness as f64));
             }
             "dolbyVision" => self.send(Command::SetDolbyVision(self.prefs.dolby_vision)),
             "autoHdr" => self.send(Command::SetAutoHdr(self.prefs.auto_hdr())),
@@ -745,7 +751,7 @@ impl Host {
                 muted: status.muted,
                 mode: status.mode,
                 prefs: &self.prefs,
-                queue: queue.as_ref(),
+                queue,
                 recent: &[],
                 devices: self
                     .devices

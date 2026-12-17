@@ -18,6 +18,7 @@ pub mod language;
 pub mod launch;
 #[cfg(any(target_os = "macos", windows, target_os = "android"))]
 pub mod levels;
+pub mod motion;
 pub mod pace;
 #[cfg(any(target_os = "macos", windows, target_os = "android"))]
 pub mod playback;

@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Datenschutz · 2026-12-13
+
+Dein Mac
+BitSpring Video spielt deine Dateien ohne Konto ab. Der Player speichert Einstellungen, Wiedergabeverlauf, Wiedergabepositionen und Spurauswahl lokal. Er kann Audio-Fingerabdrücke auf deinem Mac zwischenspeichern, um passende Intros zu finden. Er sendet weder diese Informationen noch deine Medien an den Entwickler.
+
+Dateien und Ordner
+Die Version aus dem Mac App Store merkt sich deine Zugriffsentscheidungen und speichert lokale Lesezeichen für freigegebene Ordner und bis zu 200 zuletzt verwendete Dateien. Du kannst den Ordnerzugriff ablehnen und nur die ausgewählte Datei ansehen.
+
+Speicherdauer und Löschung
+Der Verlauf umfasst bis zu 500 Dateien und 200 Wiedergabelisten. Die ältesten Einträge werden zuerst ersetzt. Einstellungen, Zugriffsrechte und TV-Kopplungen bleiben bis zur Änderung oder Löschung auf dem Mac. macOS kann den Cache leeren. Um lokale Daten und gespeicherte Ordnerfreigaben in der Mac App Store-Version zu entfernen, beende BitSpring Video. Wähle im Finder „Gehe zum Ordner“ und lege den folgenden App-Container in den Papierkorb. Originalvideos und separat exportierte Dateien bleiben erhalten.
+~/Library/Containers/app.bitspring.video
+
+Optionale TV-Freigabe
+Wenn du die Freigabe aktivierst, kann ein gekoppelter Android TV mit BitSpring Video über dein vertrauenswürdiges Heimnetzwerk Medien in Ordnern lesen, die du auswählst. Du bestätigst den Fernseher auf dem Mac. Du kannst die Freigabe ausschalten. Dateien werden unverschlüsselt übertragen. Verwende ein vertrauenswürdiges Netzwerk. Im TV-Bereich kannst du Ordner entfernen und die Kopplung aufheben.
+
+Support
+Issues sind öffentlich. Entferne persönliche Dateipfade, Namen und private Informationen aus Screenshots und Logs.
+https://video.bitspring.app/de/support/
+https://video.bitspring.app/de/privacy/

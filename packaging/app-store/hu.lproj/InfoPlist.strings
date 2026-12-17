@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Feliratok, hangsávok és epizódok keresése a videó mappájában.";
+"NSDownloadsFolderUsageDescription" = "Feliratok, hangsávok és epizódok keresése a videó mappájában.";
+"NSDesktopFolderUsageDescription" = "Feliratok, hangsávok és epizódok keresése a videó mappájában.";
+"NSRemovableVolumesUsageDescription" = "Videók és kapcsolódó fájlok megnyitása ezen a meghajtón.";
+"NSNetworkVolumesUsageDescription" = "Videók és kapcsolódó fájlok megnyitása ezen a hálózati meghajtón.";
+"NSLocalNetworkUsageDescription" = "A tévé megtalálhatja ezt a Macet, és az Ön engedélyével videókat játszhat le a megosztott mappákból.";

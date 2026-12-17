@@ -13,6 +13,12 @@
 
 typedef struct bsv_vt bsv_vt;
 
+void bsv_metal_prepare_layer(void *layer, bool sdr);
+
+struct bsv_refresh;
+bool bsv_refresh_wait(struct bsv_refresh **clock, uint32_t screen, double hz);
+void bsv_refresh_close(struct bsv_refresh *clock);
+
 // One plane of a picture as the renderer's texture, and what keeps it alive.
 struct bsv_vt_plane {
     pl_tex tex;
@@ -29,6 +35,9 @@ void bsv_vt_close(bsv_vt *vt);
 bool bsv_vt_plane_map(bsv_vt *vt, pl_gpu gpu, void *pixel_buffer, int plane, pl_fmt format,
                       struct bsv_vt_plane *out);
 void bsv_vt_plane_unmap(pl_gpu gpu, struct bsv_vt_plane *plane);
+// A field of movement (see motion.h: a CVPixelBufferRef of two 16-bit floats a point) as a
+// texture, to be given back with bsv_vt_plane_unmap.
+bool bsv_vt_field_map(bsv_vt *vt, pl_gpu gpu, void *pixel_buffer, struct bsv_vt_plane *out);
 // Between pictures: let go of textures the cache keeps for buffers that are gone.
 void bsv_vt_tidy(bsv_vt *vt);
 // Whether this Mac's video decoder takes AV1 (those with an M3 or later do).

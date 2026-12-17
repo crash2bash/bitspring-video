@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "在视频所在的文件夹中查找字幕、音轨和其他剧集。";
+"NSDownloadsFolderUsageDescription" = "在视频所在的文件夹中查找字幕、音轨和其他剧集。";
+"NSDesktopFolderUsageDescription" = "在视频所在的文件夹中查找字幕、音轨和其他剧集。";
+"NSRemovableVolumesUsageDescription" = "打开此磁盘上的视频和相关文件。";
+"NSNetworkVolumesUsageDescription" = "打开此网络磁盘上的视频和相关文件。";
+"NSLocalNetworkUsageDescription" = "允许电视发现这台 Mac，并在获得你的批准后播放共享文件夹中的视频。";

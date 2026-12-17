@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Sök efter undertexter, ljudspår och avsnitt i samma mapp som videon.";
+"NSDownloadsFolderUsageDescription" = "Sök efter undertexter, ljudspår och avsnitt i samma mapp som videon.";
+"NSDesktopFolderUsageDescription" = "Sök efter undertexter, ljudspår och avsnitt i samma mapp som videon.";
+"NSRemovableVolumesUsageDescription" = "Öppna videor och tillhörande filer på den här enheten.";
+"NSNetworkVolumesUsageDescription" = "Öppna videor och tillhörande filer på den här nätverksenheten.";
+"NSLocalNetworkUsageDescription" = "Din tv kan hitta den här datorn och med ditt godkännande spela upp videor från delade mappar.";

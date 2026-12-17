@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Personvern · 2026-12-13
+
+Din Mac
+BitSpring Video spiller av filene dine uten konto. Spilleren lagrer innstillinger, avspillingshistorikk, posisjoner og sporvalg lokalt. Den kan mellomlagre lydfingeravtrykk på Macen for å finne like introer. Den sender ikke denne informasjonen eller mediene dine til utvikleren.
+
+Filer og mapper
+Versjonen fra Mac App Store husker tilgangsvalgene dine og lagrer lokale bokmerker for godkjente mapper og opptil 200 nylige filer. Du kan avslå mappetilgang og bare se den valgte filen.
+
+Lagring og sletting
+Loggen inneholder opptil 500 filer og 200 spillelister. De eldste oppføringene erstattes først. Innstillinger, tillatelser og TV-sammenkoblinger blir på Macen til du endrer eller fjerner dem. macOS kan tømme hurtigbufferen. Avslutt BitSpring Video for å slette lokale data og trekke tilbake mappetilgang i Mac App Store-versjonen. Velg Gå til mappe i Finder og flytt appbeholderen nedenfor til papirkurven. Originalvideoer og separat eksporterte filer beholdes.
+~/Library/Containers/app.bitspring.video
+
+Valgfri deling med TV
+Hvis du slår på deling, kan en sammenkoblet Android TV som kjører BitSpring Video, lese medier i mapper du velger, over det betrodde hjemmenettverket ditt. Du godkjenner TV-en på Macen. Du kan slå av delingen. Filer overføres uten kryptering. Bruk et pålitelig nettverk. Du kan fjerne en mappe eller oppheve sammenkoblingen med en TV i TV-panelet.
+
+Støtte
+Sakene er offentlige. Fjern personlige filbaner, navn og privat informasjon fra skjermbilder og logger.
+https://video.bitspring.app/nb/support/
+https://video.bitspring.app/nb/privacy/

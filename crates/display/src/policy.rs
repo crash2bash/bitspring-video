@@ -45,7 +45,7 @@ pub enum HdrMode {
     Auto,
     /// The player maps to the display's range and sends a signal that fits it.
     ToneMap,
-    /// The source's own metadata is sent on and the display does the mapping.
+    /// Request the source's HDR range. The system controls final presentation.
     Passthrough,
     /// Always send SDR, even to an HDR display.
     Sdr,
@@ -99,10 +99,10 @@ pub enum Advice {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Output {
     pub signal: Signal,
-    /// Luminance range the picture is mapped to, cd/m². Unused for SDR.
+    /// HDR peak and optional target black point, cd/m².
     pub peak_nits: f32,
     pub min_nits: Option<f32>,
-    /// Send the source's metadata unchanged and leave the mapping to the display.
+    /// Use the source's HDR range instead of mapping it to the display peak.
     pub passthrough: bool,
     /// An SDR picture sent as HDR, its highlights raised: `peak_nits` is then the most any
     /// of them is raised to.
@@ -119,7 +119,18 @@ pub fn plan(display: &Display, source: &Source, mode: HdrMode) -> Output {
     let sdr = |advice: Vec<Advice>| Output {
         signal: Signal::Sdr(sdr_primaries),
         peak_nits: 0.0,
-        min_nits: None,
+        // On a Mac in HDR mode the reported black level is evidence of
+        // deep blacks, not an SDR calibration. Use BT.1886's ideal-black
+        // limit only for those displays. Zero means "unspecified" in
+        // libplacebo, so use its smallest positive black instead.
+        min_nits: (matches!(display.os, crate::OsReport::MacOs { .. })
+            && display.hdr == HdrStatus::Active
+            && !source.is_hdr()
+            && display
+                .luminance
+                .min_nits
+                .is_some_and(|v| (0.0..=0.001).contains(&v)))
+        .then_some(1e-6),
         passthrough: false,
         expand: None,
         advice,
@@ -255,6 +266,32 @@ mod tests {
         peak_nits: None,
         dolby_vision: false,
     };
+
+    #[test]
+    fn deep_black_is_for_sdr_on_active_mac_displays_only() {
+        let mut d = display(HdrStatus::Active, true, 1316.0, LuminanceSource::Edid);
+        let black = |d: &Display| plan(d, &BLURAY, HdrMode::Auto).min_nits;
+        assert_eq!(black(&d), None);
+        d.os = OsReport::MacOs {
+            edr_now: 6.58,
+            edr_potential: 13.16,
+            edr_reference: 0.0,
+            color_profile: String::new(),
+        };
+        assert_eq!(black(&d), Some(1e-6));
+        assert_eq!(
+            plan(&d, &UHD_BLURAY, HdrMode::Auto).min_nits,
+            d.luminance.min_nits
+        );
+        assert_eq!(plan(&d, &UHD_BLURAY, HdrMode::Sdr).min_nits, None);
+        d.hdr = HdrStatus::Disabled;
+        assert_eq!(black(&d), None);
+        d.hdr = HdrStatus::Active;
+        for min in [None, Some(0.01), Some(-1.0), Some(f32::NAN)] {
+            d.luminance.min_nits = min;
+            assert_eq!(black(&d), None);
+        }
+    }
 
     #[test]
     fn hdr_on_an_active_hdr_display_is_mapped_to_its_peak() {

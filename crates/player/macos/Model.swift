@@ -3,6 +3,7 @@
 
 import AppKit
 import Foundation
+import Observation
 import SwiftUI
 
 // MARK: - State sent by the engine (JSON, see `ui.rs`)
@@ -53,6 +54,8 @@ struct SignalInfo: Codable, Equatable {
     /// Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
     /// "unavailable" (the method does not run on this machine).
     var inBetween: String
+    /// For "smooth": at every which refresh of the display a picture is drawn anew.
+    var inBetweenEvery: Int
 }
 
 struct SoundInfo: Codable, Equatable {
@@ -135,6 +138,8 @@ struct SettingsInfo: Codable, Equatable {
     /// "off", "fast", "neural": a frame is made between every two; and which this build can do.
     var interpolation: String
     var interpolations: [String]
+    /// For "smooth": how far the pictures drawn between two follow the movement, 0 to 1.
+    var smoothness: Double
     var hardwareDecoding: Bool
     /// In full screen the display runs at a whole multiple of the film's frame rate.
     var matchRefresh: Bool
@@ -185,7 +190,7 @@ struct SettingsInfo: Codable, Equatable {
     }
 
     static let standard = SettingsInfo(
-        displayPeak: nil, reportedPeak: 0, quality: "high", autoHdr: "off", qualityNow: nil, upscaling: "off", interpolation: "off", interpolations: [], hardwareDecoding: true, matchRefresh: false, dolbyVision: true,
+        displayPeak: nil, reportedPeak: 0, quality: "high", autoHdr: "off", qualityNow: nil, upscaling: "off", interpolation: "off", interpolations: [], smoothness: 1, hardwareDecoding: true, matchRefresh: false, dolbyVision: true,
         subtitleScale: 1,
         subtitleNits: 203, subtitleColor: "white", subtitleBackground: "outline", subtitleHeight: 0, subtitleInBars: true,
         pictureBrightness: 0, pictureContrast: 0, pictureSaturation: 0, subtitleLanguage: "", audioLanguage: "", audioDelay: 0, autoNext: true, nightMode: false,
@@ -366,14 +371,14 @@ struct Status: Codable, Equatable {
 
 // MARK: - What is being done to the picture
 
-/// The one judgement the interface makes: is the picture shown as it was mastered, or changed
-/// to fit the display. Colour in the interface means this and nothing else.
+/// What the player requested and what it can verify about the output signal.
 enum Treatment: Equatable {
     /// SDR shown as SDR.
     case asIs
-    /// HDR whose range fits the display: nothing is compressed.
-    case asMastered
-    /// HDR sent on untouched for the display to map.
+    /// The reported peak fits the target range, or the source peak is unknown.
+    case withinRange
+    case unknownPeak
+    /// The output transfer and primaries match the requested HDR passthrough.
     case passedThrough
     /// HDR brighter than the display: highlights are mapped into its range.
     case mapped(to: Double)
@@ -382,10 +387,10 @@ enum Treatment: Equatable {
     /// SDR shown as HDR: its highlights are raised, to this at most, and the rest left alone.
     case raised(to: Double)
 
-    var untouched: Bool {
+    var needsMapping: Bool {
         switch self {
-        case .asIs, .asMastered, .passedThrough: return true
-        case .mapped, .toSdr, .raised: return false
+        case .asIs, .withinRange, .unknownPeak, .passedThrough: return false
+        case .mapped, .toSdr, .raised: return true
         }
     }
 }
@@ -402,9 +407,9 @@ extension Status {
     func chapterName(_ n: Int) -> String {
         let title = chapters[n].title.trimmingCharacters(in: .whitespaces)
         if let match = title.wholeMatch(of: #/(?i)chapter\s*0*(\d+)/#) {
-            return L("Chapter \(match.1)", "Глава \(match.1)")
+            return L("Chapter {0}", match.1)
         }
-        return title.isEmpty ? L("Chapter \(n + 1)", "Глава \(n + 1)") : title
+        return title.isEmpty ? L("Chapter {0}", n + 1) : title
     }
 
     var isHdrSource: Bool { video.map { $0.transfer != "SDR" } ?? false }
@@ -436,8 +441,8 @@ extension Status {
         if video.transfer == "SDR" { return signal.expanded ? .raised(to: signal.outputPeak) : .asIs }
         if signal.outputTransfer == "SDR" { return .toSdr }
         if signal.passthrough { return .passedThrough }
-        if let peak = contentPeak, peak > signal.outputPeak * 1.05 { return .mapped(to: signal.outputPeak) }
-        return .asMastered
+        guard let peak = contentPeak, peak > 0, signal.outputPeak > 0 else { return .unknownPeak }
+        return peak > signal.outputPeak ? .mapped(to: signal.outputPeak) : .withinRange
     }
 }
 
@@ -445,7 +450,13 @@ extension Status {
 
 @MainActor
 final class PlayerModel: ObservableObject {
-    @Published var status = Status.empty
+    // Keep the playhead observable on its own. Only the transport and mini
+    // progress line need to redraw for a tick, even with a panel open.
+    @Observable fileprivate final class Playhead {
+        var seconds = 0.0
+    }
+    private let playhead = Playhead()
+    private(set) var status = Status.empty
     @Published var controlsVisible = true
     /// The panel open at the top right, if any. One at a time.
     enum Panel { case none, signal, settings, queue, television }
@@ -490,7 +501,7 @@ final class PlayerModel: ObservableObject {
     private var seekTimer: Timer?
 
     /// Where the seek bar should stand: the requested position until playback gets there.
-    var shownPosition: Double { seekTarget ?? status.position }
+    var shownPosition: Double { seekTarget ?? playhead.seconds }
 
     /// The window is small, in a corner, above everything: the player as a picture in a picture.
     @Published var mini = false
@@ -547,12 +558,12 @@ final class PlayerModel: ObservableObject {
             if new.speed != status.speed { say(speedNote(new.speed)) }
             if new.subtitleDelay != status.subtitleDelay { say(subtitleDelayNote(new.subtitleDelay)) }
             if new.settings.nightMode != status.settings.nightMode {
-                say(new.settings.nightMode ? L("Night sound on", "Ночной звук включён") : L("Night sound off", "Ночной звук выключен"))
+                say(new.settings.nightMode ? L("Night sound on") : L("Night sound off"))
             }
             if new.savedFrames != status.savedFrames {
                 say(new.savedFrameError == nil
-                    ? L("Frame saved to Pictures", "Кадр сохранён в «Изображения»")
-                    : L("The frame could not be saved", "Кадр не сохранился"))
+                    ? L("Frame saved to Pictures")
+                    : L("The frame could not be saved"))
             }
         }
         let wasPlaying = isPlaying
@@ -564,7 +575,11 @@ final class PlayerModel: ObservableObject {
             reveal()
             NSApp.requestUserAttention(.informationalRequest)
         }
-        if new != status { status = new }
+        var previous = status
+        previous.position = new.position
+        if previous != new { objectWillChange.send() }
+        status = new
+        if playhead.seconds != new.position { playhead.seconds = new.position }
         if status.file == nil {
             if panel == .signal || panel == .queue { panel = .none }
             hovered.removeAll()

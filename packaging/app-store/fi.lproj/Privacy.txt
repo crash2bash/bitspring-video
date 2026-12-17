@@ -1,0 +1,20 @@
+BitSpring Video · Mac
+Tietosuoja · 2026-12-13
+
+Macisi
+BitSpring Video toistaa tiedostosi ilman tiliä. Soitin säilyttää asetukset, toistohistorian, toistokohdat ja raitavalinnat paikallisesti. Se voi tallentaa Macillesi välimuistiin äänisormenjälkiä löytääkseen samanlaiset alkutunnukset. Se ei lähetä näitä tietoja tai mediaasi kehittäjälle.
+
+Tiedostot ja kansiot
+Mac App Store -versio muistaa käyttöoikeusvalintasi ja säilyttää paikallisia kirjanmerkkejä hyväksytyille kansioille ja enintään 200 viimeaikaiselle tiedostolle. Voit kieltäytyä kansion käyttöoikeudesta ja katsoa vain valitun tiedoston.
+
+Säilytys ja poistaminen
+Historiassa on enintään 500 tiedostoa ja 200 soittolistaa. Vanhimmat merkinnät korvataan ensin. Asetukset, käyttöoikeudet ja TV-pariliitokset säilyvät Macissa, kunnes muutat tai poistat ne. macOS voi tyhjentää välimuistin. Voit poistaa paikalliset tiedot ja perua kansioiden käyttöoikeudet Mac App Store -versiossa sulkemalla BitSpring Videon. Valitse Finderissa Siirry kansioon ja siirrä alla oleva sovelluksen säiliö roskakoriin. Alkuperäiset videot ja erikseen viedyt tiedostot säilyvät.
+~/Library/Containers/app.bitspring.video
+
+Valinnainen jakaminen televisioon
+Jos otat jakamisen käyttöön, pariliitetty Android TV, jossa on BitSpring Video, voi lukea mediaa valitsemistasi kansioista luotetun kotiverkkosi kautta. Hyväksyt television Macilla. Voit poistaa jakamisen käytöstä. Tiedostot siirretään salaamattomina. Käytä luotettua verkkoa. Voit poistaa kansion tai purkaa television pariliitoksen TV-paneelissa.
+
+Tuki
+Ilmoitukset ovat julkisia. Poista kuvakaappauksista ja lokeista henkilökohtaiset tiedostopolut, nimet ja yksityiset tiedot.
+https://video.bitspring.app/fi/support/
+https://video.bitspring.app/fi/privacy/

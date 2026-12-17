@@ -24,9 +24,14 @@ pub struct Preferences {
     /// window before it is fitted there; the second also takes away what compression left.
     /// See [`Preferences::UPSCALING`] for what it is until chosen.
     pub upscaling: String,
-    /// "off", "fast", "neural": a frame is made between every two of a video at up to 30
+    /// "off", "smooth", "fast", "neural". "smooth": every refresh of the display between two
+    /// pictures shows the picture of its own moment, drawn from the movement between the
+    /// two. "fast", "neural": a frame is made between every two of a video at up to 30
     /// pictures a second, by the system or by a neural network.
     pub interpolation: String,
+    /// For "smooth": how far the pictures drawn between two follow the movement, 1 all
+    /// the way (as fluid as the display allows), 0 not at all (the film's own cadence).
+    pub smoothness: f32,
     pub hardware_decoding: bool,
     /// In full screen, the display is run at a whole multiple of the film's frame rate
     /// where it has one, and put back afterwards (the Mac).
@@ -99,6 +104,7 @@ impl Default for Preferences {
             quality: "high".into(),
             upscaling: Preferences::UPSCALING.into(),
             interpolation: "off".into(),
+            smoothness: 1.0,
             hardware_decoding: true,
             match_refresh: false,
             dolby_vision: true,
@@ -188,11 +194,18 @@ impl Preferences {
         if !["off", "faithful", "restoring"].contains(&self.upscaling.as_str()) {
             self.upscaling = Preferences::UPSCALING.into();
         }
+        // A file written by hand may hold any number: one the interface cannot read back
+        // (not finite) would cost it the whole of the player's state.
+        self.smoothness = if self.smoothness.is_finite() {
+            self.smoothness.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         crate::keys::tidy(&mut self.keys);
         if !["button", "auto", "off"].contains(&self.skip_segments.as_str()) {
             self.skip_segments = "button".into();
         }
-        if !["off", "fast", "neural"].contains(&self.interpolation.as_str()) {
+        if !["off", "smooth", "fast", "neural"].contains(&self.interpolation.as_str()) {
             self.interpolation = "off".into();
         }
         let within = |v: f32, (low, high): (f32, f32), fallback: f32| {
@@ -236,6 +249,12 @@ impl Preferences {
             "quality" => self.quality = value.trim().to_string(),
             "upscaling" => self.upscaling = value.trim().to_string(),
             "interpolation" => self.interpolation = value.trim().to_string(),
+            "smoothness" => {
+                self.smoothness = number
+                    .filter(|n| n.is_finite())
+                    .unwrap_or(1.0)
+                    .clamp(0.0, 1.0)
+            }
             "hardwareDecoding" => self.hardware_decoding = matches!(value.trim(), "1" | "true"),
             "matchRefresh" => self.match_refresh = matches!(value.trim(), "1" | "true"),
             "dolbyVision" => self.dolby_vision = matches!(value.trim(), "1" | "true"),
@@ -370,6 +389,8 @@ impl Preferences {
 
     pub fn interpolation(&self) -> Option<Interpolation> {
         match self.interpolation.as_str() {
+            // At none of the way there is nothing to draw, and no movement to find for it.
+            "smooth" if self.smoothness > 0.0 => Some(Interpolation::Motion),
             "fast" => Some(Interpolation::System),
             "neural" => Some(Interpolation::Neural),
             _ => None,
@@ -565,6 +586,16 @@ mod tests {
         assert!(p.hardware_decoding);
         // The display is left alone unless asked for.
         assert!(!p.match_refresh);
+    }
+
+    #[test]
+    fn a_number_written_by_hand_is_held_to_what_the_interface_allows() {
+        for (written, kept) in [("1e99", 1.0), ("-3", 0.0), ("0.7", 0.7)] {
+            let mut p: Preferences =
+                serde_json::from_str(&format!(r#"{{"smoothness":{written}}}"#)).unwrap();
+            p.tidy();
+            assert_eq!(p.smoothness, kept, "{written}");
+        }
     }
 
     #[test]

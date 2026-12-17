@@ -1,0 +1,6 @@
+"NSDocumentsFolderUsageDescription" = "Cerca sottotitoli, tracce audio ed episodi nella cartella del video.";
+"NSDownloadsFolderUsageDescription" = "Cerca sottotitoli, tracce audio ed episodi nella cartella del video.";
+"NSDesktopFolderUsageDescription" = "Cerca sottotitoli, tracce audio ed episodi nella cartella del video.";
+"NSRemovableVolumesUsageDescription" = "Apri video e file associati su questa unità.";
+"NSNetworkVolumesUsageDescription" = "Apri video e file associati su questa unità di rete.";
+"NSLocalNetworkUsageDescription" = "Il televisore potrà rilevare questo Mac e, con la tua autorizzazione, riprodurre i video delle cartelle condivise.";

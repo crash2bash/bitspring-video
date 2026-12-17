@@ -1,0 +1,6 @@
+{
+  "name": "BitSpring Video HDR",
+  "subtitle": "支持双语字幕的本地播放器",
+  "keywords": "mkv,4k,hevc,av1,hlg,webm,电影,剧集,播放列表,视频,音轨,本地播放",
+  "description": "在访达中打开自己的视频，或将文件拖入 BitSpring Video。通过信号面板查看 Mac 如何根据显示器调整 HDR 画面。同时显示两条字幕，下次打开时还能从上次停下的地方继续观看。\n\n需要搭载 Apple 芯片的 Mac 和 macOS 26 或更高版本。要以 HDR 播放，请使用支持 HDR 的显示器，并在 macOS 中开启 HDR。"
+}

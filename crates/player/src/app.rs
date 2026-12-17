@@ -275,12 +275,25 @@ impl Running {
     /// itself. This is the only place such an address is taken from: what comes out of a
     /// folder or a playlist goes to [`play`](Self::play) as a path, whatever it looks like.
     fn open(&mut self, paths: Vec<String>, settings: &Settings, start: Option<f64>) {
-        let mut streams = paths.iter().filter_map(|text| stream::recognise(text));
+        // The App Store's build plays no torrent's download: such an address is turned away
+        // here, said of without itself (it holds the key it is served by), not tried as a file.
+        let paths: Vec<String> = if cfg!(feature = "app-store") {
+            let (refused, paths): (Vec<String>, Vec<String>) = paths
+                .into_iter()
+                .partition(|text| stream::recognise(text).is_some());
+            if !refused.is_empty() {
+                eprintln!("[info] a video still downloading is not played in this build");
+            }
+            paths
+        } else {
+            paths
+        };
+        let mut streams = paths.iter().filter_map(|text| stream::to_play(text));
         let stream = streams.next();
         let more = streams.count();
         let paths: Vec<String> = paths
             .into_iter()
-            .filter(|text| stream.is_none() || stream::recognise(text).is_none())
+            .filter(|text| stream.is_none() || stream::to_play(text).is_none())
             .collect();
         let (subtitles, others): (Vec<String>, Vec<String>) = paths
             .into_iter()
@@ -427,6 +440,7 @@ impl Running {
             upscaler: self.prefs.upscaler(),
             shader_cache: Some(Preferences::shader_cache(&self.preferences_path)),
             interpolation: self.prefs.interpolation(),
+            smoothness: self.prefs.smoothness as f64,
             renderer_options: settings.renderer_options.clone(),
             start: start.or(recalled.start).unwrap_or(0.0),
             sound: settings.sound,
@@ -635,6 +649,18 @@ impl Running {
         if since.elapsed() < FULL_SCREEN_SETTLED {
             return Wanted::Hold;
         }
+        if self.prefs.interpolation() == Some(bsv_engine::Interpolation::Motion) {
+            // Pictures drawn for each refresh from the movement between two need no rate
+            // that is a multiple of the film's, only as many refreshes as there are: the
+            // display stays as it usually is. (From the start, not from when the first is
+            // drawn: the display would go to the film's rate and back within a second.)
+            // Once they are not drawn after all, the film is matched like any other.
+            use playback::InBetween::{Off, On};
+            if matches!(status.in_between, Off | On) {
+                return Wanted::Usual;
+            }
+            return Wanted::Rate(refresh::shown(info.fps, status.speed, false));
+        }
         // What the display is to suit is the pictures shown: the film's frames at the
         // speed it is played at, and twice as many with a frame made between every two.
         // A change of speed is a change of this, and is decided for anew.
@@ -768,6 +794,11 @@ impl Running {
             if key == "quality" {
                 self.send(Command::SetQuality(self.quality));
             }
+            // So too the frames in between: given up or drawn less often for a GPU that
+            // fell behind, they are tried at every refresh again.
+            if key == "interpolation" {
+                self.send(Command::SetInterpolation(self.prefs.interpolation()));
+            }
             return;
         }
         if key == "soundDevice" {
@@ -785,6 +816,11 @@ impl Running {
             "upscaling" => self.send(Command::SetUpscaler(self.prefs.upscaler())),
             "interpolation" => {
                 self.send(Command::SetInterpolation(self.prefs.interpolation()));
+            }
+            "smoothness" => {
+                // None of the way is the same as off, and back again.
+                self.send(Command::SetInterpolation(self.prefs.interpolation()));
+                self.send(Command::SetSmoothness(self.prefs.smoothness as f64));
             }
             "hardwareDecoding" => self.hardware = self.prefs.hardware_decoding,
             "dolbyVision" => self.send(Command::SetDolbyVision(self.prefs.dolby_vision)),
@@ -949,7 +985,9 @@ impl Running {
         let shown = self.shown_display();
         let mut queue = self.session.is_some().then(|| self.queue.state().clone());
         // With how far each file of it has been watched.
-        if let Some(queue) = &mut queue {
+        if let Some(queue) = &mut queue
+            && !queue.items.is_empty()
+        {
             let progress = self.memory.progress(self.queue.paths());
             for (item, progress) in queue.items.iter_mut().zip(progress) {
                 item.progress = progress;
@@ -1040,7 +1078,8 @@ impl Running {
                     && status.stats.output_transfer.is_some()
                 {
                     let path = report::signal_path(info, &status.stats, output, status.mode);
-                    if path != session.printed_path {
+                    let changed = path != session.printed_path;
+                    if changed {
                         println!("Signal:  {path}");
                         session.printed_path = path;
                     }
@@ -1055,7 +1094,8 @@ impl Running {
                         self.surface.set_hdr(hdr);
                         session.layer_hdr = Some(hdr);
                     }
-                    if let Some(layer) = self.surface.describe()
+                    if changed
+                        && let Some(layer) = self.surface.describe()
                         && layer != session.printed_layer
                     {
                         println!("Layer:   {layer}");
@@ -1154,12 +1194,12 @@ impl Running {
                 muted: status.muted,
                 mode: status.mode,
                 prefs: &self.prefs,
-                queue: queue.as_ref(),
+                queue,
                 recent: &[],
                 devices: self.devices.get_or_insert_with(crate::sound_devices),
                 sharing: Some(self.sharing.state(&self.prefs)),
             });
-            self.interface.show(&state);
+            self.interface.show(state);
 
             // With no interface drawn, the title bar says where playback is.
             #[cfg(not(target_os = "macos"))]
@@ -1211,7 +1251,7 @@ impl Running {
                 devices: self.devices.get_or_insert_with(crate::sound_devices),
                 sharing: Some(self.sharing.state(&self.prefs)),
             });
-            self.interface.show(&state);
+            self.interface.show(state);
         }
         self.match_refresh();
     }
@@ -1439,7 +1479,11 @@ impl App {
                     } else {
                         ""
                     },
-                    report::in_between(status.in_between, status.in_between_ms),
+                    report::in_between(
+                        status.in_between,
+                        status.in_between_ms,
+                        status.movement_followed,
+                    ),
                     if status.stats.subtitle_shown {
                         ", a subtitle on screen"
                     } else {

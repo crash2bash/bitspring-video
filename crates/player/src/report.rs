@@ -196,10 +196,14 @@ pub fn advice(a: &Advice) -> String {
 }
 
 /// What to add to the clock's line about frames in between.
-pub fn in_between(state: crate::playback::InBetween, ms: f32) -> String {
+///
+/// `followed`: the pictures between two are drawn by the renderer from the movement found
+/// between them, and `ms` is what finding it takes.
+pub fn in_between(state: crate::playback::InBetween, ms: f32, followed: bool) -> String {
     use crate::playback::InBetween;
     match state {
         InBetween::Off => String::new(),
+        InBetween::On if followed => format!(", finding the movement takes {ms:.1} ms"),
         InBetween::On => format!(", a frame in between takes {ms:.1} ms"),
         InBetween::Unsuited => ", no frames in between for this video".into(),
         InBetween::TooSlow => ", frames in between given up as too slow".into(),
