@@ -619,26 +619,37 @@ static int read_wanted(bsv_source *s, AVPacket *pkt)
 // Read on from where a seek landed, as far as the first packet of the picture, keeping what
 // is read. Returns that packet, which stays among those kept, or NULL when none was reached:
 // the file ended or a read failed first, or the picture lies too far on.
+//
+// Every stream is read for this, the ones that are not played too. A track can be chosen
+// while packets are still kept, and it is owed what lies after the place the caller has
+// read to, as it would get it straight from the file: read past unkept, that would be gone.
+// What is kept of a stream that is not played when its turn comes is left out then.
 static const AVPacket *first_of_picture(bsv_source *s)
 {
-    while (s->held_len < BSV_HELD_MOST) {
+    const AVPacket *first = NULL;
+    for (unsigned i = 0; i < s->fmt->nb_streams; i++)
+        s->fmt->streams[i]->discard = AVDISCARD_DEFAULT;
+    while (!first && s->held_len < BSV_HELD_MOST) {
         AVPacket *pkt = av_packet_alloc();
         if (!pkt)
-            return NULL;
+            break;
         // The end of the file comes again when it is read for. A read that failed or was
         // called off is kept, for the read that gets as far as this one did.
-        int ret = read_wanted(s, pkt);
+        int ret = av_read_frame(s->fmt, pkt);
         if (ret < 0) {
             av_packet_free(&pkt);
             if (ret != AVERROR_EOF)
-                s->held_error = ret;
-            return NULL;
+                s->held_error = stream_result(s, ret);
+            break;
         }
+        if (played_stream(s, pkt))
+            give_config(s, pkt);
         s->held[s->held_len++] = pkt;
         if (pkt->stream_index == s->video->index)
-            return pkt;
+            first = pkt;
     }
-    return NULL;
+    choose_streams(s);
+    return first;
 }
 
 // The keyframe a seek lands on is not always at or before the place asked for. The MP4
