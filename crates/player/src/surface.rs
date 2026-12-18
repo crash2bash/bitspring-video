@@ -142,13 +142,23 @@ fn set_layer_dynamic_range(layer: &raw_window_metal::Layer, hdr: bool) {
 #[cfg(target_os = "macos")]
 /// Show or hide the video layer. Hidden, the window's black shows instead of whatever frame a
 /// finished session left behind.
+///
+/// At once: the layer is not a view's own, and Core Animation fades a change of `hidden` on
+/// such a layer over a quarter of a second unless told not to. Left to it, every film came in
+/// from black: read off the window frame by frame, the last film's picture began to fade, went
+/// to black, and the new film's took 0.23 s to reach its own light.
 fn set_layer_hidden(layer: &raw_window_metal::Layer, hidden: bool) {
-    use objc2::msg_send;
     use objc2::runtime::AnyObject;
-    // SAFETY: the pointer is a live CAMetalLayer; `hidden` is an ordinary layer property.
+    use objc2::{class, msg_send};
+    // SAFETY: the pointer is a live CAMetalLayer; `hidden` is an ordinary layer property, and
+    // the transaction is begun and committed here, on the one thread.
     unsafe {
         let obj = layer.as_ptr().as_ptr() as *mut AnyObject;
+        let transaction = class!(CATransaction);
+        let _: () = msg_send![transaction, begin];
+        let _: () = msg_send![transaction, setDisableActions: true];
         let _: () = msg_send![obj, setHidden: hidden];
+        let _: () = msg_send![transaction, commit];
     }
 }
 #[cfg(target_os = "macos")]
