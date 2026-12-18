@@ -153,12 +153,15 @@ static void set_error(char *error, int error_len, const char *what, int averr)
 #define BSV_HELD_MOST 256
 // The most times a seek goes further back to get before the place asked for.
 #define BSV_SEEK_BACK_MOST 4
-// The most streams whose codec configuration is carried over packets a seek dropped.
-#define BSV_CONFIG_MOST 4
+// The most things told once that are carried over packets a seek dropped: two kinds for
+// each of the four streams that can be played at a time.
+#define BSV_CONFIG_MOST 8
 
-// A codec configuration that came with a packet which was read and then dropped.
+// What a packet that was read and then dropped told its decoder, and the demuxer will not
+// tell again: a codec configuration or a palette (see keep_config).
 struct bsv_config {
     int stream;
+    enum AVPacketSideDataType type;
     uint8_t *data;
     size_t size;
 };
@@ -320,55 +323,63 @@ static void choose_streams(bsv_source *s)
 // An MP4 whose stream changes its codec configuration on the way (it has more than one
 // sample description) says so once, with the first packet read after the change, and its
 // demuxer does not say it again after a seek: it goes by the description it told last,
-// wherever in the file that was. A packet that is dropped unread by its decoder must not
-// take that with it: the configuration is kept here, for the stream's next packet.
+// wherever in the file that was. The palette of a paletted picture is told once too, with
+// the stream's first packet. A packet that is dropped unread by its decoder must not take
+// either with it: they are kept here, for the stream's next packet.
 //
 // This holds for MP4, and packets are only ever held for MP4 (see bsv_source_seek). Other
 // containers have the change at its place in the file (FLV, MPEG-TS) and tell it when that
 // place is read: neither dropping it nor carrying it over a seek would be right for them.
+static const enum AVPacketSideDataType told_once[] = { AV_PKT_DATA_NEW_EXTRADATA, AV_PKT_DATA_PALETTE };
+
 static void keep_config(bsv_source *s, const AVPacket *pkt)
 {
     // Not for a stream that was turned off since the packet was read (see choose_streams).
     if (!is_played(s, pkt->stream_index))
         return;
-    size_t size = 0;
-    const uint8_t *data = av_packet_get_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, &size);
-    uint8_t *copy = data && size ? av_memdup(data, size) : NULL;
-    if (!copy)
-        return;
-    int at = 0;
-    while (at < s->config_len && s->config[at].stream != pkt->stream_index)
-        at++;
-    if (at == BSV_CONFIG_MOST) {
-        // No room: the one kept longest goes, which is of a stream no longer read.
-        av_free(s->config[0].data);
-        memmove(s->config, s->config + 1, (BSV_CONFIG_MOST - 1) * sizeof(*s->config));
-        at = --s->config_len;
+    for (size_t k = 0; k < FF_ARRAY_ELEMS(told_once); k++) {
+        size_t size = 0;
+        const uint8_t *data = av_packet_get_side_data(pkt, told_once[k], &size);
+        uint8_t *copy = data && size ? av_memdup(data, size) : NULL;
+        if (!copy)
+            continue;
+        int at = 0;
+        while (at < s->config_len &&
+               (s->config[at].stream != pkt->stream_index || s->config[at].type != told_once[k]))
+            at++;
+        if (at == BSV_CONFIG_MOST) {
+            // No room, which the streams played cannot bring about: the one kept longest goes.
+            av_free(s->config[0].data);
+            memmove(s->config, s->config + 1, (BSV_CONFIG_MOST - 1) * sizeof(*s->config));
+            at = --s->config_len;
+        }
+        if (at == s->config_len)
+            s->config_len++;
+        else
+            av_free(s->config[at].data);
+        s->config[at] = (struct bsv_config) { pkt->stream_index, told_once[k], copy, size };
     }
-    if (at == s->config_len)
-        s->config_len++;
-    else
-        av_free(s->config[at].data);
-    s->config[at] = (struct bsv_config) { pkt->stream_index, copy, size };
 }
 
-// Give a packet just read the configuration kept for its stream, unless it brings one of its
-// own: then the stream has changed again, and the one kept is out of date.
+// Give a packet just read what is kept for its stream, unless it brings the same of its own:
+// then the stream has changed again, and what is kept is out of date.
 static void give_config(bsv_source *s, AVPacket *pkt)
 {
+    int kept = 0;
     for (int i = 0; i < s->config_len; i++) {
-        if (s->config[i].stream != pkt->stream_index)
+        struct bsv_config *c = &s->config[i];
+        if (c->stream != pkt->stream_index) {
+            s->config[kept++] = *c;
             continue;
-        if (!av_packet_get_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, NULL)) {
-            uint8_t *side = av_packet_new_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, s->config[i].size);
-            if (side)
-                memcpy(side, s->config[i].data, s->config[i].size);
         }
-        av_free(s->config[i].data);
-        memmove(s->config + i, s->config + i + 1, (s->config_len - i - 1) * sizeof(*s->config));
-        s->config_len--;
-        return;
+        if (!av_packet_get_side_data(pkt, c->type, NULL)) {
+            uint8_t *side = av_packet_new_side_data(pkt, c->type, c->size);
+            if (side)
+                memcpy(side, c->data, c->size);
+        }
+        av_free(c->data);
     }
+    s->config_len = kept;
 }
 
 static void drop_held(bsv_source *s)
