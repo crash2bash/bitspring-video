@@ -2178,6 +2178,30 @@ mod seek_tests {
             "chosen after the first read: the line at the start"
         );
     }
+
+    /// The look reads the tracks that are not played too, to keep what it passes of them. A
+    /// packet of such a track that cannot be read stops nothing when the track is left
+    /// unread, and must stop nothing here: the film plays as it does without the look.
+    #[test]
+    fn a_broken_track_that_is_not_played_does_not_stop_a_seek() {
+        // The same film with its first subtitle track called closed captions, which its
+        // lines of plain text are not: reading one fails.
+        let mut film = std::fs::read(SUBTITLES_FIRST).unwrap();
+        let at = film.windows(4).position(|w| w == b"tx3g").unwrap();
+        film[at..at + 4].copy_from_slice(b"c608");
+        let path =
+            std::env::temp_dir().join(format!("bsv-broken-track-{}.mp4", std::process::id()));
+        std::fs::write(&path, film).unwrap();
+        let mut source = Source::open(path.to_str().unwrap()).unwrap();
+        source.select_subtitle(None).unwrap();
+        source.seek(0.0).unwrap();
+        let first = source.read();
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            matches!(first, Ok(Read::Video(_))),
+            "the first read after the seek was not a picture"
+        );
+    }
 }
 
 #[cfg(test)]

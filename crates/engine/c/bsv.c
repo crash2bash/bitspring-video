@@ -620,14 +620,15 @@ static int read_wanted(bsv_source *s, AVPacket *pkt)
 // is read. Returns that packet, which stays among those kept, or NULL when none was reached:
 // the file ended or a read failed first, or the picture lies too far on.
 //
-// Every stream is read for this, the ones that are not played too. A track can be chosen
-// while packets are still kept, and it is owed what lies after the place the caller has
-// read to, as it would get it straight from the file: read past unkept, that would be gone.
-// What is kept of a stream that is not played when its turn comes is left out then.
-static const AVPacket *first_of_picture(bsv_source *s)
+// With `every`, every stream is read for this, the ones that are not played too. A track
+// can be chosen while packets are still kept, and it is owed what lies after the place the
+// caller has read to, as it would get it straight from the file: read past unkept, that
+// would be gone. What is kept of a stream that is not played when its turn comes is left
+// out then.
+static const AVPacket *first_of_picture(bsv_source *s, bool every)
 {
     const AVPacket *first = NULL;
-    for (unsigned i = 0; i < s->fmt->nb_streams; i++)
+    for (unsigned i = 0; every && i < s->fmt->nb_streams; i++)
         s->fmt->streams[i]->discard = AVDISCARD_DEFAULT;
     while (!first && s->held_len < BSV_HELD_MOST) {
         AVPacket *pkt = av_packet_alloc();
@@ -635,21 +636,53 @@ static const AVPacket *first_of_picture(bsv_source *s)
             break;
         // The end of the file comes again when it is read for. A read that failed or was
         // called off is kept, for the read that gets as far as this one did.
-        int ret = av_read_frame(s->fmt, pkt);
+        int ret = every ? av_read_frame(s->fmt, pkt) : read_wanted(s, pkt);
         if (ret < 0) {
             av_packet_free(&pkt);
             if (ret != AVERROR_EOF)
                 s->held_error = stream_result(s, ret);
             break;
         }
-        if (played_stream(s, pkt))
+        if (every && played_stream(s, pkt))
             give_config(s, pkt);
         s->held[s->held_len++] = pkt;
         if (pkt->stream_index == s->video->index)
             first = pkt;
     }
-    choose_streams(s);
+    if (every)
+        choose_streams(s);
     return first;
+}
+
+// Look at the first packet of the picture where a seek to `ts` landed, and while it is a
+// keyframe shown later than that, seek back to before where it lies in the file. False when
+// a read failed on the way with every stream being read.
+static bool land_before(bsv_source *s, const AVStream *st, int64_t ts, bool every)
+{
+    int64_t landed = INT64_MAX;
+    int64_t to = ts;
+    for (int back = 0; back < BSV_SEEK_BACK_MOST; back++) {
+        const AVPacket *first = first_of_picture(s, every);
+        if (!first && s->held_error && every)
+            return false;
+        if (!first || !(first->flags & AV_PKT_FLAG_KEY) || first->pts == AV_NOPTS_VALUE || first->pts <= ts)
+            break;
+        // No earlier than the last one: there is nothing before it to land on.
+        if (first->pts >= landed)
+            break;
+        landed = first->pts;
+        int64_t before = FFMIN(first->dts != AV_NOPTS_VALUE ? first->dts : first->pts, to) - 1;
+        drop_held(s);
+        if (stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, before, before, 0)) < 0) {
+            // Nowhere to go back to: as the seek was, then. If that fails now, the read says so.
+            int ret = stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
+            if (ret < 0)
+                s->held_error = ret;
+            break;
+        }
+        to = before;
+    }
+    return true;
 }
 
 // The keyframe a seek lands on is not always at or before the place asked for. The MP4
@@ -674,27 +707,22 @@ static void look_back(bsv_source *s)
     s->look = false;
     if (!st || st->discard >= AVDISCARD_ALL)
         return;
-    int64_t landed = INT64_MAX;
-    int64_t to = ts;
-    for (int back = 0; back < BSV_SEEK_BACK_MOST; back++) {
-        const AVPacket *first = first_of_picture(s);
-        if (!first || !(first->flags & AV_PKT_FLAG_KEY) || first->pts == AV_NOPTS_VALUE || first->pts <= ts)
-            break;
-        // No earlier than the last one: there is nothing before it to land on.
-        if (first->pts >= landed)
-            break;
-        landed = first->pts;
-        int64_t before = FFMIN(first->dts != AV_NOPTS_VALUE ? first->dts : first->pts, to) - 1;
-        drop_held(s);
-        if (stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, before, before, 0)) < 0) {
-            // Nowhere to go back to: as the seek was, then. If that fails now, the read says so.
-            int ret = stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
-            if (ret < 0)
-                s->held_error = ret;
-            return;
-        }
-        to = before;
-    }
+    if (land_before(s, st, ts, true))
+        return;
+    // A read failed, and it may have been of a track that is not played: a broken packet
+    // there is nothing to a film played without that track, and must not stop it. Unless
+    // the reading was called off, the look is made over with the played streams alone,
+    // from where the seek went. A failure of theirs comes again then and is kept. All that
+    // is given up is this: a track chosen while packets of this look are still kept starts
+    // at the first picture and not a few packets before it.
+    if (s->stop && s->stop(s->stop_user))
+        return;
+    drop_held(s);
+    int ret = stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
+    if (ret < 0)
+        s->held_error = ret;
+    else
+        land_before(s, st, ts, false);
 }
 
 int bsv_source_read(bsv_source *s, struct bsv_packet *out)
