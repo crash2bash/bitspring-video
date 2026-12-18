@@ -61,7 +61,7 @@ if [ $TEST = 0 ]; then
     SIGN=(codesign --force --timestamp --options runtime --sign "$APP_IDENTITY" ${KEYCHAIN[@]+"${KEYCHAIN[@]}"})
 elif [ -n "${BSV_TEST_IDENTITY:-}" ]; then
     [[ "$BSV_TEST_IDENTITY" == "Apple Development: "* ]] || fail "BSV_TEST_IDENTITY must name an Apple Development identity"
-    SIGN=(codesign --force --options runtime --sign "$BSV_TEST_IDENTITY")
+    SIGN=(codesign --force --options runtime --sign "$BSV_TEST_IDENTITY" ${KEYCHAIN[@]+"${KEYCHAIN[@]}"})
 else
     # No team, so no hardened runtime: the libraries would not be let in.
     SIGN=(codesign --force --sign -)
@@ -71,6 +71,8 @@ fi
 BSV_MAC_LIBS="$(cd "$LIBS_HOME/prefix" 2>/dev/null && pwd -P)" \
     || fail "no libraries in $LIBS_HOME/prefix: run scripts/build-libraries-macos.sh first"
 export BSV_MAC_LIBS BSV_MAC_LIBS_HOME="$LIBS_HOME"
+# Whatever the shell was last set up for: this is not the App Store's build.
+unset BSV_CARGO_FEATURES
 export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed
 scripts/bundle-macos.sh
 
@@ -109,8 +111,10 @@ ids() { xcrun dwarfdump --uuid "$1" | awk '{ print $2 }' | sort; }
 
 # The image: the app and a way to the Applications folder to drag it to.
 image() {
-    local stage
-    stage="$(mktemp -d)"
+    # Staged beside the result, on the disk the build is on.
+    local stage="$OUT/staged"
+    rm -rf "$stage"
+    mkdir -p "$stage"
     ditto "$APP" "$stage/$NAME.app"
     ln -s /Applications "$stage/Applications"
     hdiutil create -quiet -ov -fs APFS -format ULFO -volname "$NAME" -srcfolder "$stage" "$1"
@@ -137,26 +141,33 @@ notarize() {
         fail "Apple did not accept $1: see xcrun notarytool log <id> --keychain-profile $PROFILE"
     }
 }
-ARCHIVE="$(mktemp -d)/$NAME.zip"
-ditto -c -k --keepParent "$APP" "$ARCHIVE"
-notarize "$ARCHIVE"
-rm -rf "$(dirname "$ARCHIVE")"
+# Made in a folder of their own and moved to their names only when all of it holds: a release
+# that stopped half way leaves nothing that looks like one, and can be run again.
+WORK="$OUT/unfinished"
+rm -rf "$WORK"
+mkdir -p "$WORK"
+ditto -c -k --keepParent "$APP" "$WORK/$NAME.zip"
+notarize "$WORK/$NAME.zip"
+rm -f "$WORK/$NAME.zip"
 xcrun stapler staple "$APP"
 
-image "$IMAGE"
-codesign --force --timestamp --sign "$APP_IDENTITY" ${KEYCHAIN[@]+"${KEYCHAIN[@]}"} "$IMAGE"
-notarize "$IMAGE"
-xcrun stapler staple "$IMAGE"
-xcrun stapler validate "$IMAGE"
+FILE="${IMAGE##*/}"
+image "$WORK/$FILE"
+codesign --force --timestamp --sign "$APP_IDENTITY" ${KEYCHAIN[@]+"${KEYCHAIN[@]}"} "$WORK/$FILE"
+notarize "$WORK/$FILE"
+xcrun stapler staple "$WORK/$FILE"
+xcrun stapler validate "$WORK/$FILE"
 # As a Mac that has just downloaded them would judge them.
-spctl --assess --type open --context context:primary-signature "$IMAGE" || fail "Gatekeeper does not take the image"
+spctl --assess --type open --context context:primary-signature "$WORK/$FILE" || fail "Gatekeeper does not take the image"
 spctl --assess --type execute "$APP" || fail "Gatekeeper does not take the app"
 
 # Beside it: the source of the libraries in it (the LGPL asks for it with every copy), the
 # symbols for crash reports, and the sums to check a download against.
-scripts/build-libraries-macos.sh --sources "$STEM-library-sources.tar"
-ditto -c -k --keepParent "$OUT/bitspring-video.dSYM" "$STEM.dSYM.zip"
-(cd "$OUT" && shasum -a 256 "${IMAGE##*/}" "${STEM##*/}-library-sources.tar" > "${STEM##*/}.sha256")
+scripts/build-libraries-macos.sh --sources "$WORK/${FILE%.dmg}-library-sources.tar"
+ditto -c -k --keepParent "$OUT/bitspring-video.dSYM" "$WORK/${FILE%.dmg}.dSYM.zip"
+(cd "$WORK" && shasum -a 256 "$FILE" "${FILE%.dmg}-library-sources.tar" > "${FILE%.dmg}.sha256")
+mv "$WORK"/* "$OUT/"
+rmdir "$WORK"
 
 echo "Notarized: $IMAGE"
 echo "Give out with it: $STEM-library-sources.tar and $STEM.sha256. Nothing has been published."
