@@ -57,6 +57,9 @@ pub const KNEE: f32 = 0.75;
 /// SDR white on a display that says nothing else, cd/m² (ITU-R BT.2408).
 pub const WHITE: f32 = 203.0;
 
+/// What the Mac takes for its own white in a PQ signal, cd/m² (see `policy::plan_with`).
+pub const WHITE_ON_MAC: f32 = 100.0;
+
 /// A display must have this much above SDR white for raising highlights to be worth a
 /// change of signal.
 pub const LEAST_ROOM: f32 = 1.5;
@@ -69,10 +72,6 @@ pub struct Expand {
     pub white_nits: f32,
     /// See [`KNEE`].
     pub knee: f32,
-    /// SDR's black on this display where it is not the usual thousandth of its white, cd/m²:
-    /// the one the picture is shown with when it is shown as SDR here, so that what lies
-    /// below the knee is the same picture with raising on and off.
-    pub black_nits: Option<f32>,
 }
 
 /// What a picture's light is like. Levels are signal levels: 0 black, 1 white.

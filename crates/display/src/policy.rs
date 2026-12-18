@@ -196,11 +196,6 @@ pub fn plan_with(display: &Display, source: &Source, mode: HdrMode, auto_hdr: Au
         expand: Some(Expand {
             white_nits: white,
             knee: expand::KNEE,
-            // The black `plan` shows this picture with as SDR: a Mac display with deep
-            // blacks has its own.
-            black_nits: output
-                .min_nits
-                .filter(|_| matches!(output.signal, Signal::Sdr(_))),
         }),
         advice: output.advice,
     }
@@ -224,9 +219,13 @@ fn sdr_white_to_raise(display: &Display, mode: HdrMode, auto_hdr: AutoHdr) -> Op
             sdr_white_nits: Some(white),
             ..
         } if white > 0.0 => white,
-        // The Mac counts light in multiples of its own white, and puts 203 cd/m² of a PQ
-        // signal exactly there (measured in a capture of the window: a white field sent at
-        // 203 read 1.000 of the system's white, and a grey ramp sat where it does as SDR).
+        // The Mac counts light in multiples of its own white, and puts 100 cd/m² of a PQ
+        // signal exactly there when the window's layer carries no HDR metadata, as ours
+        // does not (bsv_metal_prepare_layer). Measured in a capture of the window: a patch
+        // sent at 100 read 0.998 of the system's white and one at 203 read 1.36, which is
+        // twice the light. With the metadata on the layer it was 203 that read 1.00: should
+        // the layer be given it again, this goes back to `expand::WHITE`.
+        OsReport::MacOs { .. } => expand::WHITE_ON_MAC,
         _ => expand::WHITE,
     };
     (display.luminance.peak_nits >= white * expand::LEAST_ROOM).then_some(white)
@@ -341,29 +340,22 @@ mod tests {
     }
 
     #[test]
-    fn a_raised_picture_keeps_the_black_it_has_as_sdr() {
-        let mut d = display(HdrStatus::Active, true, 1316.0, LuminanceSource::Edid);
+    fn on_the_mac_sdr_white_is_the_systems_own() {
+        let mut d = display(HdrStatus::Active, true, 1317.0, LuminanceSource::Edid);
         d.os = OsReport::MacOs {
             edr_now: 6.58,
-            edr_potential: 13.16,
-            edr_reference: 1.0,
-            color_profile: String::new(),
+            edr_potential: 13.17,
+            edr_reference: 0.0,
+            color_profile: "PG32UCDP".into(),
         };
-        let black = |d: &Display, a| {
-            let raised = plan_with(d, &BLURAY, HdrMode::Auto, a);
-            (raised.expand.and_then(|e| e.black_nits), raised.min_nits)
-        };
-        // Shown as SDR this display's black is the deep one, and so it is when raised; the
-        // signal sent is still told the display's own.
-        assert_eq!(plan(&d, &BLURAY, HdrMode::Auto).min_nits, Some(1e-6));
-        assert_eq!(
-            black(&d, AutoHdr::Standard),
-            (Some(1e-6), d.luminance.min_nits)
-        );
-        // A display whose black is not that deep has SDR's usual one, raised or not.
-        d.luminance.min_nits = Some(0.05);
-        assert_eq!(plan(&d, &BLURAY, HdrMode::Auto).min_nits, None);
-        assert_eq!(black(&d, AutoHdr::Standard), (None, Some(0.05)));
+        let out = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Standard);
+        assert_eq!(out.expand.map(|e| e.white_nits), Some(100.0));
+        assert_eq!(out.peak_nits, 300.0);
+        // Room above white is counted from that white too.
+        d.luminance.peak_nits = 160.0;
+        assert!(raises_sdr(&d, HdrMode::Auto, AutoHdr::Standard));
+        d.luminance.peak_nits = 140.0;
+        assert!(!raises_sdr(&d, HdrMode::Auto, AutoHdr::Standard));
     }
 
     #[test]
@@ -377,8 +369,7 @@ mod tests {
             out.expand,
             Some(Expand {
                 white_nits: 203.0,
-                knee: expand::KNEE,
-                black_nits: None
+                knee: expand::KNEE
             })
         );
         // Even where HDR itself is left to the display.
@@ -403,20 +394,6 @@ mod tests {
         let out = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Subtle);
         assert_eq!(out.expand.map(|e| e.white_nits), Some(280.0));
         assert_eq!(out.peak_nits, 560.0);
-    }
-
-    #[test]
-    fn on_the_mac_sdr_white_is_hdrs_reference_white() {
-        let mut d = display(HdrStatus::Active, true, 1317.0, LuminanceSource::Edid);
-        d.os = OsReport::MacOs {
-            edr_now: 1.2,
-            edr_potential: 13.17,
-            edr_reference: 0.0,
-            color_profile: "PG32UCDP".into(),
-        };
-        let out = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Standard);
-        assert_eq!(out.expand.map(|e| e.white_nits), Some(203.0));
-        assert_eq!(out.peak_nits, 609.0);
     }
 
     #[test]

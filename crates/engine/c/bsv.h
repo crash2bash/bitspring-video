@@ -276,10 +276,8 @@ struct bsv_target {
     // is the signal level they begin at, 0 for a picture left as it is; `expand_white` is how
     // bright SDR white is on this display, cd/m², 0 for the usual 203. Each frame says how far
     // its own highlights go of the way from there to `max_nits` (bsv_frame.expand_share).
-    // `expand_black` is SDR's black here, cd/m², 0 for the usual thousandth of its white.
     float expand_knee;
     float expand_white;
-    float expand_black;
     // Android, where a picture's levels can be read only as it is drawn: asked for each
     // picture raised, with what it is like, how long it is shown, and whether it is the first
     // since a start or a seek; answers the peak its white is raised to, cd/m². NULL: not raised.

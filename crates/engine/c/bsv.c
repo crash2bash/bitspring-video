@@ -2369,7 +2369,7 @@ struct bsv_gpu {
     struct pl_frame *raised;
     const struct pl_frame **raised_at;
     int raised_room;
-    float raised_white, raised_black; // the white and the black last written in
+    float raised_white; // the white last written in
     int not_raised;                   // drawings in a row that were to be raised and were not
     pl_options opts;
     // Pictures of moments between two of the video's (motion_draw.inc), and the pictures the
@@ -3730,17 +3730,23 @@ struct pull_ctx {
 };
 
 // The frames of this drawing with SDR's place on the display written into each: its white at
-// `white` cd/m², and its black at `black`, the one it is taken to have when SDR is shown as
-// SDR here: a thousandth of its white, or what the plan gave for a display with deep blacks.
-// Left unsaid, the renderer takes the HDR display's own black for it; either way a black
-// other than the one SDR is shown with bends every shadow and mid-tone, and the picture
-// below its highlights would not be the one seen with raising turned off.
+// `white` cd/m², and its black a thousandth of that, as it is taken to be when SDR is shown
+// as SDR. Left unsaid, the renderer takes the HDR display's own black for it, and on a
+// display whose black is far darker that bends every shadow and mid-tone downwards: the
+// picture below its highlights would not be the one seen with raising turned off.
+//
+// The thousandth holds on a Mac display with deep blacks as well, where the plan shows SDR
+// by the curve for an ideal black: shown as SDR the picture goes to the system as it is
+// coded, whichever curve it is read and written by, and it is the thousandth that puts a
+// raised picture's shadows where the system puts those (measured in a capture of the
+// window, 2026-12-18: a 10% grey read 0.094 as SDR, 0.095 raised with this black and 0.047
+// with the ideal one).
 //
 // Copies are given to the renderer, for this drawing only: the queue's own frames say
 // nothing of it, so the same frame is right again the moment raising is turned off.
 #define NOT_RAISED_MOST 60 // drawings an HDR surface is waited for: half a second at 120 Hz
 
-static void raise_frames(bsv_gpu *g, struct pl_frame_mix *mix, float white, float black)
+static void raise_frames(bsv_gpu *g, struct pl_frame_mix *mix, float white)
 {
     if (mix->num_frames > g->raised_room) {
         struct pl_frame *frames = realloc(g->raised, mix->num_frames * sizeof(*frames));
@@ -3759,7 +3765,7 @@ static void raise_frames(bsv_gpu *g, struct pl_frame_mix *mix, float white, floa
             continue;
         g->raised[i] = *mix->frames[i];
         g->raised[i].color.hdr.max_luma = white;
-        g->raised[i].color.hdr.min_luma = black;
+        g->raised[i].color.hdr.min_luma = white / PL_COLOR_SDR_CONTRAST;
         g->raised_at[i] = &g->raised[i];
     }
     mix->frames = g->raised_at;
@@ -4205,14 +4211,11 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         // The renderer knows a frame it has drawn by its number, not by what is written in
         // it: with another white (Windows, when the user moves SDR brightness) the pictures
         // it keeps are drawn again.
-        float sdr_black = target->expand_black > 0 ? target->expand_black
-                                                   : sdr_white / PL_COLOR_SDR_CONTRAST;
-        if (sdr_white != g->raised_white || sdr_black != g->raised_black) {
+        if (sdr_white != g->raised_white) {
             g->raised_white = sdr_white;
-            g->raised_black = sdr_black;
             pl_renderer_flush_cache(g->rr);
         }
-        raise_frames(g, &mix, sdr_white, sdr_black);
+        raise_frames(g, &mix, sdr_white);
     }
     if (pl_color_space_is_hdr(&out.color)) {
         // The range libplacebo maps into. For passthrough it equals the source's, so nothing moves.
