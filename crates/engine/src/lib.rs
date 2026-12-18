@@ -2128,6 +2128,36 @@ mod seek_tests {
             );
         }
     }
+
+    /// Two seconds of HEVC with a subtitle track whose first line, at the very start, lies in
+    /// the file before the first picture.
+    const SUBTITLE_FIRST: &str =
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/subtitle-first.mp4");
+
+    /// Looking at where a seek landed means reading on to the first picture. Done inside the
+    /// seek itself, that read went by the tracks chosen then, and a track chosen between the
+    /// seek and the first read lost what lay before the picture. The look is the first
+    /// read's, so a track chosen after a seek still gets everything from the place sought.
+    #[test]
+    fn a_track_chosen_after_a_seek_is_read_from_the_place_sought() {
+        let mut source = Source::open(SUBTITLE_FIRST).unwrap();
+        let track = source
+            .tracks()
+            .into_iter()
+            .find(|t| t.kind == super::TrackKind::Subtitle)
+            .unwrap();
+        source.select_subtitle(None).unwrap();
+        source.seek(0.0).unwrap();
+        source.select_subtitle(Some(track.index)).unwrap();
+        let first = loop {
+            match source.read().unwrap() {
+                Read::Subtitle(packet) => break packet.pts,
+                Read::End => panic!("no subtitle line was read"),
+                _ => continue,
+            }
+        };
+        assert_eq!(first, Some(0.0), "the line at the start was passed over");
+    }
 }
 
 #[cfg(test)]

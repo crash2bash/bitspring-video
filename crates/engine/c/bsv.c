@@ -183,11 +183,15 @@ struct bsv_source {
     void *stop_user;
     int (*io_open)(AVFormatContext *fmt, AVIOContext **pb, const char *url, int flags, AVDictionary **options);
     int opens;
-    // What a seek read to see where it had landed (see bsv_source_seek), in the order it was
-    // read: handed out before anything more is read from the file.
+    // A seek whose landing place is still to be looked at, which the first read after it
+    // does (see look_back), and the place it was asked for, in the picture's time base.
+    bool look;
+    int64_t look_ts;
+    // What that look read, in the order it was read: handed out before anything more is read
+    // from the file.
     AVPacket *held[BSV_HELD_MOST];
     int held_len, held_next;
-    // A read that failed while the seek was looking: said by the read that comes to it.
+    // A read or a seek that failed during the look: said by the read that comes to it.
     int held_error;
     // What the packets dropped told the decoders and now cannot (see keep_config).
     struct bsv_config config[BSV_CONFIG_MOST];
@@ -327,7 +331,7 @@ static void choose_streams(bsv_source *s)
 // the stream's first packet. A packet that is dropped unread by its decoder must not take
 // either with it: they are kept here, for the stream's next packet.
 //
-// This holds for MP4, and packets are only ever held for MP4 (see bsv_source_seek). Other
+// This holds for MP4, and packets are only ever held for MP4 (see look_back). Other
 // containers have the change at its place in the file (FLV, MPEG-TS) and tell it when that
 // place is read: neither dropping it nor carrying it over a seek would be right for them.
 static const enum AVPacketSideDataType told_once[] = { AV_PKT_DATA_NEW_EXTRADATA, AV_PKT_DATA_PALETTE };
@@ -612,11 +616,84 @@ static int read_wanted(bsv_source *s, AVPacket *pkt)
     }
 }
 
+// Read on from where a seek landed, as far as the first packet of the picture, keeping what
+// is read. Returns that packet, which stays among those kept, or NULL when none was reached:
+// the file ended or a read failed first, or the picture lies too far on.
+static const AVPacket *first_of_picture(bsv_source *s)
+{
+    while (s->held_len < BSV_HELD_MOST) {
+        AVPacket *pkt = av_packet_alloc();
+        if (!pkt)
+            return NULL;
+        // The end of the file comes again when it is read for. A read that failed or was
+        // called off is kept, for the read that gets as far as this one did.
+        int ret = read_wanted(s, pkt);
+        if (ret < 0) {
+            av_packet_free(&pkt);
+            if (ret != AVERROR_EOF)
+                s->held_error = ret;
+            return NULL;
+        }
+        s->held[s->held_len++] = pkt;
+        if (pkt->stream_index == s->video->index)
+            return pkt;
+    }
+    return NULL;
+}
+
+// The keyframe a seek lands on is not always at or before the place asked for. The MP4
+// demuxer looks its keyframes up in the order they lie in the file, and a keyframe may lie
+// there before pictures that are shown before it: the last few of the stretch before, which
+// lean on it (an "open" group of pictures, as x265 cuts them unless told not to). Asked for
+// one of those, it lands on the keyframe after them. Decoding from there cannot make them,
+// the decoder leaves them out, and the first picture to come out is one from after the place
+// asked for. So the first packet of the picture is looked at, and while it is a keyframe
+// shown later than asked, the seek goes back to before where that one lies in the file: to
+// the keyframe before it, from which the picture asked for is decoded.
+//
+// For MP4 alone, where this was met. Reading on and dropping what was read is not without
+// effect in every container: FLV tells a change of codec configuration with the packet read
+// after it, once, and a packet dropped here would take it along. Elsewhere the seek is left
+// as the demuxer makes it, and a first picture that comes out late is shown as it is (the
+// player moves its clock up to it).
+static void look_back(bsv_source *s)
+{
+    const AVStream *st = s->video;
+    int64_t ts = s->look_ts;
+    s->look = false;
+    if (!st || st->discard >= AVDISCARD_ALL)
+        return;
+    int64_t landed = INT64_MAX;
+    int64_t to = ts;
+    for (int back = 0; back < BSV_SEEK_BACK_MOST; back++) {
+        const AVPacket *first = first_of_picture(s);
+        if (!first || !(first->flags & AV_PKT_FLAG_KEY) || first->pts == AV_NOPTS_VALUE || first->pts <= ts)
+            break;
+        // No earlier than the last one: there is nothing before it to land on.
+        if (first->pts >= landed)
+            break;
+        landed = first->pts;
+        int64_t before = FFMIN(first->dts != AV_NOPTS_VALUE ? first->dts : first->pts, to) - 1;
+        drop_held(s);
+        if (stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, before, before, 0)) < 0) {
+            // Nowhere to go back to: as the seek was, then. If that fails now, the read says so.
+            int ret = stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
+            if (ret < 0)
+                s->held_error = ret;
+            return;
+        }
+        to = before;
+    }
+}
+
 int bsv_source_read(bsv_source *s, struct bsv_packet *out)
 {
     AVPacket *pkt = NULL;
     const AVStream *st = NULL;
-    // What a seek has read already comes first. A stream that was turned off since is left out.
+    if (s->look)
+        look_back(s);
+    // What the look after a seek has read comes first. A stream that was turned off since is
+    // left out.
     while (!st && s->held_next < s->held_len) {
         pkt = s->held[s->held_next++];
         if (s->held_next == s->held_len)
@@ -652,31 +729,6 @@ int bsv_source_read(bsv_source *s, struct bsv_packet *out)
     return 1;
 }
 
-// Read on from where a seek landed, as far as the first packet of the picture, keeping what
-// is read. Returns that packet, which stays among those kept, or NULL when none was reached:
-// the file ended or a read failed first, or the picture lies too far on.
-static const AVPacket *first_of_picture(bsv_source *s)
-{
-    while (s->held_len < BSV_HELD_MOST) {
-        AVPacket *pkt = av_packet_alloc();
-        if (!pkt)
-            return NULL;
-        // The end of the file comes again when it is read for. A read that failed or was
-        // called off is kept, for the read that gets as far as this one did.
-        int ret = read_wanted(s, pkt);
-        if (ret < 0) {
-            av_packet_free(&pkt);
-            if (ret != AVERROR_EOF)
-                s->held_error = ret;
-            return NULL;
-        }
-        s->held[s->held_len++] = pkt;
-        if (pkt->stream_index == s->video->index)
-            return pkt;
-    }
-    return NULL;
-}
-
 int bsv_source_seek(bsv_source *s, double seconds)
 {
     if (seconds < 0)
@@ -686,45 +738,16 @@ int bsv_source_seek(bsv_source *s, double seconds)
     if (!st)
         return AVERROR(EINVAL);
     drop_held(s);
+    s->look = false;
     int64_t ts = llround((seconds + s->origin) / av_q2d(st->time_base));
     int ret = stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
-    if (ret < 0 || !s->video || s->video->discard >= AVDISCARD_ALL)
+    if (ret < 0)
         return ret;
-
-    // That keyframe is not always at or before the place asked for. The MP4 demuxer looks
-    // its keyframes up in the order they lie in the file, and a keyframe may lie there before
-    // pictures that are shown before it: the last few of the stretch before, which lean on it
-    // (an "open" group of pictures, as x265 cuts them unless told not to). Asked for one of
-    // those, it lands on the keyframe after them. Decoding from there cannot make them, the
-    // decoder leaves them out, and the first picture to come out is one from after the place
-    // asked for. So the first packet of the picture is looked at, and while it is a keyframe
-    // shown later than asked, the seek goes back to before where that one lies in the file:
-    // to the keyframe before it, from which the picture asked for is decoded.
-    //
-    // For MP4 alone, where this was met. Reading on and dropping what was read is not
-    // without effect in every container: FLV tells a change of codec configuration with the
-    // packet read after it, once, and a packet dropped here would take it along. Elsewhere
-    // the seek is left as the demuxer makes it, and a first picture that comes out late is
-    // shown as it is (the player moves its clock up to it).
-    if (!av_match_name("mov", s->fmt->iformat->name))
-        return ret;
-    int64_t landed = INT64_MAX;
-    int64_t to = ts;
-    for (int back = 0; back < BSV_SEEK_BACK_MOST; back++) {
-        const AVPacket *first = first_of_picture(s);
-        if (!first || !(first->flags & AV_PKT_FLAG_KEY) || first->pts == AV_NOPTS_VALUE || first->pts <= ts)
-            break;
-        // No earlier than the last one: there is nothing before it to land on.
-        if (first->pts >= landed)
-            break;
-        landed = first->pts;
-        int64_t before = FFMIN(first->dts != AV_NOPTS_VALUE ? first->dts : first->pts, to) - 1;
-        drop_held(s);
-        if (stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, before, before, 0)) < 0)
-            // Nowhere to go back to: as the seek was, then.
-            return stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
-        to = before;
-    }
+    // Where an MP4 landed is looked at by the first read (see look_back), and not here: the
+    // streams to read may still be chosen between a seek and that read, and what is read
+    // before they are is lost to the ones chosen after.
+    s->look = s->video && av_match_name("mov", s->fmt->iformat->name);
+    s->look_ts = ts;
     return ret;
 }
 
