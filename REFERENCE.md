@@ -623,6 +623,13 @@ every copy given out: `scripts/build-libraries-macos.sh --sources <file.tar>` pa
 archives and the scripts that built them into one file, to be published beside each release.
 The app is signed without a certificate, which macOS accepts on the Mac that built it.
 
+The copy for other people's Macs is made by `scripts/release-macos.sh`: the same app signed
+with a Developer ID under the hardened runtime, in a disk image, both notarized by Apple,
+with the libraries' source, the debug symbols and the checksums beside it in
+`target/release-macos`. It needs a "Developer ID Application" certificate in the keychain
+and notarization credentials stored as `bitspring-notary`; `--test` makes the same image
+signed for this Mac only. It publishes nothing.
+
 ## Building (Windows)
 
 Two halves that end up in one folder. The player's core, in an [MSYS2](https://www.msys2.org)
