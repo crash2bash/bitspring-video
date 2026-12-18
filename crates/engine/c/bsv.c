@@ -298,12 +298,19 @@ static void choose_streams(bsv_source *s)
     }
 }
 
-// A file whose stream changes its codec configuration on the way (an MP4 with more than one
-// sample description) says so once, with the first packet read after the change, and the
-// demuxer does not say it again after a seek. A packet that is dropped unread by its decoder
-// must not take that with it: the configuration is kept here, for the stream's next packet.
+// An MP4 whose stream changes its codec configuration on the way (it has more than one
+// sample description) says so once, with the first packet read after the change, and its
+// demuxer does not say it again after a seek: it goes by the description it told last,
+// wherever in the file that was. A packet that is dropped unread by its decoder must not
+// take that with it: the configuration is kept here, for the stream's next packet.
+//
+// Only for MP4. Other containers have the change at its place in the file (FLV, MPEG-TS)
+// and tell it whenever that place is read: carried back over a seek to before the change,
+// the configuration of what comes after it would be given to the pictures before.
 static void keep_config(bsv_source *s, const AVPacket *pkt)
 {
+    if (!av_match_name("mov", s->fmt->iformat->name))
+        return;
     size_t size = 0;
     const uint8_t *data = av_packet_get_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, &size);
     uint8_t *copy = data && size ? av_memdup(data, size) : NULL;
