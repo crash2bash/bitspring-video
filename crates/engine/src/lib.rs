@@ -1487,6 +1487,9 @@ pub struct RenderStats {
     pub output_nits: (f32, f32),
     pub output_bits: u32,
     pub fps: f64,
+    /// Nothing was shown because the first picture there is belongs to a later moment than
+    /// the one asked for: that picture's time, in seconds.
+    pub first_ahead: Option<f64>,
 }
 
 fn primaries_from_c(v: c_int) -> Option<Primaries> {
@@ -2025,6 +2028,7 @@ impl Gpu {
             output_nits: (c.out_min_nits, c.out_max_nits),
             output_bits: c.out_bits.max(0) as u32,
             fps: c.fps,
+            first_ahead: (c.first_ahead > 0.0).then_some(c.first_ahead),
         };
         match status {
             0 => Ok((RenderStatus::Shown, stats)),
@@ -2071,6 +2075,133 @@ pub fn expand_gains(gains: &mut [f32], white: f32, knee: f32, peak: f32) {
 pub fn set_display_dolby_vision(shown: bool) {
     // SAFETY: sets a flag behind a lock.
     unsafe { ffi::bsv_android_set_display(shown as c_int) };
+}
+
+#[cfg(test)]
+#[cfg(not(target_os = "android"))]
+mod seek_tests {
+    use super::{Decoded, Read, Source, VideoDecoder};
+
+    /// Three seconds of HEVC at 24 pictures a second, a keyframe every second, cut the way
+    /// x265 cuts by default: the groups of pictures are open, so the four pictures shown
+    /// before a keyframe lie after it in the file and lean on it.
+    const OPEN_GROUPS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/open-gop.mp4");
+
+    /// The first picture that comes out after a seek to `target`, decoded in software.
+    fn first_picture(source: &mut Source, decoder: &mut VideoDecoder, target: f64) -> (f64, f64) {
+        source.seek(target).unwrap();
+        decoder.flush(target);
+        loop {
+            match source.read().unwrap() {
+                Read::Video(packet) => decoder.send(Some(packet)).unwrap(),
+                Read::End => decoder.send(None).unwrap(),
+                _ => continue,
+            }
+            match decoder.receive().unwrap() {
+                Decoded::Some(frame) => return (frame.pts, frame.duration),
+                Decoded::NeedsPacket => {}
+                Decoded::Finished => panic!("no picture after a seek to {target}"),
+            }
+        }
+    }
+
+    /// A seek to one of the pictures shown just before a keyframe used to land on that
+    /// keyframe, which is shown after them: the demuxer goes by the order in the file. The
+    /// decoder cannot make those pictures starting there and leaves them out, so the first
+    /// picture to come out lay after the place asked for, and a player that waits for the
+    /// picture of that place waited for ever. Wherever in the film a seek goes, the picture
+    /// on screen at that moment is the first to come out.
+    #[test]
+    fn a_seek_brings_the_picture_of_the_place_asked_for() {
+        let mut source = Source::open(OPEN_GROUPS).unwrap();
+        let mut decoder = VideoDecoder::open(&source, false).unwrap();
+        // Every picture from before the second keyframe to after the third, asked for a
+        // third of the way through its time on screen; then the same going backwards, as
+        // stepping back picture by picture does.
+        let forwards: Vec<f64> = (12..60).map(|n| (n as f64 + 0.33) / 24.0).collect();
+        let backwards = forwards.iter().rev().copied();
+        for target in forwards.iter().copied().chain(backwards) {
+            let (pts, duration) = first_picture(&mut source, &mut decoder, target);
+            assert!(
+                pts <= target && target < pts + duration,
+                "a seek to {target:.4} s brought the picture of {pts:.4} s"
+            );
+        }
+    }
+
+    /// Two seconds of HEVC with two subtitle tracks whose first lines, at the very start, lie
+    /// in the file before the first picture.
+    const SUBTITLES_FIRST: &str =
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/subtitle-first.mp4");
+
+    /// Where the next line of the first subtitle track read lies.
+    fn next_line(source: &mut Source) -> Option<f64> {
+        loop {
+            match source.read().unwrap() {
+                Read::Subtitle(packet) => return packet.pts,
+                Read::End => panic!("no subtitle line was read"),
+                _ => continue,
+            }
+        }
+    }
+
+    /// Looking at where a seek landed means reading on to the first picture. A track chosen
+    /// after the seek is owed everything from the place the caller has read to, as when
+    /// nothing is read ahead: whether it is chosen before the first read (the look is that
+    /// read's, not the seek's) or while packets the look read are still kept (they are kept
+    /// of every track, not of the ones played then).
+    #[test]
+    fn a_track_chosen_after_a_seek_is_read_from_the_place_read_to() {
+        let mut source = Source::open(SUBTITLES_FIRST).unwrap();
+        let tracks: Vec<i32> = source
+            .tracks()
+            .iter()
+            .filter(|t| t.kind == super::TrackKind::Subtitle)
+            .map(|t| t.index)
+            .collect();
+        assert_eq!(tracks.len(), 2);
+
+        source.select_subtitle(None).unwrap();
+        source.seek(0.0).unwrap();
+        source.select_subtitle(Some(tracks[0])).unwrap();
+        assert_eq!(
+            next_line(&mut source),
+            Some(0.0),
+            "chosen before the first read: the line at the start"
+        );
+
+        // That line was the first packet in the file; the other track's lies after it.
+        source.select_subtitle(Some(tracks[1])).unwrap();
+        assert_eq!(
+            next_line(&mut source),
+            Some(0.0),
+            "chosen after the first read: the line at the start"
+        );
+    }
+
+    /// The look reads the tracks that are not played too, to keep what it passes of them. A
+    /// packet of such a track that cannot be read stops nothing when the track is left
+    /// unread, and must stop nothing here: the film plays as it does without the look.
+    #[test]
+    fn a_broken_track_that_is_not_played_does_not_stop_a_seek() {
+        // The same film with its first subtitle track called closed captions, which its
+        // lines of plain text are not: reading one fails.
+        let mut film = std::fs::read(SUBTITLES_FIRST).unwrap();
+        let at = film.windows(4).position(|w| w == b"tx3g").unwrap();
+        film[at..at + 4].copy_from_slice(b"c608");
+        let path =
+            std::env::temp_dir().join(format!("bsv-broken-track-{}.mp4", std::process::id()));
+        std::fs::write(&path, film).unwrap();
+        let mut source = Source::open(path.to_str().unwrap()).unwrap();
+        source.select_subtitle(None).unwrap();
+        source.seek(0.0).unwrap();
+        let first = source.read();
+        let _ = std::fs::remove_file(&path);
+        assert!(
+            matches!(first, Ok(Read::Video(_))),
+            "the first read after the seek was not a picture"
+        );
+    }
 }
 
 #[cfg(test)]

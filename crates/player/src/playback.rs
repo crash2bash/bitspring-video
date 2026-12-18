@@ -2920,6 +2920,32 @@ fn gain_for(volume: f32, muted: bool) -> f32 {
 /// subtitle track, and the second subtitle track shown at the top.
 type Jump = (f64, Option<i32>, Option<Option<i32>>, Option<Option<i32>>);
 
+/// Where time is to stand so that a picture is shown at all, when the first one there is
+/// after a seek belongs to a later moment than the one asked for.
+///
+/// After a seek time stands still until a picture is on screen, and the renderer shows no
+/// picture before its time: with the first picture later than where time stands, each waits
+/// for the other, and the window stays black for good. A seek is made to land where the
+/// picture asked for can be decoded (see `bsv_source_seek`), so this is for the film that
+/// has no such picture: one whose video begins after its sound, or that starts in the middle
+/// of a stretch, or with a gap in it. Time moves up to the first picture there is, and
+/// playback goes on from it. With sound, which begins at the place asked for, time stands
+/// there until the sound has reached it.
+///
+/// A picture is asked for a little ahead of time, at `moment` while time stands at
+/// `position`: those in line before it have their refreshes first. Time moves to where the
+/// first picture is the one asked for, not to that picture's own time, from which the
+/// second or third would be asked for and the first never seen.
+fn late_first_picture(
+    waiting_for_picture: bool,
+    position: f64,
+    moment: f64,
+    first_ahead: Option<f64>,
+) -> Option<f64> {
+    let first = first_ahead.filter(|&first| waiting_for_picture && first > moment)?;
+    Some(first - (moment - position).max(0.0))
+}
+
 // Restrict sparse presentation to cinema cadences on fast displays.
 // Fractional blends (e.g. 24 on 60) need a new drawable every refresh.
 #[cfg(target_os = "macos")]
@@ -4155,10 +4181,24 @@ fn render_loop(
                     }
                 }
             }
-            Ok((RenderStatus::Waiting, _)) => {
+            Ok((RenderStatus::Waiting, s)) => {
                 // No refresh went by: the next time asked for is not a step from this one.
                 #[cfg(not(target_os = "android"))]
                 pacer.reset();
+                if let Some(first) = s.first_ahead
+                    && let Some(to) = late_first_picture(
+                        waiting_for_picture,
+                        timeline.position(),
+                        moment,
+                        s.first_ahead,
+                    )
+                {
+                    eprintln!(
+                        "[info] the first picture after {:.3} s is at {first:.3} s: playing from there",
+                        timeline.floor
+                    );
+                    timeline.jump(to);
+                }
                 thread::sleep(Duration::from_millis(2));
             }
             Ok((RenderStatus::Ended, s)) => {
@@ -4265,6 +4305,25 @@ fn render_loop(
 
 #[cfg(test)]
 mod tests {
+
+    /// A seek to 10.303 s whose first picture is the one of 10.417 s: time moves up to it,
+    /// or the picture waits for its time and time waits for the picture. Nothing moves for
+    /// a picture that is due, nor once playback is under way.
+    #[test]
+    fn time_moves_up_to_a_first_picture_that_lies_later() {
+        let late = super::late_first_picture;
+        assert_eq!(late(true, 10.303, 10.303, Some(10.417)), Some(10.417));
+        assert_eq!(late(true, 10.303, 10.303, None), None);
+        assert_eq!(late(true, 10.417, 10.417, Some(10.417)), None);
+        assert_eq!(late(false, 10.303, 10.303, Some(10.417)), None);
+        // Pictures asked for 50 ms ahead of time, as on a display with three in line at
+        // 60 Hz: time goes to 50 ms before the first picture, which is then the one asked
+        // for. From the picture's own time the one after it would be, at 24 a second.
+        let to = late(true, 10.303, 10.353, Some(10.417)).unwrap();
+        assert!((to - 10.367).abs() < 1e-9, "{to}");
+        // A picture within those 50 ms is due, and shown as it is.
+        assert_eq!(late(true, 10.303, 10.353, Some(10.340)), None);
+    }
 
     #[cfg(target_os = "macos")]
     #[test]
