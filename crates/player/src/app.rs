@@ -157,7 +157,13 @@ pub fn run(settings: Settings) -> Result<(), String> {
         );
     }
     ui::prepare();
-    let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
+    let mut event_loop = EventLoop::builder();
+    #[cfg(target_os = "macos")]
+    if opens_behind() {
+        use winit::platform::macos::EventLoopBuilderExtMacOS;
+        event_loop.with_activate_ignoring_other_apps(false);
+    }
+    let event_loop = event_loop.build().map_err(|e| e.to_string())?;
     let proxy = event_loop.create_proxy();
     let mut app = App {
         settings,
@@ -254,6 +260,13 @@ fn display_of(window: &Window) -> Display {
                 os: OsReport::Unknown,
             }
         })
+}
+
+/// Whether the window is to open behind the others and leave the front to whoever has it
+/// (`BSV_BEHIND` set to anything): for test runs made while somebody is working at the machine,
+/// which otherwise take the keyboard and cover their windows at every launch.
+fn opens_behind() -> bool {
+    std::env::var_os("BSV_BEHIND").is_some()
 }
 
 // ---- The application --------------------------------------------------------------------------
@@ -1263,7 +1276,8 @@ impl App {
             .with_title("BitSpring Video")
             .with_inner_size(LogicalSize::new(1280.0, 720.0))
             .with_min_inner_size(LogicalSize::new(640.0, 360.0))
-            .with_theme(Some(Theme::Dark));
+            .with_theme(Some(Theme::Dark))
+            .with_active(!opens_behind());
         // On the Mac the picture fills the whole window and the title bar's buttons float over it.
         #[cfg(target_os = "macos")]
         let attributes = attributes
@@ -1276,6 +1290,9 @@ impl App {
 
         // SAFETY: `Running` drops the surface before the window.
         let surface = unsafe { Surface::new(&window) }?;
+        if opens_behind() {
+            surface.send_behind();
+        }
         // SAFETY: the window's own view, on the main thread; dropped before the window.
         let interface = unsafe {
             Interface::attach(surface.view(), || {
