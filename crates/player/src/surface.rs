@@ -52,6 +52,21 @@ impl Surface {
     pub fn describe(&self) -> Option<String> {
         Some(layer_state(&self.layer))
     }
+
+    /// Put the window behind every other, without making it the one that is typed into.
+    pub fn send_behind(&self) {
+        use objc2::msg_send;
+        use objc2::runtime::AnyObject;
+        // SAFETY: the view is the live content view of the window this surface was made for,
+        // on the main thread; `window` and `orderBack:` are ordinary AppKit calls.
+        unsafe {
+            let view = self.view as *mut AnyObject;
+            let window: *mut AnyObject = msg_send![view, window];
+            if !window.is_null() {
+                let _: () = msg_send![window, orderBack: std::ptr::null::<AnyObject>()];
+            }
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -91,6 +106,10 @@ impl Surface {
     pub fn describe(&self) -> Option<String> {
         None
     }
+
+    // The window is opened without being made the active one (`with_active`), which is what
+    // matters here; where it stands among the others is left alone on Windows.
+    pub fn send_behind(&self) {}
 }
 
 #[cfg(target_os = "macos")]
