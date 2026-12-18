@@ -304,13 +304,11 @@ static void choose_streams(bsv_source *s)
 // wherever in the file that was. A packet that is dropped unread by its decoder must not
 // take that with it: the configuration is kept here, for the stream's next packet.
 //
-// Only for MP4. Other containers have the change at its place in the file (FLV, MPEG-TS)
-// and tell it whenever that place is read: carried back over a seek to before the change,
-// the configuration of what comes after it would be given to the pictures before.
+// This holds for MP4, and packets are only ever held for MP4 (see bsv_source_seek). Other
+// containers have the change at its place in the file (FLV, MPEG-TS) and tell it when that
+// place is read: neither dropping it nor carrying it over a seek would be right for them.
 static void keep_config(bsv_source *s, const AVPacket *pkt)
 {
-    if (!av_match_name("mov", s->fmt->iformat->name))
-        return;
     size_t size = 0;
     const uint8_t *data = av_packet_get_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, &size);
     uint8_t *copy = data && size ? av_memdup(data, size) : NULL;
@@ -662,15 +660,23 @@ int bsv_source_seek(bsv_source *s, double seconds)
     if (ret < 0 || !s->video || s->video->discard >= AVDISCARD_ALL)
         return ret;
 
-    // That keyframe is not always at or before the place asked for. A demuxer looks its
-    // keyframes up in the order they lie in the file, and a keyframe may lie there before
+    // That keyframe is not always at or before the place asked for. The MP4 demuxer looks
+    // its keyframes up in the order they lie in the file, and a keyframe may lie there before
     // pictures that are shown before it: the last few of the stretch before, which lean on it
     // (an "open" group of pictures, as x265 cuts them unless told not to). Asked for one of
-    // those, the MP4 demuxer lands on the keyframe after them. Decoding from there cannot make
-    // them, the decoder leaves them out, and the first picture to come out is one from after
-    // the place asked for. So the first packet of the picture is looked at, and while it is
-    // a keyframe shown later than asked, the seek goes back to before where that one lies in
-    // the file: to the keyframe before it, from which the picture asked for is decoded.
+    // those, it lands on the keyframe after them. Decoding from there cannot make them, the
+    // decoder leaves them out, and the first picture to come out is one from after the place
+    // asked for. So the first packet of the picture is looked at, and while it is a keyframe
+    // shown later than asked, the seek goes back to before where that one lies in the file:
+    // to the keyframe before it, from which the picture asked for is decoded.
+    //
+    // For MP4 alone, where this was met. Reading on and dropping what was read is not
+    // without effect in every container: FLV tells a change of codec configuration with the
+    // packet read after it, once, and a packet dropped here would take it along. Elsewhere
+    // the seek is left as the demuxer makes it, and a first picture that comes out late is
+    // shown as it is (the player moves its clock up to it).
+    if (!av_match_name("mov", s->fmt->iformat->name))
+        return ret;
     int64_t landed = INT64_MAX;
     int64_t to = ts;
     for (int back = 0; back < BSV_SEEK_BACK_MOST; back++) {
