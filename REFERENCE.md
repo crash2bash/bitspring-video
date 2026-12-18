@@ -198,9 +198,9 @@ negotiated surface. Actual panel brightness depends on the OS and display.
 
 ### Upscaling and interpolation
 
-- Upscaling by a small neural network of the player's own, on from the start on the Mac and
-  off until switched on in settings on Windows (where its shaders take twenty seconds to
-  compile the first time, and it has not been judged on a real graphics card): a picture
+- Upscaling by a small neural network of the player's own, off until switched on in
+  settings (on Windows its shaders take twenty seconds to compile the first time, and it has
+  not been judged on a real graphics card): a picture
   smaller than the window is doubled before it is fitted there, either as it is or with what
   compression left taken away. The signal panel says when it is at work. The network has the
   size and shape of [ArtCNN](https://github.com/Artoriuz/ArtCNN)'s small one (C4F16: twelve
