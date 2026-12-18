@@ -2920,6 +2920,25 @@ fn gain_for(volume: f32, muted: bool) -> f32 {
 /// subtitle track, and the second subtitle track shown at the top.
 type Jump = (f64, Option<i32>, Option<Option<i32>>, Option<Option<i32>>);
 
+/// Where time is to stand so that a picture is shown at all, when the first one there is
+/// after a seek belongs to a later moment than the one asked for.
+///
+/// After a seek time stands still until a picture is on screen, and the renderer shows no
+/// picture before its time: with the first picture later than where time stands, each waits
+/// for the other, and the window stays black for good. A seek is made to land where the
+/// picture asked for can be decoded (see `bsv_source_seek`), so this is for the film that
+/// has no such picture: one whose video begins after its sound, or that starts in the middle
+/// of a stretch, or with a gap in it. Time moves up to the first picture there is, and
+/// playback goes on from it. With sound, which begins at the place asked for, time stands
+/// at that picture until the sound has reached it.
+fn late_first_picture(
+    waiting_for_picture: bool,
+    moment: f64,
+    first_ahead: Option<f64>,
+) -> Option<f64> {
+    first_ahead.filter(|&first| waiting_for_picture && first > moment)
+}
+
 // Restrict sparse presentation to cinema cadences on fast displays.
 // Fractional blends (e.g. 24 on 60) need a new drawable every refresh.
 #[cfg(target_os = "macos")]
@@ -4155,10 +4174,18 @@ fn render_loop(
                     }
                 }
             }
-            Ok((RenderStatus::Waiting, _)) => {
+            Ok((RenderStatus::Waiting, s)) => {
                 // No refresh went by: the next time asked for is not a step from this one.
                 #[cfg(not(target_os = "android"))]
                 pacer.reset();
+                if let Some(first) = late_first_picture(waiting_for_picture, moment, s.first_ahead)
+                {
+                    eprintln!(
+                        "[info] the first picture after {:.3} s is at {first:.3} s: playing from there",
+                        timeline.floor
+                    );
+                    timeline.jump(first);
+                }
                 thread::sleep(Duration::from_millis(2));
             }
             Ok((RenderStatus::Ended, s)) => {
@@ -4265,6 +4292,20 @@ fn render_loop(
 
 #[cfg(test)]
 mod tests {
+
+    /// A seek to 10.303 s whose first picture is the one of 10.417 s: time moves up to it,
+    /// or the picture waits for its time and time waits for the picture. Nothing moves for
+    /// a picture that is due, nor once playback is under way.
+    #[test]
+    fn time_moves_up_to_a_first_picture_that_lies_later() {
+        assert_eq!(
+            super::late_first_picture(true, 10.303, Some(10.417)),
+            Some(10.417)
+        );
+        assert_eq!(super::late_first_picture(true, 10.303, None), None);
+        assert_eq!(super::late_first_picture(true, 10.417, Some(10.417)), None);
+        assert_eq!(super::late_first_picture(false, 10.303, Some(10.417)), None);
+    }
 
     #[cfg(target_os = "macos")]
     #[test]

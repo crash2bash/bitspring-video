@@ -183,6 +183,7 @@ pub struct bsv_render_stats {
     pub between: c_int,
     pub gpu_ms: c_float,
     pub fps: c_double,
+    pub first_ahead: c_double,
 }
 
 pub type bsv_log_fn =

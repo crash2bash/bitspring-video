@@ -323,6 +323,10 @@ struct bsv_render_stats {
     float gpu_ms;           // what this call's work took on the GPU, as last measured
 
     double fps;             // estimated from the frames' timestamps
+
+    // Nothing was shown because the first picture there is belongs to a later moment than
+    // the one asked for: that picture's time, in seconds. 0 otherwise.
+    double first_ahead;
 };
 
 // One of these exists, according to the system the bridge was built for. The caller keeps

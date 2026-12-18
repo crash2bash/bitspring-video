@@ -148,6 +148,12 @@ static void set_error(char *error, int error_len, const char *what, int averr)
 #define BSV_HW_TYPE AV_HWDEVICE_TYPE_VAAPI
 #endif
 
+// The most packets a seek reads on to find the first of the picture: in a file that is put
+// together as it should be, the sound of the same moment lies a few packets from it.
+#define BSV_HELD_MOST 256
+// The most times a seek goes further back to get before the place asked for.
+#define BSV_SEEK_BACK_MOST 4
+
 struct bsv_source {
     AVFormatContext *fmt;
     AVStream *video;
@@ -165,6 +171,10 @@ struct bsv_source {
     void *stop_user;
     int (*io_open)(AVFormatContext *fmt, AVIOContext **pb, const char *url, int flags, AVDictionary **options);
     int opens;
+    // What a seek read to see where it had landed (see bsv_source_seek), in the order it was
+    // read: handed out before anything more is read from the file.
+    AVPacket *held[BSV_HELD_MOST];
+    int held_len, held_next;
 };
 
 // Formats that are lists of other files are not played, whatever the file is called.
@@ -274,10 +284,18 @@ static void choose_streams(bsv_source *s)
     }
 }
 
+static void drop_held(bsv_source *s)
+{
+    for (int i = s->held_next; i < s->held_len; i++)
+        av_packet_free(&s->held[i]);
+    s->held_len = s->held_next = 0;
+}
+
 void bsv_source_close(bsv_source *s)
 {
     if (!s)
         return;
+    drop_held(s);
     avformat_close_input(&s->fmt);
     av_free(s);
 }
@@ -461,40 +479,85 @@ void bsv_packet_free(void *avpacket)
     av_packet_free(&pkt);
 }
 
-int bsv_source_read(bsv_source *s, struct bsv_packet *out)
+// The stream a packet belongs to, if it is one of those being played.
+static const AVStream *played_stream(const bsv_source *s, const AVPacket *pkt)
 {
-    AVPacket *pkt = av_packet_alloc();
-    if (!pkt)
-        return AVERROR(ENOMEM);
+    if (s->video && pkt->stream_index == s->video->index)
+        return s->video;
+    if (s->audio && pkt->stream_index == s->audio->index)
+        return s->audio;
+    if (s->subtitle && pkt->stream_index == s->subtitle->index)
+        return s->subtitle;
+    if (s->subtitle2 && pkt->stream_index == s->subtitle2->index)
+        return s->subtitle2;
+    return NULL;
+}
+
+// The next packet of a stream being played, from the file. Returns 0, or FFmpeg's error:
+// AVERROR_EOF at the end.
+static int read_wanted(bsv_source *s, AVPacket *pkt)
+{
     for (;;) {
         int ret = av_read_frame(s->fmt, pkt);
+        if (ret < 0)
+            return ret == AVERROR_EOF ? ret : stream_result(s, ret);
+        if (played_stream(s, pkt))
+            return 0;
+        av_packet_unref(pkt);
+    }
+}
+
+int bsv_source_read(bsv_source *s, struct bsv_packet *out)
+{
+    AVPacket *pkt = NULL;
+    const AVStream *st = NULL;
+    // What a seek has read already comes first. A stream that was turned off since is left out.
+    while (!st && s->held_next < s->held_len) {
+        pkt = s->held[s->held_next++];
+        if (s->held_next == s->held_len)
+            s->held_len = s->held_next = 0;
+        if (!(st = played_stream(s, pkt)))
+            av_packet_free(&pkt);
+    }
+    if (!st) {
+        if (!(pkt = av_packet_alloc()))
+            return AVERROR(ENOMEM);
+        int ret = read_wanted(s, pkt);
         if (ret < 0) {
             av_packet_free(&pkt);
-            return ret == AVERROR_EOF ? 0 : stream_result(s, ret);
+            return ret == AVERROR_EOF ? 0 : ret;
         }
-        const AVStream *st = NULL;
-        if (s->video && pkt->stream_index == s->video->index)
-            st = s->video;
-        else if (s->audio && pkt->stream_index == s->audio->index)
-            st = s->audio;
-        else if (s->subtitle && pkt->stream_index == s->subtitle->index)
-            st = s->subtitle;
-        else if (s->subtitle2 && pkt->stream_index == s->subtitle2->index)
-            st = s->subtitle2;
-        if (!st) {
-            av_packet_unref(pkt);
-            continue;
-        }
-        out->avpacket = pkt;
-        out->kind = st == s->video      ? BSV_PACKET_VIDEO
-                    : st == s->audio    ? BSV_PACKET_AUDIO
-                    : st == s->subtitle ? BSV_PACKET_SUBTITLE
-                                        : BSV_PACKET_SUBTITLE2;
-        out->duration = pkt->duration > 0 ? pkt->duration * av_q2d(st->time_base)
-                                          : st == s->video ? s->video_frame_time : 0.02;
-        out->pts = pkt->pts != AV_NOPTS_VALUE ? pkt->pts * av_q2d(st->time_base) - s->origin : NAN;
-        return 1;
+        st = played_stream(s, pkt);
     }
+    out->avpacket = pkt;
+    out->kind = st == s->video      ? BSV_PACKET_VIDEO
+                : st == s->audio    ? BSV_PACKET_AUDIO
+                : st == s->subtitle ? BSV_PACKET_SUBTITLE
+                                    : BSV_PACKET_SUBTITLE2;
+    out->duration = pkt->duration > 0 ? pkt->duration * av_q2d(st->time_base)
+                                      : st == s->video ? s->video_frame_time : 0.02;
+    out->pts = pkt->pts != AV_NOPTS_VALUE ? pkt->pts * av_q2d(st->time_base) - s->origin : NAN;
+    return 1;
+}
+
+// Read on from where a seek landed, as far as the first packet of the picture, keeping what
+// is read. Returns that packet, which stays among those kept, or NULL when none was reached.
+static const AVPacket *first_of_picture(bsv_source *s)
+{
+    while (s->held_len < BSV_HELD_MOST) {
+        AVPacket *pkt = av_packet_alloc();
+        if (!pkt)
+            return NULL;
+        // The end of the file, or a read that failed or was called off: the next read says so.
+        if (read_wanted(s, pkt) < 0) {
+            av_packet_free(&pkt);
+            return NULL;
+        }
+        s->held[s->held_len++] = pkt;
+        if (pkt->stream_index == s->video->index)
+            return pkt;
+    }
+    return NULL;
 }
 
 int bsv_source_seek(bsv_source *s, double seconds)
@@ -505,8 +568,39 @@ int bsv_source_seek(bsv_source *s, double seconds)
     const AVStream *st = s->video ? s->video : s->audio;
     if (!st)
         return AVERROR(EINVAL);
+    drop_held(s);
     int64_t ts = llround((seconds + s->origin) / av_q2d(st->time_base));
-    return stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
+    int ret = stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
+    if (ret < 0 || !s->video || s->video->discard >= AVDISCARD_ALL)
+        return ret;
+
+    // That keyframe is not always at or before the place asked for. A demuxer looks its
+    // keyframes up in the order they lie in the file, and a keyframe may lie there before
+    // pictures that are shown before it: the last few of the stretch before, which lean on it
+    // (an "open" group of pictures, as x265 cuts them unless told not to). Asked for one of
+    // those, the MP4 demuxer lands on the keyframe after them. Decoding from there cannot make
+    // them, the decoder leaves them out, and the first picture to come out is one from after
+    // the place asked for. So the first packet of the picture is looked at, and while it is
+    // a keyframe shown later than asked, the seek goes back to before where that one lies in
+    // the file: to the keyframe before it, from which the picture asked for is decoded.
+    int64_t landed = INT64_MAX;
+    int64_t to = ts;
+    for (int back = 0; back < BSV_SEEK_BACK_MOST; back++) {
+        const AVPacket *first = first_of_picture(s);
+        if (!first || !(first->flags & AV_PKT_FLAG_KEY) || first->pts == AV_NOPTS_VALUE || first->pts <= ts)
+            break;
+        // No earlier than the last one: there is nothing before it to land on.
+        if (first->pts >= landed)
+            break;
+        landed = first->pts;
+        int64_t before = FFMIN(first->dts != AV_NOPTS_VALUE ? first->dts : first->pts, to) - 1;
+        drop_held(s);
+        if (avformat_seek_file(s->fmt, st->index, INT64_MIN, before, before, 0) < 0)
+            // Nowhere to go back to: as the seek was, then.
+            return stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
+        to = before;
+    }
+    return ret;
 }
 
 // ---- Tracks ---------------------------------------------------------------------------------
@@ -3977,8 +4071,15 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     ));
     if (status == PL_QUEUE_ERR)
         return BSV_RENDER_ERROR;
-    if (!mix.num_frames)
+    if (!mix.num_frames) {
+        // The queue shows no picture before its time. Where the first one there is lies
+        // after the moment asked for, the caller is told, or it would wait for a picture of
+        // that moment which is not coming: after a seek its clock stands until one is shown.
+        struct pl_source_frame first;
+        if (pl_queue_peek(g->queue, 0, &first) && first.pts > pts)
+            stats->first_ahead = first.pts;
         return status == PL_QUEUE_EOF ? BSV_RENDER_EOF : BSV_RENDER_WAIT;
+    }
 
     // A refresh between two pictures that carry the movement between them gets the picture
     // of its own moment, drawn here; the renderer is then given that one picture.

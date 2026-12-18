@@ -1487,6 +1487,9 @@ pub struct RenderStats {
     pub output_nits: (f32, f32),
     pub output_bits: u32,
     pub fps: f64,
+    /// Nothing was shown because the first picture there is belongs to a later moment than
+    /// the one asked for: that picture's time, in seconds.
+    pub first_ahead: Option<f64>,
 }
 
 fn primaries_from_c(v: c_int) -> Option<Primaries> {
@@ -2025,6 +2028,7 @@ impl Gpu {
             output_nits: (c.out_min_nits, c.out_max_nits),
             output_bits: c.out_bits.max(0) as u32,
             fps: c.fps,
+            first_ahead: (c.first_ahead > 0.0).then_some(c.first_ahead),
         };
         match status {
             0 => Ok((RenderStatus::Shown, stats)),
@@ -2071,6 +2075,59 @@ pub fn expand_gains(gains: &mut [f32], white: f32, knee: f32, peak: f32) {
 pub fn set_display_dolby_vision(shown: bool) {
     // SAFETY: sets a flag behind a lock.
     unsafe { ffi::bsv_android_set_display(shown as c_int) };
+}
+
+#[cfg(test)]
+#[cfg(not(target_os = "android"))]
+mod seek_tests {
+    use super::{Decoded, Read, Source, VideoDecoder};
+
+    /// Three seconds of HEVC at 24 pictures a second, a keyframe every second, cut the way
+    /// x265 cuts by default: the groups of pictures are open, so the four pictures shown
+    /// before a keyframe lie after it in the file and lean on it.
+    const OPEN_GROUPS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/open-gop.mp4");
+
+    /// The first picture that comes out after a seek to `target`, decoded in software.
+    fn first_picture(source: &mut Source, decoder: &mut VideoDecoder, target: f64) -> (f64, f64) {
+        source.seek(target).unwrap();
+        decoder.flush(target);
+        loop {
+            match source.read().unwrap() {
+                Read::Video(packet) => decoder.send(Some(packet)).unwrap(),
+                Read::End => decoder.send(None).unwrap(),
+                _ => continue,
+            }
+            match decoder.receive().unwrap() {
+                Decoded::Some(frame) => return (frame.pts, frame.duration),
+                Decoded::NeedsPacket => {}
+                Decoded::Finished => panic!("no picture after a seek to {target}"),
+            }
+        }
+    }
+
+    /// A seek to one of the pictures shown just before a keyframe used to land on that
+    /// keyframe, which is shown after them: the demuxer goes by the order in the file. The
+    /// decoder cannot make those pictures starting there and leaves them out, so the first
+    /// picture to come out lay after the place asked for, and a player that waits for the
+    /// picture of that place waited for ever. Wherever in the film a seek goes, the picture
+    /// on screen at that moment is the first to come out.
+    #[test]
+    fn a_seek_brings_the_picture_of_the_place_asked_for() {
+        let mut source = Source::open(OPEN_GROUPS).unwrap();
+        let mut decoder = VideoDecoder::open(&source, false).unwrap();
+        // Every picture from before the second keyframe to after the third, asked for a
+        // third of the way through its time on screen; then the same going backwards, as
+        // stepping back picture by picture does.
+        let forwards: Vec<f64> = (12..60).map(|n| (n as f64 + 0.33) / 24.0).collect();
+        let backwards = forwards.iter().rev().copied();
+        for target in forwards.iter().copied().chain(backwards) {
+            let (pts, duration) = first_picture(&mut source, &mut decoder, target);
+            assert!(
+                pts <= target && target < pts + duration,
+                "a seek to {target:.4} s brought the picture of {pts:.4} s"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
