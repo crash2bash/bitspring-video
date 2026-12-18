@@ -153,6 +153,15 @@ static void set_error(char *error, int error_len, const char *what, int averr)
 #define BSV_HELD_MOST 256
 // The most times a seek goes further back to get before the place asked for.
 #define BSV_SEEK_BACK_MOST 4
+// The most streams whose codec configuration is carried over packets a seek dropped.
+#define BSV_CONFIG_MOST 4
+
+// A codec configuration that came with a packet which was read and then dropped.
+struct bsv_config {
+    int stream;
+    uint8_t *data;
+    size_t size;
+};
 
 struct bsv_source {
     AVFormatContext *fmt;
@@ -177,6 +186,9 @@ struct bsv_source {
     int held_len, held_next;
     // A read that failed while the seek was looking: said by the read that comes to it.
     int held_error;
+    // What the packets dropped told the decoders and now cannot (see keep_config).
+    struct bsv_config config[BSV_CONFIG_MOST];
+    int config_len;
 };
 
 // Formats that are lists of other files are not played, whatever the file is called.
@@ -286,10 +298,58 @@ static void choose_streams(bsv_source *s)
     }
 }
 
+// A file whose stream changes its codec configuration on the way (an MP4 with more than one
+// sample description) says so once, with the first packet read after the change, and the
+// demuxer does not say it again after a seek. A packet that is dropped unread by its decoder
+// must not take that with it: the configuration is kept here, for the stream's next packet.
+static void keep_config(bsv_source *s, const AVPacket *pkt)
+{
+    size_t size = 0;
+    const uint8_t *data = av_packet_get_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, &size);
+    uint8_t *copy = data && size ? av_memdup(data, size) : NULL;
+    if (!copy)
+        return;
+    int at = 0;
+    while (at < s->config_len && s->config[at].stream != pkt->stream_index)
+        at++;
+    if (at == BSV_CONFIG_MOST) {
+        // No room: the one kept longest goes, which is of a stream no longer read.
+        av_free(s->config[0].data);
+        memmove(s->config, s->config + 1, (BSV_CONFIG_MOST - 1) * sizeof(*s->config));
+        at = --s->config_len;
+    }
+    if (at == s->config_len)
+        s->config_len++;
+    else
+        av_free(s->config[at].data);
+    s->config[at] = (struct bsv_config) { pkt->stream_index, copy, size };
+}
+
+// Give a packet just read the configuration kept for its stream, unless it brings one of its
+// own: then the stream has changed again, and the one kept is out of date.
+static void give_config(bsv_source *s, AVPacket *pkt)
+{
+    for (int i = 0; i < s->config_len; i++) {
+        if (s->config[i].stream != pkt->stream_index)
+            continue;
+        if (!av_packet_get_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, NULL)) {
+            uint8_t *side = av_packet_new_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, s->config[i].size);
+            if (side)
+                memcpy(side, s->config[i].data, s->config[i].size);
+        }
+        av_free(s->config[i].data);
+        memmove(s->config + i, s->config + i + 1, (s->config_len - i - 1) * sizeof(*s->config));
+        s->config_len--;
+        return;
+    }
+}
+
 static void drop_held(bsv_source *s)
 {
-    for (int i = s->held_next; i < s->held_len; i++)
+    for (int i = s->held_next; i < s->held_len; i++) {
+        keep_config(s, s->held[i]);
         av_packet_free(&s->held[i]);
+    }
     s->held_len = s->held_next = 0;
     s->held_error = 0;
 }
@@ -299,6 +359,8 @@ void bsv_source_close(bsv_source *s)
     if (!s)
         return;
     drop_held(s);
+    for (int i = 0; i < s->config_len; i++)
+        av_free(s->config[i].data);
     avformat_close_input(&s->fmt);
     av_free(s);
 }
@@ -504,8 +566,10 @@ static int read_wanted(bsv_source *s, AVPacket *pkt)
         int ret = av_read_frame(s->fmt, pkt);
         if (ret < 0)
             return ret == AVERROR_EOF ? ret : stream_result(s, ret);
-        if (played_stream(s, pkt))
+        if (played_stream(s, pkt)) {
+            give_config(s, pkt);
             return 0;
+        }
         av_packet_unref(pkt);
     }
 }
@@ -519,8 +583,10 @@ int bsv_source_read(bsv_source *s, struct bsv_packet *out)
         pkt = s->held[s->held_next++];
         if (s->held_next == s->held_len)
             s->held_len = s->held_next = 0;
-        if (!(st = played_stream(s, pkt)))
+        if (!(st = played_stream(s, pkt))) {
+            keep_config(s, pkt);
             av_packet_free(&pkt);
+        }
     }
     if (!st) {
         // Then the failure the seek met after them, where the file would have said it. A
@@ -610,7 +676,7 @@ int bsv_source_seek(bsv_source *s, double seconds)
         landed = first->pts;
         int64_t before = FFMIN(first->dts != AV_NOPTS_VALUE ? first->dts : first->pts, to) - 1;
         drop_held(s);
-        if (avformat_seek_file(s->fmt, st->index, INT64_MIN, before, before, 0) < 0)
+        if (stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, before, before, 0)) < 0)
             // Nowhere to go back to: as the seek was, then.
             return stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
         to = before;
