@@ -288,6 +288,13 @@ static int stream_result(bsv_source *s, int ret)
     return ret;
 }
 
+// Whether a stream is one of those being played.
+static bool is_played(const bsv_source *s, int index)
+{
+    return (s->video && s->video->index == index) || (s->audio && s->audio->index == index) ||
+           (s->subtitle && s->subtitle->index == index) || (s->subtitle2 && s->subtitle2->index == index);
+}
+
 // Tell the demuxer which streams are wanted; packets of the others are never read.
 static void choose_streams(bsv_source *s)
 {
@@ -296,6 +303,18 @@ static void choose_streams(bsv_source *s)
         bool wanted = st == s->video || st == s->audio || st == s->subtitle || st == s->subtitle2;
         st->discard = wanted ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
     }
+    // A codec configuration kept for a stream that is no longer read (see keep_config) is
+    // let go: the demuxer goes on through a stream that is turned off and says nothing of
+    // what changes in it, so by the time it is read again the one kept may be of another
+    // part of the file. Its decoder is made anew then, as it is without any of this.
+    int kept = 0;
+    for (int i = 0; i < s->config_len; i++) {
+        if (is_played(s, s->config[i].stream))
+            s->config[kept++] = s->config[i];
+        else
+            av_free(s->config[i].data);
+    }
+    s->config_len = kept;
 }
 
 // An MP4 whose stream changes its codec configuration on the way (it has more than one
@@ -309,6 +328,9 @@ static void choose_streams(bsv_source *s)
 // place is read: neither dropping it nor carrying it over a seek would be right for them.
 static void keep_config(bsv_source *s, const AVPacket *pkt)
 {
+    // Not for a stream that was turned off since the packet was read (see choose_streams).
+    if (!is_played(s, pkt->stream_index))
+        return;
     size_t size = 0;
     const uint8_t *data = av_packet_get_side_data(pkt, AV_PKT_DATA_NEW_EXTRADATA, &size);
     uint8_t *copy = data && size ? av_memdup(data, size) : NULL;
@@ -588,10 +610,8 @@ int bsv_source_read(bsv_source *s, struct bsv_packet *out)
         pkt = s->held[s->held_next++];
         if (s->held_next == s->held_len)
             s->held_len = s->held_next = 0;
-        if (!(st = played_stream(s, pkt))) {
-            keep_config(s, pkt);
+        if (!(st = played_stream(s, pkt)))
             av_packet_free(&pkt);
-        }
     }
     if (!st) {
         // Then the failure the seek met after them, where the file would have said it. A
