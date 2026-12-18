@@ -198,9 +198,9 @@ negotiated surface. Actual panel brightness depends on the OS and display.
 
 ### Upscaling and interpolation
 
-- Upscaling by a small neural network of the player's own, on from the start on the Mac and
-  off until switched on in settings on Windows (where its shaders take twenty seconds to
-  compile the first time, and it has not been judged on a real graphics card): a picture
+- Upscaling by a small neural network of the player's own, off until switched on in
+  settings (on Windows its shaders take twenty seconds to compile the first time, and it has
+  not been judged on a real graphics card): a picture
   smaller than the window is doubled before it is fitted there, either as it is or with what
   compression left taken away. The signal panel says when it is at work. The network has the
   size and shape of [ArtCNN](https://github.com/Artoriuz/ArtCNN)'s small one (C4F16: twelve
@@ -622,6 +622,13 @@ one's source is (and how FFmpeg was configured). The LGPL asks for that source t
 every copy given out: `scripts/build-libraries-macos.sh --sources <file.tar>` packs the
 archives and the scripts that built them into one file, to be published beside each release.
 The app is signed without a certificate, which macOS accepts on the Mac that built it.
+
+The copy for other people's Macs is made by `scripts/release-macos.sh`: the same app signed
+with a Developer ID under the hardened runtime, in a disk image, both notarized by Apple,
+with the libraries' source, the debug symbols and the checksums beside it in
+`target/release-macos`. It needs a "Developer ID Application" certificate in the keychain
+and notarization credentials stored as `bitspring-notary`; `--test` makes the same image
+signed for this Mac only. It publishes nothing.
 
 ## Building (Windows)
 

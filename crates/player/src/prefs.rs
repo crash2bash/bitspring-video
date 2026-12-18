@@ -368,16 +368,12 @@ impl Preferences {
         }
     }
 
-    /// Upscaling until the user chooses. On the Mac the network is on, adding nothing of its
-    /// own: there it was measured (README), its shaders compile in a quarter of a second, and
-    /// a graphics card that does not keep up with it goes on without it (`strain`). On
-    /// Windows it stays off: Direct3D takes twenty seconds over its shaders the first time,
-    /// with the picture standing still, and it has not been judged on a real graphics card.
-    pub const UPSCALING: &'static str = if cfg!(target_os = "macos") {
-        "faithful"
-    } else {
-        "off"
-    };
+    /// Upscaling until the user chooses: off. The network is the dearest thing the player
+    /// asks of a graphics card, and what it gives is a matter of taste: on a Mac given to
+    /// other people it is theirs to switch on. (On Windows, besides, Direct3D takes twenty
+    /// seconds over its shaders the first time, with the picture standing still, and it has
+    /// not been judged on a real graphics card.)
+    pub const UPSCALING: &'static str = "off";
 
     pub fn upscaler(&self) -> Option<Upscaler> {
         match self.upscaling.as_str() {
@@ -538,13 +534,10 @@ mod tests {
         p.set("upscaling", "enormous");
         assert_eq!(p.upscaling, Preferences::UPSCALING);
         assert_eq!(p.upscaler(), Preferences::default().upscaler());
-        // Until chosen: the network on the Mac, adding nothing of its own; off elsewhere.
-        let wanted = if cfg!(target_os = "macos") {
-            Some(Upscaler::Faithful)
-        } else {
-            None
-        };
-        assert_eq!(Preferences::default().upscaler(), wanted);
+        // Until chosen: off, on the Mac as elsewhere.
+        assert_eq!(Preferences::default().upscaler(), None);
+        assert!(p.set("upscaling", "faithful"));
+        assert_eq!(p.upscaler(), Some(Upscaler::Faithful));
         p.set("upscaling", "off");
         assert_eq!(p.upscaler(), None);
         p.set("hdrMode", "");
