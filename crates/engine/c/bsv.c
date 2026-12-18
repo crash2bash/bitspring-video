@@ -3739,7 +3739,7 @@ struct pull_ctx {
 // by the curve for an ideal black: shown as SDR the picture goes to the system as it is
 // coded, whichever curve it is read and written by, and it is the thousandth that puts a
 // raised picture's shadows where the system puts those (measured in a capture of the
-// window, 2026-12-18: a 10% grey read 0.094 as SDR, 0.095 raised with this black and 0.047
+// window, 2026-12-18: a 10% grey read 0.094 as SDR, 0.094 raised with this black and 0.047
 // with the ideal one).
 //
 // Copies are given to the renderer, for this drawing only: the queue's own frames say

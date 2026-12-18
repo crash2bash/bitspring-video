@@ -219,13 +219,12 @@ fn sdr_white_to_raise(display: &Display, mode: HdrMode, auto_hdr: AutoHdr) -> Op
             sdr_white_nits: Some(white),
             ..
         } if white > 0.0 => white,
-        // The Mac counts light in multiples of its own white, and puts 100 cd/m² of a PQ
-        // signal exactly there when the window's layer carries no HDR metadata, as ours
-        // does not (bsv_metal_prepare_layer). Measured in a capture of the window: a patch
-        // sent at 100 read 0.998 of the system's white and one at 203 read 1.36, which is
-        // twice the light. With the metadata on the layer it was 203 that read 1.00: should
-        // the layer be given it again, this goes back to `expand::WHITE`.
-        OsReport::MacOs { .. } => expand::WHITE_ON_MAC,
+        // The Mac counts light in multiples of its own white, and puts 203 cd/m² of a PQ
+        // signal exactly there while the window's layer carries the signal's HDR metadata,
+        // as ours does (bsv_metal_prepare_layer): measured in a capture of the window, a
+        // patch sent at 203 read 1.005 of the system's white, and a grey ramp sat where it
+        // does as SDR. Without the metadata it is 100 that sits there, and a raised picture
+        // comes out at twice the light: the two go together.
         _ => expand::WHITE,
     };
     (display.luminance.peak_nits >= white * expand::LEAST_ROOM).then_some(white)
@@ -340,22 +339,17 @@ mod tests {
     }
 
     #[test]
-    fn on_the_mac_sdr_white_is_the_systems_own() {
+    fn on_the_mac_sdr_white_is_hdrs_reference_white() {
         let mut d = display(HdrStatus::Active, true, 1317.0, LuminanceSource::Edid);
         d.os = OsReport::MacOs {
-            edr_now: 6.58,
+            edr_now: 1.2,
             edr_potential: 13.17,
             edr_reference: 0.0,
             color_profile: "PG32UCDP".into(),
         };
         let out = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Standard);
-        assert_eq!(out.expand.map(|e| e.white_nits), Some(100.0));
-        assert_eq!(out.peak_nits, 300.0);
-        // Room above white is counted from that white too.
-        d.luminance.peak_nits = 160.0;
-        assert!(raises_sdr(&d, HdrMode::Auto, AutoHdr::Standard));
-        d.luminance.peak_nits = 140.0;
-        assert!(!raises_sdr(&d, HdrMode::Auto, AutoHdr::Standard));
+        assert_eq!(out.expand.map(|e| e.white_nits), Some(203.0));
+        assert_eq!(out.peak_nits, 609.0);
     }
 
     #[test]

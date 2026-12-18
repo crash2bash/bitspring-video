@@ -14,13 +14,23 @@
 
 #include "vt_frames.h"
 
-// The swapchain carries encoded PQ/HLG or SDR. CAEDRMetadata requests
-// system tone mapping of linear EDR pixels and also survives a switch to
-// SDR on the same layer. Keep the layer's color space and EDR request.
+// The swapchain carries encoded PQ/HLG or SDR. For HDR, MoltenVK puts the
+// signal's HDR10 metadata on the layer (CAEDRMetadata), and it is left there:
+// with it macOS puts HDR's reference white, 203 cd/m² of the signal, at its own
+// white, as its own players do; without it, 100 cd/m², and the whole picture is
+// at twice the light. Measured in a capture of the window, 1.0 = the system's
+// white, PQ patches of 100, 203 and 1000 cd/m²: QuickTime Player 0.734, 1.008
+// and 2.01; this player with the metadata 0.733, 1.005 and 1.99, without it
+// 0.998, 1.361 and 2.70. HLG passed on as HLG is the same: levels of 50%, 75%
+// and 100% read 0.539, 1.006 and 2.006 in QuickTime Player, 0.538, 1.003 and
+// 2.000 here with the metadata, and 0.999, 1.651 and 2.912 without.
+//
+// The metadata survives a switch to SDR on the same layer, where it darkens
+// the picture: for SDR it is taken off.
 void bsv_metal_prepare_layer(void *layer, bool sdr)
 {
     CAMetalLayer *metal = (__bridge CAMetalLayer *)layer;
-    if (metal.EDRMetadata)
+    if (sdr && metal.EDRMetadata)
         metal.EDRMetadata = nil;
     // MoltenVK also enables EDR for wide-gamut Display P3, even when
     // the player has already mapped an HDR movie down to SDR.
