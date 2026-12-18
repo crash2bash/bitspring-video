@@ -2930,13 +2930,20 @@ type Jump = (f64, Option<i32>, Option<Option<i32>>, Option<Option<i32>>);
 /// has no such picture: one whose video begins after its sound, or that starts in the middle
 /// of a stretch, or with a gap in it. Time moves up to the first picture there is, and
 /// playback goes on from it. With sound, which begins at the place asked for, time stands
-/// at that picture until the sound has reached it.
+/// there until the sound has reached it.
+///
+/// A picture is asked for a little ahead of time, at `moment` while time stands at
+/// `position`: those in line before it have their refreshes first. Time moves to where the
+/// first picture is the one asked for, not to that picture's own time, from which the
+/// second or third would be asked for and the first never seen.
 fn late_first_picture(
     waiting_for_picture: bool,
+    position: f64,
     moment: f64,
     first_ahead: Option<f64>,
 ) -> Option<f64> {
-    first_ahead.filter(|&first| waiting_for_picture && first > moment)
+    let first = first_ahead.filter(|&first| waiting_for_picture && first > moment)?;
+    Some(first - (moment - position).max(0.0))
 }
 
 // Restrict sparse presentation to cinema cadences on fast displays.
@@ -4178,13 +4185,19 @@ fn render_loop(
                 // No refresh went by: the next time asked for is not a step from this one.
                 #[cfg(not(target_os = "android"))]
                 pacer.reset();
-                if let Some(first) = late_first_picture(waiting_for_picture, moment, s.first_ahead)
+                if let Some(first) = s.first_ahead
+                    && let Some(to) = late_first_picture(
+                        waiting_for_picture,
+                        timeline.position(),
+                        moment,
+                        s.first_ahead,
+                    )
                 {
                     eprintln!(
                         "[info] the first picture after {:.3} s is at {first:.3} s: playing from there",
                         timeline.floor
                     );
-                    timeline.jump(first);
+                    timeline.jump(to);
                 }
                 thread::sleep(Duration::from_millis(2));
             }
@@ -4298,13 +4311,18 @@ mod tests {
     /// a picture that is due, nor once playback is under way.
     #[test]
     fn time_moves_up_to_a_first_picture_that_lies_later() {
-        assert_eq!(
-            super::late_first_picture(true, 10.303, Some(10.417)),
-            Some(10.417)
-        );
-        assert_eq!(super::late_first_picture(true, 10.303, None), None);
-        assert_eq!(super::late_first_picture(true, 10.417, Some(10.417)), None);
-        assert_eq!(super::late_first_picture(false, 10.303, Some(10.417)), None);
+        let late = super::late_first_picture;
+        assert_eq!(late(true, 10.303, 10.303, Some(10.417)), Some(10.417));
+        assert_eq!(late(true, 10.303, 10.303, None), None);
+        assert_eq!(late(true, 10.417, 10.417, Some(10.417)), None);
+        assert_eq!(late(false, 10.303, 10.303, Some(10.417)), None);
+        // Pictures asked for 50 ms ahead of time, as on a display with three in line at
+        // 60 Hz: time goes to 50 ms before the first picture, which is then the one asked
+        // for. From the picture's own time the one after it would be, at 24 a second.
+        let to = late(true, 10.303, 10.353, Some(10.417)).unwrap();
+        assert!((to - 10.367).abs() < 1e-9, "{to}");
+        // A picture within those 50 ms is due, and shown as it is.
+        assert_eq!(late(true, 10.303, 10.353, Some(10.340)), None);
     }
 
     #[cfg(target_os = "macos")]

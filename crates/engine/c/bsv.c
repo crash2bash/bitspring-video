@@ -175,6 +175,8 @@ struct bsv_source {
     // read: handed out before anything more is read from the file.
     AVPacket *held[BSV_HELD_MOST];
     int held_len, held_next;
+    // A read that failed while the seek was looking: said by the read that comes to it.
+    int held_error;
 };
 
 // Formats that are lists of other files are not played, whatever the file is called.
@@ -289,6 +291,7 @@ static void drop_held(bsv_source *s)
     for (int i = s->held_next; i < s->held_len; i++)
         av_packet_free(&s->held[i]);
     s->held_len = s->held_next = 0;
+    s->held_error = 0;
 }
 
 void bsv_source_close(bsv_source *s)
@@ -520,6 +523,13 @@ int bsv_source_read(bsv_source *s, struct bsv_packet *out)
             av_packet_free(&pkt);
     }
     if (!st) {
+        // Then the failure the seek met after them, where the file would have said it. A
+        // demuxer does not always fail twice in the same place: unsaid here, it would be lost.
+        if (s->held_error) {
+            int failed = s->held_error;
+            s->held_error = 0;
+            return failed;
+        }
         if (!(pkt = av_packet_alloc()))
             return AVERROR(ENOMEM);
         int ret = read_wanted(s, pkt);
@@ -541,16 +551,21 @@ int bsv_source_read(bsv_source *s, struct bsv_packet *out)
 }
 
 // Read on from where a seek landed, as far as the first packet of the picture, keeping what
-// is read. Returns that packet, which stays among those kept, or NULL when none was reached.
+// is read. Returns that packet, which stays among those kept, or NULL when none was reached:
+// the file ended or a read failed first, or the picture lies too far on.
 static const AVPacket *first_of_picture(bsv_source *s)
 {
     while (s->held_len < BSV_HELD_MOST) {
         AVPacket *pkt = av_packet_alloc();
         if (!pkt)
             return NULL;
-        // The end of the file, or a read that failed or was called off: the next read says so.
-        if (read_wanted(s, pkt) < 0) {
+        // The end of the file comes again when it is read for. A read that failed or was
+        // called off is kept, for the read that gets as far as this one did.
+        int ret = read_wanted(s, pkt);
+        if (ret < 0) {
             av_packet_free(&pkt);
+            if (ret != AVERROR_EOF)
+                s->held_error = ret;
             return NULL;
         }
         s->held[s->held_len++] = pkt;
