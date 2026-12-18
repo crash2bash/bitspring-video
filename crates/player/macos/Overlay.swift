@@ -674,10 +674,9 @@ private struct SignalPanel: View {
 
             // SDR on a display that is in HDR: its highlights may be given the room above white.
             // Not offered where the player would not do it: HDR set to "SDR always", or a
-            // display without half as much again above the Mac's white, 100 cd/m² of the signal
-            // (policy.rs).
+            // display without half as much again above SDR's 203 cd/m² (policy.rs).
             if status.video != nil, !status.isHdrSource, status.display.hdr == "on",
-               status.mode != "sdr", status.display.peak >= 150 {
+               status.mode != "sdr", status.display.peak >= 305 {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("Highlights on this HDR display"))
                         .font(.system(size: 12))
