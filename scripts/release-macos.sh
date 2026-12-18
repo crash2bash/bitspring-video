@@ -2,7 +2,7 @@
 # Build BitSpring Video as it is given out directly: the app signed with a Developer ID, in a
 # disk image that Apple has notarized, with the source of its libraries beside it.
 #
-#   scripts/release-macos.sh           # the release, into target/release-macos
+#   BSV_MARKETING_VERSION=1.2 scripts/release-macos.sh    # the release, into target/release-macos
 #   scripts/release-macos.sh --test    # the same image signed for this Mac only: to try out
 #
 # It differs from the Mac App Store's copy (scripts/package-app-store.sh) in this: no sandbox
@@ -15,7 +15,8 @@
 # - the credentials for notarization, stored once in the keychain under a name:
 #     xcrun notarytool store-credentials bitspring-notary
 #
-# BSV_MARKETING_VERSION   the version given out (default 1.0); the tag is v<version>
+# BSV_MARKETING_VERSION   the version given out, which a release has to be told: the one the
+#                         app shows, and the one in the files' names (a test: the workspace's)
 # BSV_APP_IDENTITY        the certificate's full name, when the keychain has several
 # BSV_SIGNING_KEYCHAIN    a keychain of its own for signing, unlocked beforehand
 # BSV_NOTARY_PROFILE      the name the credentials are stored under (default bitspring-notary)
@@ -30,7 +31,14 @@ case "$#:${1:-}" in
     *) echo "Usage: $0 [--test]" >&2; exit 2 ;;
 esac
 NAME="BitSpring Video"
-VERSION="${BSV_MARKETING_VERSION:-1.0}"
+# No version is assumed for a release: one built under the last one's number by oversight
+# would be taken for it.
+if [ $TEST = 0 ] && [ -z "${BSV_MARKETING_VERSION:-}" ]; then
+    echo "say which version this is: BSV_MARKETING_VERSION=<version> $0" >&2
+    exit 2
+fi
+VERSION="${BSV_MARKETING_VERSION:-$(cargo metadata --locked --no-deps --format-version 1 |
+    python3 -c 'import json,sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "bitspring-video"))')}"
 PROFILE="${BSV_NOTARY_PROFILE:-bitspring-notary}"
 LIBS_HOME="${BSV_MAC_LIBS_HOME:-$PWD/target/macos-libs}"
 OUT="target/release-macos"
