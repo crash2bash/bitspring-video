@@ -434,6 +434,7 @@ impl Running {
             },
             hardware: self.hardware,
             mode: self.mode,
+            auto_hdr: self.prefs.auto_hdr(),
             dolby_vision: self.prefs.dolby_vision,
             quality: self.quality,
             upscaler: self.prefs.upscaler(),
@@ -823,6 +824,7 @@ impl Running {
             }
             "hardwareDecoding" => self.hardware = self.prefs.hardware_decoding,
             "dolbyVision" => self.send(Command::SetDolbyVision(self.prefs.dolby_vision)),
+            "autoHdr" => self.send(Command::SetAutoHdr(self.prefs.auto_hdr())),
             "nightMode" => self.send(Command::SetNight(self.prefs.night_mode)),
             "clearSpeech" => self.send(Command::SetClearSpeech(self.prefs.clear_speech)),
             "soundPassOn" => self.send(Command::SetPassOn(self.prefs.sound_pass_on)),

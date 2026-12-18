@@ -29,7 +29,8 @@ use std::time::{Duration, Instant};
 
 use bsv_audio::AudioOutput;
 use bsv_display::Display;
-use bsv_display::policy::{HdrMode, Output, plan};
+use bsv_display::expand::{AutoHdr, Scene};
+use bsv_display::policy::{HdrMode, Output, plan_with};
 
 use crate::language;
 use crate::sidecars::{self, Sidecar};
@@ -123,6 +124,8 @@ pub struct Options {
     pub opened: Opened,
     pub hardware: bool,
     pub mode: HdrMode,
+    /// SDR shown as HDR, its highlights raised: off, or how far.
+    pub auto_hdr: AutoHdr,
     /// Apply a Dolby Vision file's RPU, or show its base layer as the plain signal it also is.
     pub dolby_vision: bool,
     pub quality: Quality,
@@ -214,6 +217,8 @@ pub enum Command {
     SetVolume(f32),
     ToggleMute,
     SetHdrMode(HdrMode),
+    /// Show SDR as HDR with its highlights raised, or as it is.
+    SetAutoHdr(AutoHdr),
     /// Play another sound track, by its stream number.
     SelectAudio(i32),
     /// Show this subtitle track, or none.
@@ -3161,7 +3166,13 @@ fn render_loop(
     };
 
     let mut mode = options.mode;
-    let mut output = plan(&display, &info.source(), mode);
+    let mut auto_hdr = options.auto_hdr;
+    let mut output = plan_with(&display, &info.source(), mode, auto_hdr);
+    // For SDR shown as HDR: how far each picture's highlights go, steady within a scene.
+    let mut scene = Scene::new();
+    let mut scene_generation = 0u64;
+    // The same where a picture's levels are read only as it is drawn (Android).
+    let mut scene_as_drawn = Scene::new();
     let mut generation = 0u64;
     // Paused by the user, held for the display, or both: time stands while either is so.
     let mut standing = Standing::default();
@@ -3256,6 +3267,9 @@ fn render_loop(
     gpu.set_adjustment(options.adjustment);
 
     let mut resting = false;
+    // Drawings in a row of a picture that was to be raised and came out plain.
+    const PLAIN_DRAWS_MOST: u32 = 30;
+    let mut plain_draws = 0u32;
     'playing: loop {
         #[cfg(target_os = "macos")]
         let mut redraw = false;
@@ -3280,6 +3294,7 @@ fn render_loop(
                     redraw = true;
                 }
                 resting = false;
+                plain_draws = 0;
             }
             let mut jump: Option<Jump> = None;
             match command {
@@ -3436,11 +3451,11 @@ fn render_loop(
                         pacer.reset();
                     }
                     display = *d;
-                    output = plan(&display, &info.source(), mode);
+                    output = plan_with(&display, &info.source(), mode, auto_hdr);
                 }
                 Ok(Command::CycleHdrMode) => {
                     mode = mode.next();
-                    output = plan(&display, &info.source(), mode);
+                    output = plan_with(&display, &info.source(), mode, auto_hdr);
                 }
                 Ok(Command::VolumeBy(step)) => {
                     volume = (volume + step).clamp(0.0, 1.0);
@@ -3591,7 +3606,11 @@ fn render_loop(
                 }
                 Ok(Command::SetHdrMode(m)) => {
                     mode = m;
-                    output = plan(&display, &info.source(), mode);
+                    output = plan_with(&display, &info.source(), mode, auto_hdr);
+                }
+                Ok(Command::SetAutoHdr(a)) => {
+                    auto_hdr = a;
+                    output = plan_with(&display, &info.source(), mode, auto_hdr);
                 }
                 Err(TryRecvError::Empty) => break,
             }
@@ -3784,6 +3803,7 @@ fn render_loop(
         };
         let mut new_info = None;
         let mut decode_error = None;
+        let sdr_film = !info.source().is_hdr();
         let mut pull = || -> Pull {
             // The queue may ask several times in one render: once told to wait, it keeps waiting.
             if new_info.is_some() {
@@ -3797,8 +3817,24 @@ fn render_loop(
                 match message {
                     Ok(FromVideo::Frame {
                         generation: g,
-                        frame,
-                    }) if g == generation => return Pull::Frame(frame),
+                        mut frame,
+                    }) if g == generation => {
+                        // How far its highlights go is settled here, from the picture itself
+                        // and those before it: before it is drawn, so a cut is right from
+                        // its first picture on. For every SDR picture, raised just now or
+                        // not: one that stands still when raising is turned on has it then.
+                        if sdr_film {
+                            if scene_generation != generation {
+                                // After a jump the pictures before mean nothing.
+                                scene.reset();
+                                scene_generation = generation;
+                            }
+                            if let Some(light) = frame.light() {
+                                frame.expand_share = scene.share(&light, frame.duration);
+                            }
+                        }
+                        return Pull::Frame(frame);
+                    }
                     Ok(FromVideo::End { generation: g }) if g == generation => return Pull::End,
                     // Left over from before the last seek.
                     Ok(FromVideo::Frame { .. } | FromVideo::End { .. }) => continue,
@@ -3873,7 +3909,16 @@ fn render_loop(
         // There each picture is given the moment it is due at, which depends on the speed.
         #[cfg(target_os = "android")]
         gpu.set_speed(speed);
-        match gpu.render(moment, vsync * speed, &output, &mut pull) {
+        let mut judge = |light: &bsv_engine::Light, seconds: f64, fresh: bool| -> f32 {
+            let Some(expand) = output.expand else {
+                return 0.0;
+            };
+            if fresh {
+                scene_as_drawn.reset();
+            }
+            scene_as_drawn.next(light, seconds, expand.white_nits, output.peak_nits)
+        };
+        match gpu.render(moment, vsync * speed, &output, &mut pull, &mut judge) {
             Ok((RenderStatus::Shown, s)) => {
                 failures = 0;
                 stats = s;
@@ -4086,6 +4131,11 @@ fn render_loop(
                         timeline.run();
                     }
                 }
+                // Its highlights were to be raised and the surface was not yet an HDR one:
+                // a paused picture is drawn again until it is, for a second at most, so a
+                // system that goes on refusing does not keep the GPU at it.
+                let raise_awaited = output.expand.is_some() && sdr_film && !stats.expanded;
+                plain_draws = if raise_awaited { plain_draws + 1 } else { 0 };
                 if standing.stands() {
                     resting = cfg!(target_os = "macos")
                         && settled
@@ -4095,6 +4145,7 @@ fn render_loop(
                         && !stream
                         && new_info.is_none()
                         && unsettled.is_none()
+                        && (!raise_awaited || plain_draws > PLAIN_DRAWS_MOST)
                         && (lift - lift_wanted).abs() <= 0.5
                         && (level_wanted - level_now).abs() < 0.001;
                     if resting {
@@ -4138,7 +4189,7 @@ fn render_loop(
 
         if let Some(i) = new_info {
             info = i;
-            output = plan(&display, &info.source(), mode);
+            output = plan_with(&display, &info.source(), mode, auto_hdr);
         }
         if let Some(e) = decode_error {
             result = Err(bsv_engine::Error(e));
@@ -4291,6 +4342,7 @@ mod tests {
             opened: Opened::File(String::new()),
             hardware: false,
             mode: HdrMode::default(),
+            auto_hdr: AutoHdr::default(),
             dolby_vision: true,
             quality: Quality::High,
             upscaler: None,

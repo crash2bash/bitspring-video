@@ -228,6 +228,26 @@ fun ColumnScope.SignalSheet(model: Model) {
             if (state.settings.dolbyVision) L("as Dolby Vision", "как Dolby Vision") else L("as plain HDR", "как обычный HDR"),
             Modifier.focusRequester(first),
         ) { model.send("set dolbyVision ${if (state.settings.dolbyVision) 0 else 1}") }
+    } else if (video != null && video.transfer == "SDR" && state.display.hdr == "on" && state.display.peak >= 305.0) {
+        // SDR on a television that takes HDR and has room above SDR's white (half as much
+        // again as its 203 cd/m², as the player itself asks): its highlights may be given it.
+        val kinds = listOf("off", "subtle", "standard", "vivid")
+        val at = kinds.indexOf(state.settings.autoHdr).coerceAtLeast(0)
+        SettingRow(
+            L("Highlights", "Света"),
+            when (kinds[at]) {
+                "subtle" -> L("raised a little", "подняты мягко")
+                "standard" -> L("raised", "подняты заметно")
+                "vivid" -> L("raised a lot", "подняты ярко")
+                else -> L("as graded", "как есть")
+            },
+            Modifier.focusRequester(first),
+            note = L(
+                "Sends this SDR video to the television as HDR: what is brightest in it shines, the rest stays where it was",
+                "Отдаёт это SDR-видео телевизору как HDR: самое яркое в нём светится, остальное остаётся на месте",
+            ),
+            step = { by -> model.send("set autoHdr ${kinds[(at + by).mod(kinds.size)]}") },
+        ) { model.send("set autoHdr ${kinds[(at + 1) % kinds.size]}") }
     } else {
         ListRow(L("Done", "Готово"), { model.sheet = Sheet.None }, Modifier.focusRequester(first))
     }
@@ -249,6 +269,14 @@ private fun picturePath(state: PlayerState, video: PlayerState.Video): String {
             L("Dolby Vision, profile $dolby: brought down to SDR, the television takes no HDR", "Dolby Vision, профиль $dolby: сведён к SDR, телевизор не принимает HDR")
         dolby != null ->
             L("Dolby Vision, profile $dolby: shown as the plain HDR underneath", "Dolby Vision, профиль $dolby: показан как обычный HDR под ним")
+        kind == "SDR" && state.signal?.expanded == true -> {
+            val now = state.signal.expandNow.roundToInt()
+            val most = state.signal.outputPeak.roundToInt()
+            L(
+                "SDR, sent to the television as HDR: highlights raised to $now cd/m² in this scene, of $most at most",
+                "SDR, отдан телевизору как HDR: света подняты до $now кд/м² в этой сцене, из $most возможных",
+            )
+        }
         kind == "SDR" -> L("SDR, as it is", "SDR, как есть")
         unsupported -> L("$kind: brought down to SDR, the television takes no HDR", "$kind: сведён к SDR, телевизор не принимает HDR")
         state.brighterThanScreen() ->

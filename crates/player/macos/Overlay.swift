@@ -173,6 +173,7 @@ extension Treatment {
         case .passedThrough: return L("source range")
         case .mapped(let peak): return L("mapped to {0} {1}", nits(peak), nitsUnit)
         case .toSdr: return L("mapped down to SDR")
+        case .raised(let peak): return L("highlights up to {0} {1}", nits(peak), nitsUnit)
         }
     }
 }
@@ -671,6 +672,28 @@ private struct SignalPanel: View {
                 }
             }
 
+            // SDR on a display that is in HDR: its highlights may be given the room above white.
+            // Not offered where the player would not do it: HDR set to "SDR always", or a
+            // display without half as much again above the Mac's white, 100 cd/m² of the signal
+            // (policy.rs).
+            if status.video != nil, !status.isHdrSource, status.display.hdr == "on",
+               status.mode != "sdr", status.display.peak >= 150 {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L("Highlights on this HDR display"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.quiet)
+                    Choice(
+                        options: [
+                            ("off", L("As graded")),
+                            ("subtle", L("Subtle")),
+                            ("standard", L("Raised")),
+                            ("vivid", L("Vivid")),
+                        ],
+                        selected: status.settings.autoHdr,
+                        onSelect: { model.set("autoHdr", $0) })
+                }
+            }
+
             if status.isHdrSource {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(L("HDR output"))
@@ -713,6 +736,12 @@ private struct SignalPanel: View {
             return L("The player uses the source HDR range. macOS and the display determine the final brightness.")
         case .mapped(let to):
             return L("The reported peak is {0} {1}. The player maps highlights to {2} {1}.", peak ?? "?", nitsUnit, nits(to))
+        case .raised(let to):
+            let now = status.signal?.expandNow ?? 0
+            if now > 0, now < to * 0.95 {
+                return L("An SDR video on an HDR display. Its highlights are raised, in this scene to {0} {1} of {2} at most: less where much of the picture is bright. Everything below them is where it was graded.", nits(now), nitsUnit, nits(to))
+            }
+            return L("An SDR video on an HDR display. Its highlights are raised to as much as {0} {1}; everything below them is where it was graded.", nits(to), nitsUnit)
         case .toSdr:
             if display.hdr == "off" {
                 return L("HDR is switched off for {0}, so the picture is mapped down to SDR. Turn it on in System Settings, Displays.", display.name)

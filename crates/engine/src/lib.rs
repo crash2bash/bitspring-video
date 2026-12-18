@@ -8,6 +8,7 @@
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::ptr::NonNull;
 
+pub use bsv_display::expand::Light;
 use bsv_display::policy::{self, Output, Primaries, Signal, SourceTransfer};
 
 mod ffi;
@@ -240,6 +241,11 @@ pub struct Frame {
     /// Seconds from the start of the file.
     pub pts: f64,
     pub duration: f64,
+    /// For an SDR picture shown as HDR: how far its white goes of the way from where it is
+    /// to the most the display is given, 0.0 (left as it is) to 1.0. A share and not a peak,
+    /// so that a picture already handed over follows a setting changed after it. Set by
+    /// whoever hands the frame to [`Gpu::render`].
+    pub expand_share: f32,
 }
 
 // SAFETY: an AVFrame is plain reference-counted data with no thread affinity.
@@ -254,8 +260,30 @@ impl Frame {
             ptr,
             pts: self.pts,
             duration: self.duration,
+            expand_share: self.expand_share,
         })
     }
+
+    /// What the picture's light is like, from a sparse look at it: a few thousand of its
+    /// points, so it costs nothing to ask of every frame. `None` for a picture whose levels
+    /// cannot be read here (one still in a decoder's own memory).
+    pub fn light(&self) -> Option<Light> {
+        let mut out = ffi::bsv_light::default();
+        // SAFETY: the frame is alive and only read; `out` is a valid out-pointer.
+        let read = unsafe { ffi::bsv_frame_light(self.ptr.as_ptr(), &mut out) };
+        (read == 1).then_some(Light {
+            mean: out.mean,
+            bright: out.bright,
+            top: out.top,
+        })
+    }
+}
+
+/// The renderer's curve for SDR shown as HDR, in cd/m²: `nits` of a picture whose white is
+/// `white`, with what lies above the signal level `knee` raised so that white becomes `peak`.
+pub fn expand_nits(nits: f32, white: f32, knee: f32, peak: f32) -> f32 {
+    // SAFETY: plain arithmetic.
+    unsafe { ffi::bsv_expand_nits(nits, white, knee, peak) }
 }
 
 /// A way of making the frame that belongs between two neighbouring ones.
@@ -364,6 +392,7 @@ impl Interpolator {
                 ptr,
                 pts: (a.pts + b.pts) / 2.0,
                 duration: (b.pts - a.pts) / 2.0,
+                expand_share: 0.0,
             })),
             (0, _) => Ok(Between::Cut),
             (-2, _) => Ok(Between::Unsuited),
@@ -907,6 +936,7 @@ impl VideoDecoder {
                     ptr,
                     pts: out.pts,
                     duration: out.duration,
+                    expand_share: 0.0,
                 }))
             }
             0 => Ok(Decoded::NeedsPacket),
@@ -1436,6 +1466,10 @@ pub struct RenderStats {
     pub hdr10_plus: bool,
     /// A subtitle was drawn over this frame.
     pub subtitle_shown: bool,
+    /// The frame is SDR shown as HDR, its white raised to this many cd/m² (0.0 for a frame
+    /// that was left as it is).
+    pub expanded: bool,
+    pub expand_nits: f32,
     /// The picture on screen was doubled by the upscaler: it was on, and the picture is
     /// enough smaller than the window for it to have something to do.
     pub upscaled: bool,
@@ -1486,6 +1520,10 @@ fn target_to_c(output: &Output) -> ffi::bsv_target {
             max_nits: 0.0,
             min_nits: output.min_nits.unwrap_or(0.0),
             passthrough: 0,
+            expand_knee: 0.0,
+            expand_white: 0.0,
+            expand_judge: None,
+            expand_judge_user: std::ptr::null_mut(),
         },
         Signal::Hdr10 => ffi::bsv_target {
             primaries: 3,
@@ -1493,8 +1531,34 @@ fn target_to_c(output: &Output) -> ffi::bsv_target {
             max_nits: output.peak_nits,
             min_nits: output.min_nits.unwrap_or(0.0),
             passthrough: output.passthrough as c_int,
+            expand_knee: output.expand.map_or(0.0, |e| e.knee),
+            expand_white: output.expand.map_or(0.0, |e| e.white_nits),
+            expand_judge: None,
+            expand_judge_user: std::ptr::null_mut(),
         },
     }
+}
+
+/// What [`Gpu::render`] asks of its caller where a picture's levels are only read as it is
+/// drawn: the peak, cd/m², for a picture like this one, shown for so many seconds, the first
+/// since a start or a seek or not.
+pub type Judge<'a> = &'a mut dyn FnMut(&Light, f64, bool) -> f32;
+
+extern "C" fn judge_trampoline(
+    user: *mut c_void,
+    light: *const ffi::bsv_light,
+    seconds: f64,
+    fresh: c_int,
+) -> f32 {
+    // SAFETY: `user` is the `&mut Judge` that `Gpu::render` passed for this call only, and
+    // `light` is valid for the call.
+    let (judge, light) = unsafe { (&mut *(user as *mut Judge), &*light) };
+    let light = Light {
+        mean: light.mean,
+        bright: light.bright,
+        top: light.top,
+    };
+    judge(&light, seconds, fresh != 0)
 }
 
 extern "C" fn pull_trampoline(user: *mut c_void, out: *mut ffi::bsv_frame) -> c_int {
@@ -1507,6 +1571,7 @@ extern "C" fn pull_trampoline(user: *mut c_void, out: *mut ffi::bsv_frame) -> c_
                 (*out).avframe = frame.ptr.as_ptr();
                 (*out).pts = frame.pts;
                 (*out).duration = frame.duration;
+                (*out).expand_share = frame.expand_share;
             }
             std::mem::forget(frame);
             1
@@ -1910,14 +1975,20 @@ impl Gpu {
     /// Show the picture for time `pts` and wait for the display's next refresh.
     ///
     /// `pull` is called, possibly several times, whenever the queue wants more frames.
+    /// `judge` is asked for the peak of each SDR picture raised to HDR where that cannot be
+    /// settled as the frame is pulled (Android: see [`Frame::light`]); elsewhere it is not
+    /// called.
     pub fn render(
         &mut self,
         pts: f64,
         vsync: f64,
         output: &Output,
         mut pull: &mut dyn FnMut() -> Pull,
+        mut judge: Judge,
     ) -> Result<(RenderStatus, RenderStats), Error> {
-        let target = target_to_c(output);
+        let mut target = target_to_c(output);
+        target.expand_judge = Some(judge_trampoline);
+        target.expand_judge_user = &mut judge as *mut Judge as *mut c_void;
         let mut c = ffi::bsv_render_stats::default();
         let user = &mut pull as *mut &mut dyn FnMut() -> Pull as *mut c_void;
         // SAFETY: every pointer is valid for the duration of the call, and `pull` is only
@@ -1942,6 +2013,8 @@ impl Gpu {
             dolby_vision: c.src_dolby_vision != 0,
             hdr10_plus: c.src_hdr10_plus != 0,
             subtitle_shown: c.subtitle_shown != 0,
+            expanded: c.expanded != 0,
+            expand_nits: c.expand_nits,
             upscaled: c.upscaled != 0,
             interlaced: c.interlaced != 0,
             new_picture: c.new_picture != 0,
@@ -1972,8 +2045,127 @@ impl Drop for Gpu {
 /// Android: whether the display takes Dolby Vision, as the system reports it. Without it a
 /// Dolby Vision file is decoded as the plain layer underneath (HDR10, for most). Holds for
 /// video decoders opened afterwards.
+/// Android: SDR is to be shown as HDR with its highlights raised. Holds for video decoders
+/// opened afterwards: such a video's pictures are drawn by the engine, not by the decoder.
+#[cfg(target_os = "android")]
+pub fn set_raise(raise: bool) {
+    // SAFETY: sets a flag behind a lock.
+    unsafe { ffi::bsv_android_set_raise(raise as c_int) };
+}
+
+/// Android: whether this device can show SDR as HDR at all. No longer, either, once drawing
+/// has failed in the middle of a film: a film opened for it is then to be opened again.
+#[cfg(target_os = "android")]
+pub fn can_raise() -> bool {
+    // SAFETY: asks the system what it can do, once, and reads a flag.
+    unsafe { ffi::bsv_android_can_raise() != 0 }
+}
+
+/// The curve as the table a shader is given: see `bsv_expand_gains`.
+pub fn expand_gains(gains: &mut [f32], white: f32, knee: f32, peak: f32) {
+    // SAFETY: the table is ours for the call, and as long as it says.
+    unsafe { ffi::bsv_expand_gains(gains.as_mut_ptr(), gains.len() as c_int, white, knee, peak) }
+}
+
 #[cfg(target_os = "android")]
 pub fn set_display_dolby_vision(shown: bool) {
     // SAFETY: sets a flag behind a lock.
     unsafe { ffi::bsv_android_set_display(shown as c_int) };
+}
+
+#[cfg(test)]
+mod expand_tests {
+    use super::{expand_gains, expand_nits};
+
+    /// Each picture's peak is carried to the curve by libplacebo: see `expand.h` for the two
+    /// things this checks, and the one it cannot. A newer libplacebo that stopped doing
+    /// either would leave every scene at the first one's peak, with nothing else to show
+    /// for it.
+    #[test]
+    #[cfg(not(target_os = "android"))]
+    fn the_renderer_heeds_each_pictures_peak() {
+        // SAFETY: plain arithmetic on tables of its own.
+        assert_eq!(unsafe { crate::ffi::bsv_expand_peak_is_heeded() }, 1);
+    }
+
+    /// The table a shader draws with says what the curve says.
+    #[test]
+    fn the_table_is_the_curve() {
+        let mut gains = [0.0f32; 256];
+        expand_gains(&mut gains, WHITE, KNEE, 600.0);
+        // The knee is at half of white's light, which is 84% of the way along the table:
+        // nothing is changed below it.
+        assert!(gains[..210].iter().all(|g| (g - 1.0).abs() < 1e-6));
+        assert!((gains[255] - 600.0 / WHITE).abs() < 0.01, "{}", gains[255]);
+        assert!(gains.windows(2).all(|w| w[1] >= w[0] - 1e-6));
+        // An entry says what the curve says of the light it stands for.
+        let u = 240.0f32 / 255.0;
+        let nits = WHITE * u.powi(4);
+        assert!((gains[240] - expand_nits(nits, WHITE, KNEE, 600.0) / nits).abs() < 1e-4);
+        // With nowhere to go, nothing moves.
+        expand_gains(&mut gains, WHITE, KNEE, WHITE);
+        assert!(gains.iter().all(|g| (g - 1.0).abs() < 1e-6));
+    }
+
+    const WHITE: f32 = 203.0;
+    const KNEE: f32 = 0.75;
+
+    /// What an SDR signal level is as light, on a display whose white is `WHITE`.
+    fn sdr(level: f32) -> f32 {
+        WHITE * level.powf(2.4)
+    }
+
+    #[test]
+    fn below_the_knee_nothing_moves() {
+        for i in 0..=75 {
+            let nits = sdr(i as f32 / 100.0);
+            assert_eq!(expand_nits(nits, WHITE, KNEE, 1000.0), nits, "at {i}%");
+        }
+    }
+
+    #[test]
+    fn white_reaches_the_peak_asked_for() {
+        for peak in [260.0, 406.0, 609.0, 1015.0] {
+            let got = expand_nits(WHITE, WHITE, KNEE, peak);
+            assert!((got - peak).abs() < peak * 0.002, "{got} for {peak}");
+        }
+    }
+
+    #[test]
+    fn a_brighter_level_is_never_shown_darker() {
+        let mut last = 0.0;
+        for i in 0..=1000 {
+            let got = expand_nits(sdr(i as f32 / 1000.0), WHITE, KNEE, 1015.0);
+            assert!(got >= last, "{got} after {last} at {i}");
+            last = got;
+        }
+    }
+
+    #[test]
+    fn the_rise_begins_without_a_corner() {
+        // Just above the knee the curve has barely left the line it came in on: a step of a
+        // hundredth of the signal there is raised by under a hundredth of itself.
+        let nits = sdr(KNEE + 0.01);
+        let got = expand_nits(nits, WHITE, KNEE, 1015.0);
+        assert!(got > nits && got < nits * 1.01, "{nits} became {got}");
+    }
+
+    #[test]
+    fn no_peak_above_white_means_no_change() {
+        for i in 0..=100 {
+            let nits = sdr(i as f32 / 100.0);
+            assert_eq!(expand_nits(nits, WHITE, KNEE, WHITE), nits);
+            assert_eq!(expand_nits(nits, WHITE, KNEE, 100.0), nits);
+        }
+    }
+
+    #[test]
+    fn it_holds_for_another_white() {
+        // Windows with its SDR brightness turned up.
+        let white = 320.0;
+        let below = white * 0.6f32.powf(2.4);
+        assert_eq!(expand_nits(below, white, KNEE, 960.0), below);
+        let top = expand_nits(white, white, KNEE, 960.0);
+        assert!((top - 960.0).abs() < 2.0, "{top}");
+    }
 }

@@ -355,6 +355,8 @@ struct SettingsState {
     /// What the display itself reports.
     reported_peak: f32,
     quality: String,
+    /// "off", "subtle", "standard", "vivid": SDR shown as HDR, its highlights raised.
+    auto_hdr: String,
     /// What the film playing is drawn at, when that is less than `quality`: the GPU kept
     /// missing refreshes of the display at what was asked for.
     quality_now: Option<&'static str>,
@@ -503,6 +505,10 @@ struct SignalState {
     output_bits: u32,
     output_peak: f32,
     passthrough: bool,
+    /// The picture is SDR shown as HDR, its highlights raised: to `expand_now` cd/m² in this
+    /// scene, of `output_peak` at most.
+    expanded: bool,
+    expand_now: f32,
     /// The picture on screen was doubled by the neural network before being fitted to the window.
     upscaled: bool,
     /// The network was switched off for this video: the graphics card did not keep up with it.
@@ -618,6 +624,7 @@ impl State {
             display_peak: prefs.display_peak,
             reported_peak,
             quality: prefs.quality.clone(),
+            auto_hdr: prefs.auto_hdr.clone(),
             quality_now: None,
             upscaling: prefs.upscaling.clone(),
             interpolation: prefs.interpolation.clone(),
@@ -797,6 +804,8 @@ impl State {
                     && transfer != Transfer::Sdr
                     && stats.source_transfer == Some(transfer)
                     && stats.source_primaries == Some(out_primaries),
+                expanded: stats.expanded,
+                expand_now: stats.expand_nits,
                 upscaled: stats.upscaled,
                 upscaling_slow: status.upscaling_slow,
                 interlaced: stats.interlaced,

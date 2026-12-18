@@ -14,6 +14,8 @@ fn pkg(relocated: bool) -> pkg_config::Config {
 fn main() {
     println!("cargo:rerun-if-changed=c/bsv.c");
     println!("cargo:rerun-if-changed=c/bsv.h");
+    println!("cargo:rerun-if-changed=c/expand.c");
+    println!("cargo:rerun-if-changed=c/expand.h");
     println!("cargo:rerun-if-changed=c/between.h");
     println!("cargo:rerun-if-changed=c/between_vt.m");
     println!("cargo:rerun-if-changed=c/vt_frames.m");
@@ -36,6 +38,7 @@ fn main() {
     let android = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android");
     let apple = std::env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("apple");
     println!("cargo:rerun-if-changed=c/bsv_android.inc");
+    println!("cargo:rerun-if-changed=c/bsv_android_raise.inc");
     let mut libraries = vec!["libass"];
     if !android {
         // On Android the device's own decoder draws the picture: no renderer of ours.
@@ -84,7 +87,14 @@ fn main() {
         let lib = format!("{home}/prefix/{abi}/lib");
         println!("cargo:rustc-link-search=native={lib}");
         made_for_android = std::fs::canonicalize(&lib).ok();
-        for system in ["mediandk", "android", "log"] {
+        for system in [
+            "mediandk",
+            "android",
+            "log",
+            "nativewindow",
+            "EGL",
+            "GLESv3",
+        ] {
             println!("cargo:rustc-link-lib={system}");
         }
     }
@@ -151,6 +161,7 @@ fn main() {
     }
     build
         .file("c/bsv.c")
+        .file("c/expand.c")
         .include("c")
         .std("c11")
         .warnings(true)

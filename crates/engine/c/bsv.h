@@ -92,6 +92,11 @@ struct bsv_frame {
     void *avframe;      // owned by the receiver: pass to a gpu or to bsv_frame_free
     double pts;         // seconds from the start of the file
     double duration;
+    // For an SDR picture shown as HDR (see expand.h): how far its white goes of the way from
+    // where it is to the most the display is given, 0 (left as it is) to 1. A share and not
+    // a peak: the picture is drawn by the setting there is when it is drawn, so one that is
+    // already in the renderer's hands, standing still, follows a setting changed after it.
+    float expand_share;
 };
 
 bsv_source *bsv_source_open(const char *url, char *error, int error_len);
@@ -259,12 +264,25 @@ enum bsv_primaries { BSV_PRIM_BT709 = 1, BSV_PRIM_DISPLAY_P3 = 2, BSV_PRIM_BT202
 enum bsv_transfer { BSV_TRC_SRGB = 1, BSV_TRC_PQ = 2, BSV_TRC_HLG = 3, BSV_TRC_SDR_OTHER = 4 };
 
 // What to send to the display.
+struct bsv_light; // expand.h
+
 struct bsv_target {
     int primaries;      // enum bsv_primaries
     int transfer;       // BSV_TRC_SRGB or BSV_TRC_PQ
     float max_nits;     // luminance range to map into; 0 lets libplacebo infer it
     float min_nits;
     int passthrough;    // HDR only: forward the source's metadata, do not tone-map
+    // An SDR picture on a PQ target, with its highlights raised (see expand.h). `expand_knee`
+    // is the signal level they begin at, 0 for a picture left as it is; `expand_white` is how
+    // bright SDR white is on this display, cd/m², 0 for the usual 203. Each frame says how far
+    // its own highlights go of the way from there to `max_nits` (bsv_frame.expand_share).
+    float expand_knee;
+    float expand_white;
+    // Android, where a picture's levels can be read only as it is drawn: asked for each
+    // picture raised, with what it is like, how long it is shown, and whether it is the first
+    // since a start or a seek; answers the peak its white is raised to, cd/m². NULL: not raised.
+    float (*expand_judge)(void *user, const struct bsv_light *light, double seconds, int fresh);
+    void *expand_judge_user;
 };
 
 enum bsv_pull { BSV_PULL_FRAME = 1, BSV_PULL_EOF = 0, BSV_PULL_NONE = 2 };
@@ -292,6 +310,11 @@ struct bsv_render_stats {
     int out_primaries, out_transfer;
     float out_max_nits, out_min_nits;
     int out_bits;
+
+    // The frame on screen is SDR with its highlights raised, its white to this many cd/m²
+    // (0 when it is not, or when this frame was left as it is).
+    int expanded;
+    float expand_nits;
 
     int upscaled;           // the picture on screen was doubled by the upscaling shader
     int interlaced;         // the picture is made of two fields, made whole before it is shown
@@ -321,6 +344,14 @@ void bsv_gpu_set_speed(bsv_gpu *g, double speed);
 // Android: whether the display takes Dolby Vision, as the system reports. Without it a Dolby
 // Vision file is decoded as the plain layer underneath. Holds for decoders opened afterwards.
 void bsv_android_set_display(int dolby_vision);
+// Android: SDR is to be shown as HDR with its highlights raised (the display takes HDR10 and
+// the user asked for it). Such a video's pictures then go from the decoder to a drawing step
+// of ours and from there to the screen, in place of straight to the screen. Holds for decoders
+// opened afterwards.
+void bsv_android_set_raise(int raise);
+// Android: whether this device can do that at all. 0 as well once drawing has failed in the
+// middle of a film: a film opened for it is then to be opened again, without.
+int bsv_android_can_raise(void);
 // Windows, for an application that composes its own window: `*swapchain` receives an
 // IDXGISwapChain1* to put into one of its panels. bsv_gpu_set_scale says how many pixels one
 // of the panel's units is.

@@ -122,6 +122,7 @@ pub struct bsv_frame {
     pub avframe: *mut c_void,
     pub pts: c_double,
     pub duration: c_double,
+    pub expand_share: c_float,
 }
 
 impl Default for bsv_frame {
@@ -130,8 +131,17 @@ impl Default for bsv_frame {
             avframe: std::ptr::null_mut(),
             pts: 0.0,
             duration: 0.0,
+            expand_share: 0.0,
         }
     }
+}
+
+#[repr(C)]
+#[derive(Default)]
+pub struct bsv_light {
+    pub mean: c_float,
+    pub bright: c_float,
+    pub top: c_float,
 }
 
 #[repr(C)]
@@ -141,6 +151,11 @@ pub struct bsv_target {
     pub max_nits: c_float,
     pub min_nits: c_float,
     pub passthrough: c_int,
+    pub expand_knee: c_float,
+    pub expand_white: c_float,
+    pub expand_judge:
+        Option<extern "C" fn(*mut c_void, *const bsv_light, c_double, c_int) -> c_float>,
+    pub expand_judge_user: *mut c_void,
 }
 
 #[repr(C)]
@@ -160,6 +175,8 @@ pub struct bsv_render_stats {
     pub out_max_nits: c_float,
     pub out_min_nits: c_float,
     pub out_bits: c_int,
+    pub expanded: c_int,
+    pub expand_nits: c_float,
     pub upscaled: c_int,
     pub interlaced: c_int,
     pub new_picture: c_int,
@@ -260,6 +277,17 @@ unsafe extern "C" {
     pub fn bsv_video_flush(v: *mut bsv_video, seconds: c_double);
     pub fn bsv_frame_free(avframe: *mut c_void);
     pub fn bsv_frame_share(avframe: *mut c_void) -> *mut c_void;
+    pub fn bsv_frame_light(avframe: *const c_void, out: *mut bsv_light) -> c_int;
+    pub fn bsv_expand_nits(nits: c_float, white: c_float, knee: c_float, peak: c_float) -> c_float;
+    #[cfg(all(test, not(target_os = "android")))]
+    pub fn bsv_expand_peak_is_heeded() -> c_int;
+    pub fn bsv_expand_gains(
+        gains: *mut c_float,
+        count: c_int,
+        white: c_float,
+        knee: c_float,
+        peak: c_float,
+    );
     pub fn bsv_between_open(
         method: c_int,
         width: c_int,
@@ -338,6 +366,10 @@ unsafe extern "C" {
     pub fn bsv_gpu_set_speed(g: *mut bsv_gpu, speed: c_double);
     #[cfg(target_os = "android")]
     pub fn bsv_android_set_display(dolby_vision: c_int);
+    #[cfg(target_os = "android")]
+    pub fn bsv_android_set_raise(raise: c_int);
+    #[cfg(target_os = "android")]
+    pub fn bsv_android_can_raise() -> c_int;
     pub fn bsv_gpu_destroy(g: *mut bsv_gpu);
     pub fn bsv_gpu_resize(g: *mut bsv_gpu, width: c_int, height: c_int);
     pub fn bsv_gpu_set_options(g: *mut bsv_gpu, preset: c_int, options: *const c_char) -> c_int;

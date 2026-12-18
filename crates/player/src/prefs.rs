@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use bsv_display::expand::AutoHdr;
 use bsv_display::policy::HdrMode;
 use bsv_engine::{Interpolation, Quality, Upscaler};
 use serde::{Deserialize, Serialize};
@@ -12,6 +13,9 @@ use serde::{Deserialize, Serialize};
 pub struct Preferences {
     /// Who fits HDR to the screen: "auto" (the player), "passthrough" (the display), "sdr".
     pub hdr_mode: String,
+    /// SDR shown as HDR on a display that is in HDR, its highlights raised and nothing else
+    /// changed: "off", or how far they are taken, "subtle", "standard", "vivid".
+    pub auto_hdr: String,
     /// The display's peak in cd/m² as the user set it; `None` to believe the display.
     pub display_peak: Option<f32>,
     /// "high", "balanced", "fast".
@@ -95,6 +99,7 @@ impl Default for Preferences {
     fn default() -> Preferences {
         Preferences {
             hdr_mode: "auto".into(),
+            auto_hdr: "off".into(),
             display_peak: None,
             quality: "high".into(),
             upscaling: Preferences::UPSCALING.into(),
@@ -180,6 +185,9 @@ impl Preferences {
         if !["auto", "passthrough", "sdr"].contains(&self.hdr_mode.as_str()) {
             self.hdr_mode = "auto".into();
         }
+        if AutoHdr::named(&self.auto_hdr).is_none() {
+            self.auto_hdr = "off".into();
+        }
         if !["high", "balanced", "fast"].contains(&self.quality.as_str()) {
             self.quality = "high".into();
         }
@@ -236,6 +244,7 @@ impl Preferences {
         let number = value.trim().parse::<f32>().ok();
         match key {
             "hdrMode" => self.hdr_mode = value.trim().to_string(),
+            "autoHdr" => self.auto_hdr = value.trim().to_string(),
             "displayPeak" => self.display_peak = number,
             "quality" => self.quality = value.trim().to_string(),
             "upscaling" => self.upscaling = value.trim().to_string(),
@@ -336,6 +345,10 @@ impl Preferences {
             "sdr" => HdrMode::Sdr,
             _ => HdrMode::Auto,
         }
+    }
+
+    pub fn auto_hdr(&self) -> AutoHdr {
+        AutoHdr::named(&self.auto_hdr).unwrap_or_default()
     }
 
     pub fn set_mode(&mut self, mode: HdrMode) {

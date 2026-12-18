@@ -54,6 +54,7 @@
 
 #include "bsv.h"
 #include "between.h"
+#include "expand.h"
 #include "motion.h"
 #if defined(__APPLE__)
 #include "vt_frames.h"
@@ -2343,6 +2344,8 @@ struct bsv_gpu {
     pl_vk_inst inst;
     VkSurfaceKHR surface;
     pl_vulkan vk;
+#if defined(__APPLE__)
+#endif
 #endif
 #if defined(__APPLE__)
     // Pictures of the system's video decoder drawn from where they lie; NULL where the
@@ -2361,6 +2364,13 @@ struct bsv_gpu {
     pl_swapchain sw;
     pl_renderer rr;
     pl_queue queue;
+    // The frames of one drawing as the renderer is given them when SDR is raised: the
+    // queue's own, each with where its white is on this display written in (bsv_gpu_render).
+    struct pl_frame *raised;
+    const struct pl_frame **raised_at;
+    int raised_room;
+    float raised_white; // the white last written in
+    int not_raised;                   // drawings in a row that were to be raised and were not
     pl_options opts;
     // Pictures of moments between two of the video's (motion_draw.inc), and the pictures the
     // renderer holds mapped just now, which carry what those are drawn from.
@@ -3085,6 +3095,8 @@ void bsv_gpu_destroy(bsv_gpu *g)
         pl_tex_destroy(g->gpu, &g->sub2.tex);
     // Emptying the queue gives back the pictures it holds, which `vt` must still be there for.
     pl_queue_destroy(&g->queue);
+    free(g->raised);
+    free(g->raised_at);
 #if defined(__APPLE__)
     if (g->vt_retired && g->gpu)
         pl_gpu_finish(g->gpu);
@@ -3168,6 +3180,8 @@ fail:
 }
 
 #if defined(__APPLE__)
+// Take HDR metadata off a layer whose content is SDR.
+//
 bsv_gpu *bsv_gpu_create_metal(void *layer, char *error, int error_len)
 {
     bsv_gpu *g = new_gpu();
@@ -3474,10 +3488,14 @@ void bsv_gpu_reset(bsv_gpu *g)
     g->motion.held = MOTION_HELD_NONE;
 }
 
+// The curve an SDR picture's highlights are raised by: expand.c.
+extern const struct pl_tone_map_function bsv_expand_function;
+
 // A frame waiting in the renderer's queue, and what was made of it when its turn came.
 struct queued {
     AVFrame *frame; // until it is mapped
     bsv_gpu *g;
+    float expand_share; // how far its white is to go of the way to the display's most, 0 to 1
 #if defined(__APPLE__)
     struct vt_mapped *vt; // a picture drawn from where the video decoder left it
     struct bsv_vt_plane held[2]; // what keeps the fields' textures
@@ -3629,6 +3647,18 @@ fail:
 }
 #endif
 
+// The frame carries how far its own highlights go to the curve (see expand_table), and the
+// curve is made for the display as it is given when the frame is drawn. It has that with it
+// whether or not SDR is being raised just now: nothing reads it otherwise, and a picture
+// standing still when raising is turned on is then raised like any other. Where its white is
+// on this display is not written here but as it is drawn (raise_frames): a frame that said
+// so itself would be darkened when raising is turned off under it.
+static void carry_expand_share(const struct queued *q, struct pl_frame *out)
+{
+    if (!pl_color_transfer_is_hdr(out->color.transfer))
+        out->color.hdr.ootf.target_luma = q->expand_share;
+}
+
 static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src, struct pl_frame *out)
 {
     struct queued *q = src->frame_data;
@@ -3644,6 +3674,7 @@ static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src
                           : "pictures are copied out of the video decoder's memory to be drawn");
         }
         if (q->vt) {
+            carry_expand_share(q, out);
             mapped_add(q, tag, out);
             return true;
         }
@@ -3656,6 +3687,8 @@ static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src
         .frame = frame,
         .tex = tex,
     ));
+    if (ok)
+        carry_expand_share(q, out);
     av_frame_free(&frame); // the mapped frame holds its own reference
     if (!ok) {
         emit(1, "cannot upload a video frame to the GPU");
@@ -3696,6 +3729,48 @@ struct pull_ctx {
     bsv_gpu *g;
 };
 
+// The frames of this drawing with SDR's place on the display written into each: its white at
+// `white` cd/m², and its black a thousandth of that, as it is taken to be when SDR is shown
+// as SDR. Left unsaid, the renderer takes the HDR display's own black for it, and on a
+// display whose black is far darker that bends every shadow and mid-tone downwards: the
+// picture below its highlights would not be the one seen with raising turned off.
+//
+// The thousandth holds on a Mac display with deep blacks as well, where the plan shows SDR
+// by the curve for an ideal black: shown as SDR the picture goes to the system as it is
+// coded, whichever curve it is read and written by, and it is the thousandth that puts a
+// raised picture's shadows where the system puts those (measured in a capture of the
+// window, 2026-12-18: a 10% grey read 0.094 as SDR, 0.095 raised with this black and 0.047
+// with the ideal one).
+//
+// Copies are given to the renderer, for this drawing only: the queue's own frames say
+// nothing of it, so the same frame is right again the moment raising is turned off.
+#define NOT_RAISED_MOST 60 // drawings an HDR surface is waited for: half a second at 120 Hz
+
+static void raise_frames(bsv_gpu *g, struct pl_frame_mix *mix, float white)
+{
+    if (mix->num_frames > g->raised_room) {
+        struct pl_frame *frames = realloc(g->raised, mix->num_frames * sizeof(*frames));
+        if (frames)
+            g->raised = frames;
+        const struct pl_frame **at = realloc(g->raised_at, mix->num_frames * sizeof(*at));
+        if (at)
+            g->raised_at = at;
+        if (!frames || !at)
+            return; // drawn with the usual white, for want of memory
+        g->raised_room = mix->num_frames;
+    }
+    for (int i = 0; i < mix->num_frames; i++) {
+        g->raised_at[i] = mix->frames[i];
+        if (pl_color_transfer_is_hdr(mix->frames[i]->color.transfer))
+            continue;
+        g->raised[i] = *mix->frames[i];
+        g->raised[i].color.hdr.max_luma = white;
+        g->raised[i].color.hdr.min_luma = white / PL_COLOR_SDR_CONTRAST;
+        g->raised_at[i] = &g->raised[i];
+    }
+    mix->frames = g->raised_at;
+}
+
 static enum pl_queue_status pull_frame(struct pl_source_frame *out, const struct pl_queue_params *params)
 {
     struct pull_ctx *ctx = params->priv;
@@ -3715,6 +3790,7 @@ static enum pl_queue_status pull_frame(struct pl_source_frame *out, const struct
         }
         q->frame = f.avframe;
         q->g = ctx->g;
+        q->expand_share = f.expand_share < 0 ? 0 : f.expand_share > 1 ? 1 : f.expand_share;
         *out = (struct pl_source_frame) {
             .pts = f.pts,
             .duration = f.duration,
@@ -3875,6 +3951,7 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     vt_release_retired(g, false);
 #endif
 
+    bool expanding = target->transfer == BSV_TRC_PQ && target->expand_knee > 0;
     struct pull_ctx ctx = { pull, user, g };
     struct pl_frame_mix mix = { 0 };
     enum pl_queue_status status = pl_queue_update(g->queue, &mix, pl_queue_params(
@@ -4043,6 +4120,8 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         }
     }
 
+    float sdr_white = target->expand_white > 0 ? target->expand_white : PL_COLOR_SDR_WHITE;
+
     const struct pl_frame *ref = pl_frame_mix_current(&mix);
     if (!ref)
         ref = mix.frames[0];
@@ -4064,6 +4143,35 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     g->can_repeat = false;
 #endif
 
+    // An SDR picture on an HDR display, with its highlights raised: the renderer is told to
+    // map upwards, by our curve, and to leave colours as they are.
+    struct pl_render_params raised;
+    struct pl_color_map_params raised_map;
+    const float file_max_nits = stats->src_max_nits;
+    if (expanding && !pl_color_transfer_is_hdr(ref->color.transfer)) {
+        raised = *params;
+        raised_map = params->color_map_params ? *params->color_map_params : pl_color_map_default_params;
+        raised_map.inverse_tone_mapping = true;
+        raised_map.tone_mapping_function = &bsv_expand_function;
+        raised_map.tone_constants.linear_knee = target->expand_knee;
+        // The curve on the brightest colour of a pixel, the others scaled with it: no colour
+        // turns towards white, as the renderer otherwise makes bright ones do.
+        raised_map.film_strength = 0;
+        raised.color_map_params = &raised_map;
+        // Eight bits were enough for the steps between SDR's levels as they were; stretched,
+        // the steps in a sky show as bands. They are smoothed before the picture is raised.
+        if (!raised.deband_params)
+            raised.deband_params = &pl_deband_default_params;
+        params = &raised;
+        stats->expanded = 1;
+        // As the curve works it out (expand_table).
+        stats->expand_nits = target->max_nits > sdr_white
+            ? sdr_white * powf(target->max_nits / sdr_white, ref->color.hdr.ootf.target_luma)
+            : sdr_white;
+        // The white it was given is ours, not the file's.
+        stats->src_max_nits = 0;
+    }
+
     // The system switches the surface between SDR and HDR on the next frame after a new request.
     struct pl_color_space signal = choose_signal(target, ref);
     pl_swapchain_colorspace_hint(g->sw, &signal);
@@ -4082,6 +4190,33 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
 
     struct pl_frame out;
     pl_frame_from_swapchain(&out, &surface);
+    // Asked to be raised and drawn as it is: such a drawing is not the one to stand for the
+    // refreshes that follow. Not for ever: a system that goes on refusing has the plain
+    // picture stand like any other.
+    bool not_raised = false;
+    (void) not_raised; // read on the Mac only
+    if (params != &raised || pl_color_space_is_hdr(&out.color))
+        g->not_raised = 0;
+    if (params == &raised && !pl_color_space_is_hdr(&out.color)) {
+        // The system gave an SDR surface after all (it switches a frame late, or refused):
+        // the picture is drawn as it is, and nothing says it was raised.
+        not_raised = g->not_raised < NOT_RAISED_MOST;
+        if (not_raised)
+            g->not_raised++;
+        params = &g->opts->params;
+        stats->expanded = 0;
+        stats->expand_nits = 0;
+        stats->src_max_nits = file_max_nits;
+    } else if (params == &raised) {
+        // The renderer knows a frame it has drawn by its number, not by what is written in
+        // it: with another white (Windows, when the user moves SDR brightness) the pictures
+        // it keeps are drawn again.
+        if (sdr_white != g->raised_white) {
+            g->raised_white = sdr_white;
+            pl_renderer_flush_cache(g->rr);
+        }
+        raise_frames(g, &mix, sdr_white);
+    }
     if (pl_color_space_is_hdr(&out.color)) {
         // The range libplacebo maps into. For passthrough it equals the source's, so nothing moves.
         out.color.hdr = signal.hdr;
@@ -4150,6 +4285,15 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         shown++;
     }
     if (shown) {
+        // Beside a raised SDR picture, subtitle white is measured from the picture's white,
+        // not from HDR's: text as bright as the user chose against a picture as bright as it
+        // was, whichever way the picture is sent.
+        if (stats->expanded) {
+            float white = target->expand_white > 0 ? target->expand_white : PL_COLOR_SDR_WHITE;
+            float asked = g->sub_nits > 0 ? g->sub_nits / PL_COLOR_SDR_WHITE : 1;
+            for (int i = 0; i < shown; i++)
+                subtitles[i].color.hdr.max_luma = white * asked;
+        }
         out.overlays = subtitles;
         out.num_overlays = shown;
         stats->subtitle_shown = 1;
@@ -4202,7 +4346,7 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     pl_swapchain_swap_buffers(g->sw);
 #if defined(__APPLE__)
     bsv_vt_tidy(g->vt);
-    if (ok && reusable) {
+    if (ok && reusable && !not_raised) {
         g->can_repeat = true;
         g->last_signature = mix.signatures[0];
         g->last_stats = *stats;
