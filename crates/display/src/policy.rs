@@ -110,6 +110,9 @@ pub struct Output {
     pub advice: Vec<Advice>,
 }
 
+/// The peak macOS takes HLG to, cd/m²: BT.2100's nominal one.
+const HLG_PEAK_ON_MAC: f32 = 1000.0;
+
 pub fn plan(display: &Display, source: &Source, mode: HdrMode) -> Output {
     let sdr_primaries = if display.wide_gamut && source.primaries != Primaries::Bt709 {
         Primaries::DisplayP3
@@ -164,9 +167,23 @@ pub fn plan(display: &Display, source: &Source, mode: HdrMode) -> Output {
             });
         }
     }
+    // HLG has no peak of its own. The renderer gives it the output's, and with the peak
+    // goes HLG's contrast (BT.2100's system gamma: 1.2 at 1000 cd/m², more above it). macOS
+    // shows HLG as for 1000 cd/m² on any display, and so does HLG passed on to it; mapped
+    // here for a brighter display it came out brighter than both. Measured on a display of
+    // 1317 cd/m², 1.0 = the system's white, HLG levels of 50%, 75% and 100%: QuickTime
+    // Player 0.539, 1.006 and 2.006; mapped for 1317 cd/m² 0.579, 1.103 and 2.255.
+    let hlg_as_the_mac_shows_it = source.transfer == SourceTransfer::Hlg
+        && !passthrough
+        && matches!(display.os, crate::OsReport::MacOs { .. });
+    let peak_nits = if hlg_as_the_mac_shows_it {
+        lum.peak_nits.min(HLG_PEAK_ON_MAC)
+    } else {
+        lum.peak_nits
+    };
     Output {
         signal: Signal::Hdr10,
-        peak_nits: lum.peak_nits,
+        peak_nits,
         min_nits: lum.min_nits,
         passthrough,
         expand: None,
@@ -310,6 +327,34 @@ mod tests {
                 display_nits: 1316.0
             }]
         );
+    }
+
+    #[test]
+    fn hlg_on_the_mac_is_mapped_for_a_thousand_and_no_more() {
+        let hlg = Source {
+            transfer: SourceTransfer::Hlg,
+            peak_nits: None,
+            ..UHD_BLURAY
+        };
+        let mac = OsReport::MacOs {
+            edr_now: 6.58,
+            edr_potential: 13.16,
+            edr_reference: 0.0,
+            color_profile: String::new(),
+        };
+        let mut d = display(HdrStatus::Active, true, 1316.0, LuminanceSource::Edid);
+        // Elsewhere HLG follows the display, as BT.2100 has it.
+        assert_eq!(plan(&d, &hlg, HdrMode::Auto).peak_nits, 1316.0);
+        d.os = mac.clone();
+        assert_eq!(plan(&d, &hlg, HdrMode::Auto).peak_nits, 1000.0);
+        assert_eq!(plan(&d, &hlg, HdrMode::ToneMap).peak_nits, 1000.0);
+        // PQ has a peak of its own, and HLG passed on is the system's to show.
+        assert_eq!(plan(&d, &UHD_BLURAY, HdrMode::Auto).peak_nits, 1316.0);
+        assert_eq!(plan(&d, &hlg, HdrMode::Passthrough).peak_nits, 1316.0);
+        // A display that stops short of a thousand is not asked for more.
+        let mut dim = display(HdrStatus::Active, true, 600.0, LuminanceSource::Edid);
+        dim.os = mac;
+        assert_eq!(plan(&dim, &hlg, HdrMode::Auto).peak_nits, 600.0);
     }
 
     #[test]
