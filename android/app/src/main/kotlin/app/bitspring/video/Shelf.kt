@@ -154,11 +154,12 @@ fun Facts(model: Model, look: Looks.Look?, on: Boolean, modifier: Modifier = Mod
 }
 
 /**
- * A film as a tile: its frame, and under it its name and what it is. While the remote is on
- * it the tile is porcelain all through, the frame set in it as a slide is in its mount.
+ * A film as a tile: its frame, and under it its name and what it is ([facts]: left out where
+ * that is said elsewhere on the screen). While the remote is on it the tile is porcelain all
+ * through, the frame set in it as a slide is in its mount.
  */
 @Composable
-fun Tile(model: Model, item: Item, modifier: Modifier = Modifier, lines: Int = 2) {
+fun Tile(model: Model, item: Item, modifier: Modifier = Modifier, lines: Int = 2, facts: Boolean = true) {
     val look = rememberLook(model.looks, item.source, item.at)
     Pressable(item.press, modifier, shape = RoundedCornerShape(14.dp), align = Alignment.TopStart) { on ->
         Column(Modifier.padding(6.dp)) {
@@ -170,11 +171,13 @@ fun Tile(model: Model, item: Item, modifier: Modifier = Modifier, lines: Int = 2
                     maxLines = lines,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
-                Facts(
-                    model, look, on,
-                    note = item.note ?: if (item.folder) L("Folder", "Папка") else null,
-                )
+                if (facts) {
+                    Spacer(Modifier.height(2.dp))
+                    Facts(
+                        model, look, on,
+                        note = item.note ?: if (item.folder) L("Folder", "Папка") else null,
+                    )
+                }
             }
         }
     }
