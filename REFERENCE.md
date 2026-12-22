@@ -406,7 +406,9 @@ the person's own files, so a film is shown by a frame out of itself. The first s
 large the film the remote is on: a frame of it in the corner, fading into the ground, and
 beside it the film's name, how far it was watched and how much of it is left. Under that come
 the films left unfinished, each by the frame it was stopped at, and under them the places
-films are kept (the device's storage, a USB drive, the person's computers). Inside a
+films are kept (the device's storage, a USB drive, the person's computers), and after the
+places a word, About the player: the version, where the source is, and the licences of
+everything the application is made with, which the remote's up and down page through. Inside a
 place the folders and films are laid out one of three ways, chosen at the top right and
 remembered: as tiles, as a list, or as names beside one large frame with what the film is.
 A folder is a stack of frames, its first film's on top. Under a film it says how large the
@@ -748,6 +750,17 @@ encoders. Everything is kept under `target/android`, or under `$BSV_ANDROID_HOME
 set; the folder can be moved afterwards, or its disk renamed, as the libraries are read as
 lying where they are found. The application is built for Android 9 and later.
 
+The second also writes the licences the application shows (`scripts/android/licenses.py`, into
+`android/app/src/main/assets/Licenses.txt`, which is not kept in the repository): the
+player's own, then each library's with its version, where its source is and that source's
+sum, and how FFmpeg was configured for each processor, then those of the Android libraries and the Rust crates
+the application is made with. The texts are read out of the very sources the libraries were
+built from. It stops rather than leave something out: when FFmpeg came out under another
+licence than the LGPL 2.1, a library as built is of another version than the script that
+builds them names, or the application has come to use a library the script does not know. On the system's own first screen the application is shown by a banner with its name
+on it (`android/app/src/main/res/drawable-xhdpi/banner.png`, 320 by 180), as Google Play asks
+of a television application.
+
 ```
 BSV_MARKETING_VERSION=1.2 scripts/android/release.sh   # the build that is given out
 scripts/android/release.sh --test                      # the same build, for trying
@@ -768,9 +781,13 @@ another key does not install over one already on a device, and Play takes a bund
 when it is signed with the key the first one was, so the key is made once and kept. The
 script refuses a tree with changes that are not committed and a version already built,
 checks the `.apk`'s signature, that the bundle holds what was signed and was signed with the
-same key, and that both cores are inside each, and leaves the two files in
+same key, and that both cores and the licences are inside each, and leaves the two files in
 `target/release-android` (`BitSpring-Video-<version>-android-tv.apk` and `.aab`) with their
-SHA-256. `--test` asks for none of that, signs with the debugging key when there is no
+SHA-256. Beside them it leaves `-library-sources.tar`: the libraries' archives, the scripts
+that build them and the application's own source as of the commit the release was built at
+(`scripts/android/build-libraries.sh --sources <file.tar>`), which the LGPL asks to go with
+every copy given out, so it is published where the release is. It is refused when a folder
+the libraries were built from no longer holds what its archive does. `--test` asks for none of that, signs with the debugging key when there is no
 other, and is not for giving out: Play refuses a bundle signed with that key.
 
 `scripts/android/try.sh <file on the device>` builds, installs on whatever `adb` sees, plays

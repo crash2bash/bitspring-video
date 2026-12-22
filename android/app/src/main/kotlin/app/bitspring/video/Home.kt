@@ -89,8 +89,17 @@ fun Home(model: Model) {
     var computer by model::computer
     var trail by model::trail
     var leftPath by model::leftPath
+    // What the player is and the licences of what it is made with: a screen of its own,
+    // and whether it was just come out of, for the remote to be put back on its word.
+    var about by remember { mutableStateOf(false) }
+    var leftAbout by remember { mutableStateOf(false) }
 
     fun goUp() {
+        if (about) {
+            about = false
+            leftAbout = true
+            return
+        }
         if (computer != null) {
             leftPath = trail.lastOrNull()?.path ?: computer?.id
             if (trail.isEmpty()) computer = null else trail = trail.dropLast(1)
@@ -105,7 +114,7 @@ fun Home(model: Model) {
             folder = up
         }
     }
-    BackHandler(enabled = folder != null || computer != null) { goUp() }
+    BackHandler(enabled = folder != null || computer != null || about) { goUp() }
     // The network is asked who serves films, again and again while this screen is up: a
     // computer switched on a minute ago should be there without anything being pressed.
     LaunchedEffect(Unit) {
@@ -127,26 +136,31 @@ fun Home(model: Model) {
         val foot = if (error == null) 0.dp else with(LocalDensity.current) { said.toDp() }
         // The first screen is laid out to the screen's very edges, its frame in the corner:
         // it stands outside the margins every folder is given.
-        if (open == null && looking == null) {
+        if (open == null && looking == null && !about) {
             First(
                 model = model,
                 allowed = allowed,
                 noSettings = noSettings,
                 ask = { noSettings = !storage.ask() },
-                cameFrom = leftFolder?.path ?: leftPath,
+                cameFrom = if (leftAbout) ABOUT else leftFolder?.path ?: leftPath,
                 foot = foot,
                 openPlace = { found ->
+                    leftAbout = false
                     place = found
                     folder = found.root
                 },
                 openComputer = { found ->
+                    leftAbout = false
                     trail = emptyList()
                     computer = found
                 },
+                openAbout = { about = true },
             )
         }
         Column(Modifier.fillMaxSize().padding(start = 42.dp, end = 42.dp, top = 30.dp)) {
             when {
+                about -> About(foot)
+
                 looking != null -> {
                     // A folder's name is tidied as a film's is; a computer's is its person's to choose.
                     Heading(model, trail.lastOrNull()?.let { Words.film(it.name) } ?: looking.name, switch = model.computers.key(looking) != null)
@@ -240,6 +254,9 @@ private fun Heading(model: Model, title: String, switch: Boolean) {
     }
 }
 
+/** What the remote comes back to from the screen about the player, said as a place is. */
+private const val ABOUT = "about:"
+
 /**
  * The first screen. The film the remote is on is shown large: a frame of it in the corner of
  * the screen, and beside the frame its name and how much of it is left. Under that the films
@@ -257,6 +274,7 @@ private fun First(
     foot: Dp,
     openPlace: (Storage.Place) -> Unit,
     openComputer: (Computers.Found) -> Unit,
+    openAbout: () -> Unit,
 ) {
     val state = model.state
     val first = remember { FocusRequester() }
@@ -372,7 +390,16 @@ private fun First(
                     style = Type.body.copy(color = Ink.quiet),
                 )
             }
-            LazyRow(contentPadding = PaddingValues(start = 48.dp, end = 42.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // The word on the player is the row's last and may lie past the screen's edge: come
+            // back to, the row starts at its end, or there would be nothing to put the remote on.
+            val row = rememberLazyListState(
+                initialFirstVisibleItemIndex = if (from == ABOUT) (if (allowed) 0 else 1) + places.size + model.found.size else 0,
+            )
+            LazyRow(
+                state = row,
+                contentPadding = PaddingValues(start = 48.dp, end = 42.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 if (!allowed) {
                     item {
                         Place(
@@ -410,6 +437,19 @@ private fun First(
                         { openComputer(found) },
                         if (found.id == from) Modifier.focusRequester(back) else Modifier,
                     )
+                }
+                // Not a place: said last and quietly, by a word with no card around it. Known by
+                // a name of its own, so a computer found or lost meanwhile does not take the
+                // remote off it.
+                item(key = ABOUT) {
+                    Pressable(openAbout, (if (from == ABOUT) Modifier.focusRequester(back) else Modifier).height(58.dp)) { on ->
+                        val ink = if (on) Ink.slate else Ink.quiet
+                        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Glyph(Kind.About, ink)
+                            Spacer(Modifier.width(12.dp))
+                            Line(L("About the player", "О плеере"), Type.body, color = ink)
+                        }
+                    }
                 }
             }
             if (noSettings) {
@@ -507,8 +547,8 @@ private fun Told(model: Model, item: Item, film: PlayerState.Recent, look: Looks
     }
 }
 
-/** What kind of place films are kept in, or the lock on them all. */
-private enum class Kind { Television, Drive, Computer, Lock }
+/** What kind of place films are kept in, or the lock on them all, or the word on the player itself. */
+private enum class Kind { Television, Drive, Computer, Lock, About }
 
 /** A place's kind, drawn in a few lines. */
 @Composable
@@ -548,6 +588,12 @@ private fun Glyph(kind: Kind, ink: Color) {
                 )
                 line(10f, 10f, 10f, 13f)
                 line(18f, 10f, 18f, 13f)
+            }
+            // The letter i in a ring.
+            Kind.About -> {
+                drawCircle(ink, 11f * unit, Offset(14f * unit, 14f * unit), style = Stroke(wide))
+                line(14f, 13f, 14f, 19f)
+                drawCircle(ink, 1.1f * unit, Offset(14f * unit, 9.3f * unit))
             }
         }
     }

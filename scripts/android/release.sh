@@ -57,6 +57,7 @@ NAME="BitSpring-Video-$VERSION-android-tv"
 [ $TEST = 0 ] || NAME="$NAME-test"
 APK="$OUT/$NAME.apk"
 AAB="$OUT/$NAME.aab"
+SOURCES="$OUT/$NAME-library-sources.tar"
 BUILT=android/app/build/outputs/apk/release/app-release.apk
 BUILT_AAB=android/app/build/outputs/bundle/release/app-release.aab
 
@@ -64,7 +65,7 @@ BUILT_AAB=android/app/build/outputs/bundle/release/app-release.aab
 if [ $TEST = 0 ]; then
     git rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "this is not a checkout git can answer for: a release is built from a commit"
     [ -z "$(git status --porcelain)" ] || fail "the tree has changes that are not committed: a release is built from a commit"
-    for made in "$APK" "$AAB"; do
+    for made in "$APK" "$AAB" "$SOURCES"; do
         [ ! -e "$made" ] || fail "already built: $made. Keep it, or move it away to build that version again."
     done
     [ -f android/keystore.properties ] || fail "no key to sign with: android/keystore.properties is not there (see the top of this script)"
@@ -74,6 +75,9 @@ fi
 export BSV_MARKETING_VERSION="$VERSION"
 
 scripts/android/build-core.sh arm64-v8a armeabi-v7a
+# What the application says of the libraries in it, and under which licences: written anew
+# for every build, out of the sources those libraries were built from.
+scripts/android/licenses.py
 # One build makes both, so the .apk and the bundle hold the same code under the same number.
 ( cd android && ./gradlew --console=plain clean assembleRelease bundleRelease )
 [ -f "$BUILT" ] || fail "the build left no $BUILT"
@@ -87,6 +91,9 @@ for abi in arm64-v8a armeabi-v7a; do
     unzip -l "$BUILT" "lib/$abi/libbitspring_video_core.so" >/dev/null || fail "the core for $abi is not in the .apk"
     unzip -l "$BUILT_AAB" "base/lib/$abi/libbitspring_video_core.so" >/dev/null || fail "the core for $abi is not in the .aab"
 done
+# The libraries' licences ask to go with every copy: neither form is given out without them.
+unzip -l "$BUILT" assets/Licenses.txt >/dev/null || fail "the licences are not in the .apk"
+unzip -l "$BUILT_AAB" base/assets/Licenses.txt >/dev/null || fail "the licences are not in the .aab"
 
 # A bundle is signed the way a .jar is, which apksigner does not read and the JDK's tools do.
 # Asked strictly, jarsigner answers with a sum: 1 when a file is not what was signed, 16 when
@@ -104,11 +111,17 @@ AAB_KEY="$(echo "$AAB_CERTS" | sed -n 's/^[[:space:]]*SHA256: //p' | sed -n '1p'
 echo "The .aab is signed with the same key."
 
 mkdir -p "$OUT"
+# The source of the libraries under the LGPL goes out with every copy: published beside it.
+# Packed first, and under another name until the rest is there: were it to fail, nothing
+# would be left that looks like a release, or that stops the next try.
+scripts/android/build-libraries.sh --sources "$SOURCES.part"
 cp "$BUILT" "$APK"
 cp "$BUILT_AAB" "$AAB"
+mv "$SOURCES.part" "$SOURCES"
 echo
-ls -lh "$APK" "$AAB"
-shasum -a 256 "$APK" "$AAB"
+ls -lh "$APK" "$AAB" "$SOURCES"
+shasum -a 256 "$APK" "$AAB" "$SOURCES"
+[ $TEST = 1 ] || echo "Give out with it: $SOURCES. Nothing has been published."
 if [ $TEST = 1 ]; then
     echo "A build for trying, not to give out${BSV_ANDROID_TEST_SIGNING:+: signed with the debugging key}."
 fi

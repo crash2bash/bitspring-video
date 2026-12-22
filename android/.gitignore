@@ -8,3 +8,5 @@ app/src/main/jniLibs/
 keystore.properties
 *.jks
 *.keystore
+# The licences of what the application is made with, written by scripts/android/licenses.py.
+app/src/main/assets/Licenses.txt
