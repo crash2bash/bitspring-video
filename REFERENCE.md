@@ -691,9 +691,12 @@ libraries when told where they are, `BSV_MAC_LIBS=$PWD/target/macos-libs/prefix 
 --release`, and Homebrew's otherwise. The bundle script stops if the player was linked with
 any library from elsewhere, if the bundled FFmpeg says it is not under the LGPL, and writes
 the licence of every library in it into `Contents/Resources/Licenses.txt`, with where each
-one's source is (and how FFmpeg was configured). The LGPL asks for that source to go with
-every copy given out: `scripts/build-libraries-macos.sh --sources <file.tar>` packs the
-archives and the scripts that built them into one file, to be published beside each release.
+one's source is (and how FFmpeg was configured), under what the repository's `NOTICE` says
+of the player itself and above the text of the GNU General Public License, version 3, which
+the player is under. The LGPL asks for the libraries' source to go with every copy given
+out, and the GPL for the player's own: `scripts/build-libraries-macos.sh --sources
+<file.tar>` packs the archives, the scripts that built them and the player's source as of
+the commit into one file, to be published beside each release.
 The app is signed without a certificate, which macOS accepts on the Mac that built it.
 
 The copy for other people's Macs is made by `scripts/release-macos.sh`: the same app signed
@@ -751,11 +754,12 @@ set; the folder can be moved afterwards, or its disk renamed, as the libraries a
 lying where they are found. The application is built for Android 9 and later.
 
 The second also writes the licences the application shows (`scripts/android/licenses.py`, into
-`android/app/src/main/assets/Licenses.txt`, which is not kept in the repository): the
-player's own, then each library's with its version, where its source is and that source's
+`android/app/src/main/assets/Licenses.txt`, which is not kept in the repository): whose
+the player is, that it is under the GNU General Public License, version 3, and the commit of
+its source the build was made from, then each library's licence with its version, where its source is and that source's
 sum, and how FFmpeg was configured for each processor, then those of the Android libraries and the Rust crates
-the application is made with. The texts are read out of the very sources the libraries were
-built from. It stops rather than leave something out: when FFmpeg came out under another
+the application is made with, and last the GPL's own text. The texts are read out of the
+very sources the libraries were built from. It stops rather than leave something out: when FFmpeg came out under another
 licence than the LGPL 2.1, a library as built is of another version than the script that
 builds them names, or the application has come to use a library the script does not know. On the system's own first screen the application is shown by a banner with its name
 on it (`android/app/src/main/res/drawable-xhdpi/banner.png`, 320 by 180), as Google Play asks

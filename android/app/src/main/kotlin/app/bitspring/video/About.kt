@@ -99,8 +99,8 @@ fun About(foot: Dp) {
                 Spacer(Modifier.height(6.dp))
                 BasicText(
                     L(
-                        "It plays the films in your own files. Its source is open: $SOURCE. What it is made with, and under which licences, follows.",
-                        "Играет фильмы из ваших файлов. Его исходный код открыт: $SOURCE. Ниже — из чего он сделан и по каким лицензиям.",
+                        "It plays the films in your own files. Its source is open, under the GNU General Public License, version 3: $SOURCE. What it is made with, and under which licences, follows.",
+                        "Играет фильмы из ваших файлов. Его исходный код открыт по лицензии GNU General Public License версии 3: $SOURCE. Ниже — из чего он сделан и по каким лицензиям.",
                     ),
                     style = Type.body.copy(color = Ink.quiet),
                 )

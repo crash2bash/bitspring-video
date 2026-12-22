@@ -3,16 +3,19 @@
 
     scripts/android/licenses.py [<file>]      default: android/app/src/main/assets/Licenses.txt
 
-The file says, in this order: the player's own licence; the libraries compiled into its core
+The file says, in this order: whose the player is, under which licence (the GPL, version 3)
+and which commit of its source this build was made from; the libraries compiled into its core
 (scripts/android/build-libraries.sh), each with its version, where its source is and the
 source's checksum, how FFmpeg was configured, and its licence texts out of that source; the
 code of others compiled in with the player's own; the Android libraries the interface is
-made with; the Rust crates of the core. The LGPL asks that a person be able to put their own
-build of a library in: the file says where the player's source is and which scripts build it.
+made with; the Rust crates of the core; the GPL's own text, last, being long. The LGPL asks
+that a person be able to put their own build of a library in: the file says where the
+player's source is and which scripts build it.
 
 It stops rather than leave something out: when FFmpeg came out under another licence than the
 LGPL 2.1, when a library's licence text is not where it is looked for, when the application
-uses an Android library that is not named here, when a crate has no licence text, when a
+uses an Android library that is not named here, when a crate has no licence text, when the
+repository's LICENSE is no longer the GPL version 3 this file names, when a
 library as built is of another version than build-libraries.sh names (one built before the
 script was changed and not built again), since its source would then be named wrongly.
 
@@ -223,12 +226,45 @@ def crates():
     return lines, [f"[{number}]\n{text}" for text, number in texts.items()]
 
 
+def own():
+    """Whose the player is and under which licence, and the licence's text."""
+    text = read(ROOT / "LICENSE")
+    if not re.match(r"\s*GNU GENERAL PUBLIC LICENSE\s+Version 3,", text):
+        fail("LICENSE is not the GNU General Public License, version 3: say here what it is now")
+    notice = read(ROOT / "NOTICE")
+    whose = re.search(r"^Copyright \(c\) .*$", notice, re.M)
+    if not whose:
+        fail("NOTICE names nobody the player is the work of")
+    # What was given out under the MIT License before stays under it for whoever has it:
+    # NOTICE keeps that notice, under a heading of its own, and it goes out with every build.
+    earlier = re.search(r"^([^\n]*previously distributed under the MIT License)\n-+\n\n(.*?)(?=\n\n[^\n]+\n-+\n)",
+                        notice, re.M | re.S)
+    if not earlier:
+        fail("NOTICE no longer keeps the notice of what was given out under the MIT License")
+    said = [" ".join(whose.group(0).split()), "",
+            "BitSpring Video is free software: you can redistribute it and/or modify it under the",
+            "terms of the GNU General Public License, version 3 only, as published by the Free",
+            "Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT",
+            "ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A",
+            "PARTICULAR PURPOSE. The licence's text is at the end of this file.", "",
+            f"Its source is at {SOURCE}."]
+    # Which source this very build is of: the commit, and whether the tree had more than it.
+    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    if commit.returncode == 0:
+        changed = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        said.append(f"This build was made from commit {commit.stdout.strip()}"
+                    + (", with changes that are not in it." if changed else "."))
+    said += ["", "", earlier.group(1), "-" * len(earlier.group(1)), "", earlier.group(2).strip()]
+    return said, text
+
+
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "android/app/src/main/assets/Licenses.txt"
+    said, licence = own()
     listed, sections = libraries()
     used = android_libraries()
     rust, rust_texts = crates()
-    lines = ["BitSpring Video", "", read(ROOT / "LICENSE")]
+    lines = ["BitSpring Video", "", *said]
     lines += heading("Libraries") + [
         "BitSpring Video for Android includes the libraries below, compiled into its core",
         "(libbitspring_video_core.so), each under the licence named for it. The full texts follow",
@@ -244,6 +280,8 @@ def main():
     lines += heading("Rust crates") + [
         "The core is made with the crates below. The number after each is that of its licence",
         "text, which follow the list.", "", *rust, "", "\n\n".join(rust_texts)]
+    lines += heading("GNU General Public License, version 3") + [
+        "The licence BitSpring Video itself is under.", "", licence]
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n")
     print(f"licences of {len(listed)} libraries, {len(used)} Android libraries and {len(rust)} crates in {out}")

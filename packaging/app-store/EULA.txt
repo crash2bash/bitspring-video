@@ -6,10 +6,11 @@ party to it and has no obligation to provide maintenance or support for the app.
 
 1. The app
 
-The app is open-source software under the MIT License. Its source is at
-https://github.com/crash2bash/bitspring-video. You may use the app on any Apple-branded
-computer that you own or control and that is permitted by the App Store's Usage Rules. Beyond
-that, you have every right the MIT License gives you.
+The app is open-source software under the GNU General Public License, version 3 only (GPL).
+Its source is at https://github.com/crash2bash/bitspring-video. You may use the app on any
+Apple-branded computer that you own or control and that is permitted by the App Store's Usage
+Rules. Beyond that, you have every right the GPL gives you: nothing in this agreement limits
+what the GPL lets you do with the app, with its source or with a copy you build from it.
 
 2. The libraries in the app
 
@@ -33,7 +34,7 @@ for at least three years after that version was last offered.
 The app is provided "as is", without warranty of any kind, express or implied, including the
 warranties of merchantability, fitness for a particular purpose and non-infringement. In no
 event shall the authors be liable for any claim, damages or other liability arising from, out
-of or in connection with the app or its use, as the MIT License says.
+of or in connection with the app or its use, as the GPL says.
 
 4. Apple
 
