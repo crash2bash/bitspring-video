@@ -272,7 +272,12 @@ class PlayerActivity : ComponentActivity() {
             if (playing) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        matchRefresh(state.video?.fps?.takeIf { state.file != null })
+        // A film that is being opened has not said its rate yet. The mode is left as it is
+        // until it does: going back to the system's own for that moment, when one film is
+        // opened over another, changed the mode twice, the sound output went away twice,
+        // and sound handed on undecoded was given up for it.
+        val picture = state.video
+        if (state.file == null) matchRefresh(null) else if (picture != null) matchRefresh(picture.fps)
         // A line in the log whenever what is playing changes: once a second while a film
         // plays, which is how the player is followed from a computer (`adb logcat`).
         val line = state.error ?: state.file?.let { file ->

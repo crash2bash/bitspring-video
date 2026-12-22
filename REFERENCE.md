@@ -127,6 +127,14 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   them can stand higher above the bottom (up to a quarter of the picture), and text goes
   into the black bar below a film wider than the window, while signs placed on the picture
   stay on it (libass's margins). Tried on a 2.4:1 film in a 16:9 window
+- A line that began before the place a seek goes to is shown there, for as long as it has
+  left: a song, a sign that stands through a scene, a line seeked into the middle of. In a
+  Matroska file the text tracks being shown are gone back for (by the file's index, to the
+  keyframe before the line: the last line begun before the place the seek lands on, and the
+  one before the keyframe that one is reached from); an MP4 brings such a line itself.
+  Picture subtitles are not gone back for, nor is a film that is being sent from another
+  machine. With the subtitles set to come later than the film has them, the lines that fall
+  within that delay before the place sought are still missing after a seek
 - Two subtitle tracks at once, for two languages: a track of text chosen under "Also at the
   top" in the subtitles menu is shown at the top while the other stays at the bottom (inside
   the file or a file beside it; the top one is text only). The next file starts with a track
@@ -464,7 +472,9 @@ opens a film more than once.
 While a film plays the television is asked to refresh in step with it: for a film of 23.976
 pictures a second, a mode of the same size at 23.976 Hz (or a whole multiple), and the
 system's own again afterwards. The screen goes dark for a moment as it changes over, and the
-sound output is opened again once it has.
+sound output is opened again once it has. A film opened over another keeps the mode until
+it has said its own rate, so the mode changes once, or not at all between two films of the
+same rate.
 
 On an Nvidia Shield TV Pro (2019, Android 11) into a television that takes Dolby Vision, a
 Dolby Vision profile 8.1 file in Matroska (4K HEVC, 5.1 Dolby Digital Plus) was played, and

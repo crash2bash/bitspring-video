@@ -154,6 +154,14 @@ static void set_error(char *error, int error_len, const char *what, int averr)
 #define BSV_HELD_MOST 256
 // The most times a seek goes further back to get before the place asked for.
 #define BSV_SEEK_BACK_MOST 4
+// A line of the subtitles that began before where a seek landed is gone back for (see
+// lines_before): the most places in the file gone back to for one track, and the most
+// packets read at one of them before it is given up.
+#define BSV_EARLIER_PLACES 2
+#define BSV_EARLIER_PACKETS 4096
+// The most lines kept of one track from going back: a quarter of what a seek may keep, which
+// leaves room for a second track.
+#define BSV_EARLIER_KEPT (BSV_HELD_MOST / 4)
 // The most things told once that are carried over packets a seek dropped: two kinds for
 // each of the four streams that can be played at a time.
 #define BSV_CONFIG_MOST 8
@@ -188,6 +196,9 @@ struct bsv_source {
     // does (see look_back), and the place it was asked for, in the picture's time base.
     bool look;
     int64_t look_ts;
+    // A seek after which the lines of the subtitles that began before its landing place are
+    // still to be gone back for, which the first read after it does too (see lines_before).
+    bool earlier;
     // What that look read, in the order it was read: handed out before anything more is read
     // from the file.
     AVPacket *held[BSV_HELD_MOST];
@@ -733,10 +744,198 @@ static void look_back(bsv_source *s)
         land_before(s, st, ts, false);
 }
 
+// Subtitles that are text: each line is a packet of its own, whole, with how long it stays.
+static bool is_text(const AVStream *st)
+{
+    const AVCodecDescriptor *codec = avcodec_descriptor_get(st->codecpar->codec_id);
+    return codec && (codec->props & AV_CODEC_PROP_TEXT_SUB);
+}
+
+// How many of the places a demuxer knows of in `st` lie at or before `ts`.
+static int index_upto(const AVStream *st, int64_t ts)
+{
+    int from = 0, to = avformat_index_get_entries_count(st);
+    while (from < to) {
+        int mid = from + (to - from) / 2;
+        const AVIndexEntry *e = avformat_index_get_entry((AVStream *) st, mid);
+        if (e && e->timestamp <= ts)
+            from = mid + 1;
+        else
+            to = mid;
+    }
+    return from;
+}
+
+// The first place in the file after `pos` that the index of `st` knows of, looking from its
+// entry `i` on; `none` when it knows of none before that.
+static int64_t index_after(const AVStream *st, int i, int64_t pos, int64_t none)
+{
+    int count = avformat_index_get_entries_count(st);
+    for (i = FFMAX(i, 0); i < count; i++) {
+        const AVIndexEntry *e = avformat_index_get_entry((AVStream *) st, i);
+        if (e && e->pos > pos)
+            return FFMIN(e->pos, none);
+    }
+    return none;
+}
+
+// Keep a line found by going back, among those of its track kept from `first` on. A track
+// is given so much room and no more. When that is used up, the earliest line that is over
+// by `ts` makes way: such lines are kept for what they may still be on screen for (see
+// lines_of), and the later one is the likelier. Returns whether the line was kept.
+static bool keep_line(bsv_source *s, int first, AVPacket *pkt, int64_t ts)
+{
+    if (s->held_len - first >= BSV_EARLIER_KEPT) {
+        for (int i = first; i < s->held_len; i++) {
+            const AVPacket *kept = s->held[i];
+            if (kept->duration <= 0 || kept->pts + kept->duration > ts)
+                continue;
+            av_packet_free(&s->held[i]);
+            memmove(s->held + i, s->held + i + 1, (s->held_len - i - 1) * sizeof(s->held[0]));
+            s->held_len--;
+            break;
+        }
+    }
+    if (s->held_len - first >= BSV_EARLIER_KEPT || s->held_len >= BSV_HELD_MOST)
+        return false;
+    s->held[s->held_len++] = pkt;
+    return true;
+}
+
+// Go back for the lines of the text track `st` that began before where a seek landed
+// (`landed`, in the file), the place it was asked for being `ts` in the track's time base.
+// They are kept, to be handed out before anything else. Returns whether the reading was
+// moved: the caller seeks again.
+static bool lines_of(bsv_source *s, const AVStream *st, int64_t ts, int64_t landed)
+{
+    const AVStream *by = s->video;
+    // The lines to go back to, the latest first: the last one that began before the landing
+    // place, and the last one before the keyframe that one is reached from. Going to a line
+    // is going to a keyframe that lies before it in the file and reading on, which passes
+    // whatever lines lie between the two. What the file's index says is all there is to go
+    // by: it does not say how long a line stays, so the latest are tried, a line being more
+    // likely to be on still the later it began. Each stretch read ends where the next
+    // begins, so that no line is read twice.
+    struct {
+        int64_t line; // when the line gone back for begins
+        int64_t from; // the keyframe to seek to, in the picture's time base
+        int64_t stop; // where in the file the reading ends, if not sooner
+    } place[BSV_EARLIER_PLACES];
+    int places = 0;
+    int64_t upto = landed;
+    for (int i = index_upto(st, ts) - 1; i >= 0 && places < BSV_EARLIER_PLACES; i--) {
+        const AVIndexEntry *e = avformat_index_get_entry((AVStream *) st, i);
+        // From there on, everything is read anyway.
+        if (!e || e->pos < 0 || e->pos >= upto)
+            continue;
+        // The keyframe before the line in the file, which is not always the last one before
+        // it in time: a line that begins with a keyframe may lie just before it.
+        int64_t at = av_rescale_q(e->timestamp, st->time_base, by->time_base);
+        const AVIndexEntry *key = NULL;
+        int k = index_upto(by, at) - 1;
+        for (; k >= 0; k--) {
+            key = avformat_index_get_entry((AVStream *) by, k);
+            if (key && key->pos >= 0 && key->pos <= e->pos)
+                break;
+            key = NULL;
+        }
+        // The line lies somewhere in the stretch the index has it in: the reading need go
+        // no further than the next place the index knows of. A picture's time says nothing
+        // of that: pictures lie in the file in the order they are decoded in.
+        int64_t stop = index_after(st, i, e->pos, upto);
+        stop = index_after(by, k, e->pos, stop);
+        place[places].line = e->timestamp;
+        place[places].from = key ? key->timestamp : at;
+        place[places++].stop = stop;
+        upto = key ? key->pos : e->pos;
+    }
+    if (!places)
+        return false;
+
+    // Only this track is read there, and the picture: the seek goes by it.
+    for (unsigned i = 0; i < s->fmt->nb_streams; i++)
+        s->fmt->streams[i]->discard = s->fmt->streams[i] == st || s->fmt->streams[i] == by ? AVDISCARD_DEFAULT : AVDISCARD_ALL;
+    int first = s->held_len;
+    for (int p = places - 1; p >= 0; p--) {
+        int64_t from = place[p].from;
+        if (stream_result(s, avformat_seek_file(s->fmt, by->index, INT64_MIN, from, from, 0)) < 0)
+            break;
+        bool failed = false;
+        for (int read = 0; read < BSV_EARLIER_PACKETS; read++) {
+            AVPacket *pkt = av_packet_alloc();
+            if (!pkt || stream_result(s, av_read_frame(s->fmt, pkt)) < 0) {
+                av_packet_free(&pkt);
+                failed = true;
+                break;
+            }
+            // As far as the line gone back for and those that begin with it (the layers of
+            // a sign lie one after another), and never into what is read after this.
+            bool done = pkt->pos >= place[p].stop;
+            if (!done && pkt->stream_index == st->index && pkt->pts != AV_NOPTS_VALUE) {
+                done = pkt->pts > place[p].line;
+                // Every line met on the way is kept, one that is over as well: it is not
+                // drawn, and with the subtitles set to come later than the film has them
+                // (a delay) it may not be over on screen. One that begins after the place
+                // asked for is not to be had here: it is read in its turn.
+                if (pkt->pts <= ts && keep_line(s, first, pkt, ts))
+                    pkt = NULL;
+            }
+            av_packet_free(&pkt);
+            if (done)
+                break;
+        }
+        // Called off, or the file cannot be read there: the seek made next says which.
+        if (failed)
+            break;
+    }
+    return true;
+}
+
+// A seek lands on a keyframe and the file is read on from there. A line of the subtitles
+// that began before that keyframe lies before it in the file, and is never read: the film
+// went on without it until the next line began, however long it was to stay (a song, a sign
+// that stands for a whole scene, a line seeked into the middle of). The lines of the text
+// tracks being played that began before the landing place are gone back for, the latest of
+// them (see lines_of), and handed out first.
+//
+// For Matroska alone, where this was met and where it can be done: its index says where
+// the lines of a track lie, and nothing a packet says there is said once only (see
+// look_back for where that is not so). An MP4 seeks each track to its own place and brings
+// such a line itself. Picture subtitles are left as they are: theirs come in parts that
+// lean on each other.
+//
+// Not for a film that is being sent from another machine: the part gone back to may not
+// have come yet, and a read there waits until it has, with the film standing still.
+static void lines_before(bsv_source *s)
+{
+    s->earlier = false;
+    const AVStream *by = s->video;
+    const AVStream *track[2] = { s->subtitle, s->subtitle2 != s->subtitle ? s->subtitle2 : NULL };
+    if (!by || by->discard >= AVDISCARD_ALL || !s->fmt->pb || s->stop)
+        return;
+    int64_t landed = avio_tell(s->fmt->pb);
+    bool moved = false;
+    for (int i = 0; i < 2 && landed > 0; i++) {
+        if (!track[i] || !is_text(track[i]))
+            continue;
+        moved |= lines_of(s, track[i], av_rescale_q(s->look_ts, by->time_base, track[i]->time_base), landed);
+    }
+    if (!moved)
+        return;
+    choose_streams(s);
+    // Back to where the seek went. If that fails now, the read that comes to it says so,
+    // after the lines found.
+    int ret = stream_result(s, avformat_seek_file(s->fmt, by->index, INT64_MIN, s->look_ts, s->look_ts, 0));
+    if (ret < 0)
+        s->held_error = ret;
+}
+
 int bsv_source_read(bsv_source *s, struct bsv_packet *out)
 {
     AVPacket *pkt = NULL;
     const AVStream *st = NULL;
+    if (s->earlier)
+        lines_before(s);
     if (s->look)
         look_back(s);
     // What the look after a seek has read comes first. A stream that was turned off since is
@@ -786,6 +985,7 @@ int bsv_source_seek(bsv_source *s, double seconds)
         return AVERROR(EINVAL);
     drop_held(s);
     s->look = false;
+    s->earlier = false;
     int64_t ts = llround((seconds + s->origin) / av_q2d(st->time_base));
     int ret = stream_result(s, avformat_seek_file(s->fmt, st->index, INT64_MIN, ts, ts, 0));
     if (ret < 0)
@@ -795,6 +995,7 @@ int bsv_source_seek(bsv_source *s, double seconds)
     // before they are is lost to the ones chosen after.
     s->look = s->video && av_match_name("mov", s->fmt->iformat->name);
     s->look_ts = ts;
+    s->earlier = s->video && av_match_name("matroska", s->fmt->iformat->name);
     return ret;
 }
 
