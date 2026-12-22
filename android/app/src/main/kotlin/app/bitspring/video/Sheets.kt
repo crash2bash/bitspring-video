@@ -116,8 +116,46 @@ fun ColumnScope.SubtitleSheet(model: Model) {
             model.sheet = Sheet.None
         }
     }
+    // A second track of text at the top, for two languages at once: a list of its own.
+    val second = secondTracks(state)
+    val top = state.subtitleTracks.firstOrNull { it.id == state.secondSubtitleTrack }
+    val also = Choice(
+        L("Also at the top", "Ещё сверху"),
+        mark = if (top == null) L("off", "выкл") else trackName(top, state.subtitleTracks.indexOf(top)),
+    ) { model.sheet = Sheet.SecondSubtitles }
+    val choices = listOf(off) + tracks + if (second.isEmpty() && top == null) emptyList() else listOf(also)
     val at = state.subtitleTracks.indexOfFirst { it.id == state.subtitleTrack }
-    Choices(L("Subtitles", "Субтитры"), listOf(off) + tracks, at + 1)
+    // Back out of the second track's list is back on the line that led to it.
+    Choices(L("Subtitles", "Субтитры"), choices, if (model.leftSheet == Sheet.SecondSubtitles) choices.lastIndex else at + 1)
+}
+
+/** A track's name as the lists say it: its title, else its language, else its number. */
+private fun trackName(track: PlayerState.Track, index: Int): String =
+    track.title.ifEmpty { track.language.takeIf { it.isNotEmpty() }?.let(Words::language) ?: L("Track ${index + 1}", "Дорожка ${index + 1}") }
+
+/** The tracks that can be shown at the top: text, other than the one at the bottom. */
+private fun secondTracks(state: PlayerState): List<PlayerState.Track> =
+    state.subtitleTracks.filter { !it.pictures && it.id != state.subtitleTrack }
+
+@Composable
+fun ColumnScope.SecondSubtitleSheet(model: Model) {
+    val state = model.state
+    val off = Choice(L("Off", "Выключены"), mark = now.takeIf { state.secondSubtitleTrack == null }) {
+        model.send("second-subtitle-track off")
+        model.sheet = Sheet.None
+    }
+    val second = secondTracks(state)
+    val tracks = second.map { track ->
+        Choice(
+            title = trackName(track, state.subtitleTracks.indexOf(track)),
+            note = track.language.takeIf { it.isNotEmpty() && track.title.isNotEmpty() }?.let(Words::language),
+            mark = now.takeIf { track.id == state.secondSubtitleTrack },
+        ) {
+            model.send("second-subtitle-track ${track.id}")
+            model.sheet = Sheet.None
+        }
+    }
+    Choices(L("Also at the top", "Ещё сверху"), listOf(off) + tracks, second.indexOfFirst { it.id == state.secondSubtitleTrack } + 1)
 }
 
 @Composable
@@ -165,6 +203,82 @@ fun ColumnScope.QueueSheet(model: Model) {
         }
     }
     Choices(L("List", "Список"), choices, state.queueAt ?: 0)
+}
+
+// ---- The sleep timer -------------------------------------------------------------------------
+
+/** What the sleep timer is about to do, in a line. */
+fun sleepNote(sleep: PlayerState.Sleep): String {
+    if (sleep.kind == "end") return L("Pauses when this one ends", "Пауза, когда это закончится")
+    val minutes = kotlin.math.ceil(sleep.left / 60).toInt().coerceAtLeast(1)
+    return L("Pauses in $minutes min", "Пауза через $minutes мин")
+}
+
+/** The minutes the sleep timer is offered for: the same as on the Mac. */
+private val sleepMinutes = listOf(15, 30, 60, 90)
+
+@Composable
+fun ColumnScope.SleepSheet(model: Model) {
+    val sleep = model.state.sleep
+    fun set(asked: String) {
+        model.send("sleep $asked")
+        model.sheet = Sheet.None
+    }
+    val choices = buildList {
+        add(Choice(L("After this one", "После этого файла"), mark = now.takeIf { sleep?.kind == "end" }) { set("end") })
+        for (minutes in sleepMinutes) {
+            add(Choice(L("In $minutes min", "Через $minutes мин")) { set("$minutes") })
+        }
+        if (sleep != null) {
+            add(Choice(L("Turn off", "Выключить"), note = sleepNote(sleep)) { set("off") })
+        }
+    }
+    Choices(L("Sleep timer", "Таймер сна"), choices, 0)
+}
+
+// ---- The picture's shape ---------------------------------------------------------------------
+
+/** The shapes a picture can be shown at or cut down to, width over height: the same as on the Mac. */
+private val shapes = listOf(16.0 / 9, 4.0 / 3, 2.39, 1.85)
+
+private fun shapeName(shape: Double): String = when (shape) {
+    16.0 / 9 -> "16:9"
+    4.0 / 3 -> "4:3"
+    else -> Words.trimmed(shape) + ":1"
+}
+
+/** Which of [shapes] is asked for now, by its place in the list; -1 for none of them. */
+private fun shapeAt(asked: Double): Int = shapes.indexOfFirst { kotlin.math.abs(it - asked) < 0.005 }
+
+@Composable
+fun ColumnScope.PictureSheet(model: Model) {
+    val picture = model.state.picture
+    Line(L("Picture", "Картинка"), Type.title, Modifier.padding(horizontal = 14.dp))
+    Spacer(Modifier.height(14.dp))
+    val first = remember { FocusRequester() }
+    // One step on from "its own" is the first shape, and one on from the last is "its own" again.
+    fun stepped(at: Int, by: Int): Double = shapes.getOrNull((at + 1 + by).mod(shapes.size + 1) - 1) ?: 0.0
+    fun number(value: Double) = "%.4f".format(Locale.ROOT, value)
+    val shown = shapeAt(picture.shape)
+    SettingRow(
+        L("Shape", "Форма"),
+        shapes.getOrNull(shown)?.let(::shapeName) ?: L("as made", "как снято"),
+        Modifier.focusRequester(first),
+        step = { by -> model.send("picture-shape ${number(stepped(shown, by))}") },
+    ) { model.send("picture-shape ${number(stepped(shown, 1))}") }
+    val cut = shapeAt(picture.cut)
+    SettingRow(
+        L("Cut away bars", "Обрезать полосы"),
+        shapes.getOrNull(cut)?.let { L("to ${shapeName(it)}", "до ${shapeName(it)}") } ?: L("none", "нет"),
+        note = L("For a film with black bars inside its picture", "Для фильма с чёрными полосами внутри кадра"),
+        step = { by -> model.send("picture-cut ${number(stepped(cut, by))}") },
+    ) { model.send("picture-cut ${number(stepped(cut, 1))}") }
+    SettingRow(
+        L("Fill the screen", "Заполнить экран"),
+        if (picture.fill) L("on", "вкл") else L("off", "выкл"),
+        note = L("What does not fit is cut away", "Что не помещается, обрезается"),
+    ) { model.send("picture-fill ${if (picture.fill) 0 else 1}") }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 }
 
 // ---- The signal ------------------------------------------------------------------------------
@@ -420,12 +534,33 @@ fun ColumnScope.SettingsSheet(model: Model) {
     Line(L("Settings", "Настройки"), Type.title, Modifier.padding(horizontal = 14.dp))
     Spacer(Modifier.height(14.dp))
     val first = remember { FocusRequester() }
+    val picture = remember { FocusRequester() }
+    val state = model.state
     LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
+        // Two that hold for this evening and not for good, each with a panel of its own.
+        item {
+            ListRow(
+                L("Sleep timer", "Таймер сна"),
+                { model.sheet = Sheet.Sleep },
+                Modifier.focusRequester(first),
+                mark = state.sleep?.let(::sleepNote) ?: off,
+                opens = true,
+            )
+        }
+        item {
+            val changed = state.picture != PlayerState.Picture()
+            ListRow(
+                L("Picture", "Картинка"),
+                { model.sheet = Sheet.Picture },
+                Modifier.focusRequester(picture),
+                mark = if (changed) L("changed", "изменена") else L("as made", "как снято"),
+                opens = true,
+            )
+        }
         item {
             SettingRow(
                 L("Dolby sound undecoded", "Звук Dolby без декодирования"),
                 said(settings.soundPassOn),
-                Modifier.focusRequester(first),
                 note = L("The television decodes it: keeps Atmos", "Декодирует телевизор: сохраняет Atmos"),
             ) { flip("soundPassOn", settings.soundPassOn) }
         }
@@ -505,5 +640,6 @@ fun ColumnScope.SettingsSheet(model: Model) {
             ) { model.send("set skipSegments $next") }
         }
     }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    // Back out of the picture's panel is back on the line that led to it.
+    LaunchedEffect(Unit) { runCatching { (if (model.leftSheet == Sheet.Picture) picture else first).requestFocus() } }
 }

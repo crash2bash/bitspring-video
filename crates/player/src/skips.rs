@@ -1017,6 +1017,7 @@ mod tests {
             width: 1920,
             height: 1080,
             pixel_aspect: 1.0,
+            rotation: 0,
             bit_depth: 8,
             fps: 24.0,
             duration: 1420.0,

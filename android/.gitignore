@@ -4,3 +4,7 @@ app/build/
 local.properties
 # The player's core, built by scripts/android/build-core.sh.
 app/src/main/jniLibs/
+# Where the key a release is signed with is, and its passwords: the person's own.
+keystore.properties
+*.jks
+*.keystore

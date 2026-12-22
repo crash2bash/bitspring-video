@@ -160,6 +160,8 @@ pub struct MediaInfo {
     pub height: u32,
     /// How wide one pixel is shown against its height: 1 for square pixels.
     pub pixel_aspect: f64,
+    /// How far the picture is to be turned, clockwise, to stand upright: 0, 90, 180 or 270.
+    pub rotation: u32,
     pub bit_depth: u32,
     pub fps: f64,
     /// Seconds, 0 when the container does not say.
@@ -209,6 +211,7 @@ impl MediaInfo {
             } else {
                 1.0
             },
+            rotation: c.rotation.rem_euclid(360) as u32,
             bit_depth: c.bit_depth.max(0) as u32,
             fps: c.fps,
             duration: c.duration,

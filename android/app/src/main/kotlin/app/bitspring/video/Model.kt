@@ -9,7 +9,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The panel open at the right of the player, one at a time. */
-enum class Sheet { None, Sound, Subtitles, Chapters, Speed, Queue, Signal, Settings }
+enum class Sheet {
+    None, Sound, Subtitles, SecondSubtitles, Chapters, Speed, Queue, Signal, Settings, Sleep, Picture;
+
+    /**
+     * The panel this one is opened from, and where the back key leads out of it; itself for
+     * one opened by a word under the line of time.
+     */
+    val opener: Sheet
+        get() = when (this) {
+            SecondSubtitles -> Subtitles
+            Sleep, Picture -> Settings
+            else -> this
+        }
+}
 
 /**
  * What the interface knows: the core's state as last read, and what of its own is showing.
@@ -86,6 +99,9 @@ class Model(
     var controls by mutableStateOf(false)
     var sheet by mutableStateOf(Sheet.None)
 
+    /** The panel just come back out of, into the one it was opened from: the remote is put on the line that led there. */
+    var leftSheet by mutableStateOf(Sheet.None)
+
     /** When the remote was last used, on the system's clock: the bar goes away a while after. */
     var touchedAt by mutableStateOf(0L)
 
@@ -100,13 +116,29 @@ class Model(
     }
 
     /**
-     * Why a film on a computer was not opened, for the screen where films are chosen: said
-     * by the interface, since the core was never asked. Gone at the next attempt.
+     * Why a film was not opened (one on a computer, one another application handed over):
+     * said by the interface, since the core was never asked. Gone at the next attempt.
      */
     var notice by mutableStateOf<String?>(null)
         private set
 
+    /** Something the person is to be told; null takes it back. */
+    fun say(text: String?) {
+        notice = text
+    }
+
+    /**
+     * How many times a film has been asked for, here or by another application: an answer
+     * that comes late, about a film asked for before the last one, is not acted on.
+     */
+    var asked = 0
+        private set
+
+    /** A film is being asked for: its number, to know afterwards whether it is still the last. */
+    fun asking(): Int = ++asked
+
     fun play(path: String) {
+        asking()
         notice = null
         if (path.startsWith("http://")) {
             playAgain(path)
@@ -120,6 +152,7 @@ class Model(
 
     /** Play a film of [computer]'s, [path] as its listing gave it. */
     fun playShared(computer: Computers.Found, path: String) {
+        asking()
         notice = null
         scope.launch { open(computer, path) }
     }

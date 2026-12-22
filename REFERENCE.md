@@ -371,7 +371,13 @@ no frames in between, no picture controls and no tone mapping of our own on this
 FFmpeg still reads the file, so Matroska carries Dolby Vision here as it does on the Mac.
 Subtitles are drawn by the same libass code into a see-through window above the picture.
 A decoder of the device's that takes packets and gives no picture, or fails before its
-first, is replaced by the system's software one, from the same packets.
+first, is replaced by the system's software one, from the same packets. It counts as giving
+none when three seconds after its first packet it has still shown nothing and has either
+taken twenty-four packets or refused, for those three seconds, to take another (the player
+never has more than a few waiting, so a decoder that stops taking them is never offered
+twenty-four). A picture filmed lying on its side, as by a telephone held upright, is stood
+up by the device as it shows it; the frames made for the lists are not turned yet, and
+such a film's SDR is not raised to HDR, since that drawing would show it lying.
 
 Sound there goes out through the system's own AudioTrack, two ways. Decoded by FFmpeg, as on
 the other systems, with everything the player does to sound (evening out, night sound, clear
@@ -414,9 +420,46 @@ of the range in violet, and says so in words). Violet is for what the device has
 first: an HDR picture for a television that takes none, a Dolby Vision one that can only be
 shown as the plain HDR underneath. With the bar away, left and right move through the film and
 the middle key pauses; the button that skips an opening or the credits takes the middle key
-while it shows. English and Russian, by the system's language. Not there yet on the
-television: the sleep timer, a second subtitle track, the picture's shape, and the note that
-offers a film's beginning when it is picked up where it was left.
+while it shows. The words under the line of time each say beside them what they are set to
+(the sound's language, the speed) when there is room for all of that, and stand alone when
+there is not. One press of back is one step: out of a panel into the one it was opened from,
+then the bar away, then out of the film.
+
+Settings lead to two further panels. The sleep timer pauses after the film playing or in 15,
+30, 60 or 90 minutes, and the heading over the film says which while it runs. The picture's
+panel sets its shape (as made, 16:9, 4:3, 2.39:1, 1.85:1), cuts away bars that are inside the
+picture, and fills the screen with what is left. The device draws the picture, not the
+player, so all three are done by where the picture's window is laid: it is made larger than
+the screen, and centred, wherever part of the picture is to fall outside it. What is cut
+away and still lies on the screen is covered in black by the window the subtitles are drawn
+in, under them, so that lines put into the bars are still read; and subtitles are placed by
+the part that is seen, their letters as wide as that part makes them and not squeezed to
+the whole picture's shape. The subtitles' panel offers a second track, drawn at the top. When a film is picked up where it was left, or an opening was skipped by itself, a
+note at the lower left says so for ten seconds, with a word beside it that undoes it ("From
+the start", "Watch it"); up on the remote reaches the word, and the middle key stays with
+pausing, so a film is not sent to its beginning by the key pressed to pause it. A note or
+the skip button coming or going does not move the remote from where the person put it. The
+screen is kept awake while a film plays and no longer: paused, ended, or stopped by the sleep
+timer, it is the system's to darken, and a film whose screen went comes back at the very
+place it was, paused if it was; one that had ended is not opened again. English and
+Russian, by the system's language.
+
+A film can be handed over by another application ("open with" in a file manager), as a
+`file:` address or as the `content:` one most of them give. Such an address names no file,
+and the player plays files, a film's folder being where its other episodes and its subtitles
+are found. So the file behind the address is looked for three ways (what the system's files
+application writes into the address, what the list of media answers, and the name the system
+itself keeps for the file once the address is opened), and whatever comes of that is taken
+only as a hint: the film played is a file that is there and can be read, under the storage
+films are kept in, never under an application's own folders, and as large as the one the
+address opens (an address that cannot be opened is taken only by the path written in it).
+The other application is asked apart from the thread the interface is drawn on, so one
+slow to answer does not hold the player up, and its answer is dropped if another film was
+asked for meanwhile, there or here. A film with no such file behind it (kept in another
+application's own storage, or brought from a network by a file manager) is not played, and
+the person is told why: where films are chosen, or over the film that is playing. Reading through the address alone was tried and left out:
+the system refuses a file opened that way to be opened again by its number, and the core
+opens a film more than once.
 
 While a film plays the television is asked to refresh in step with it: for a film of 23.976
 pictures a second, a mode of the same size at 23.976 Hz (or a whole multiple), and the
@@ -440,9 +483,25 @@ emulator takes no stream undecoded, so of that road only the refusal has been se
 5.1 Dolby Digital Plus it said no, and the sound was decoded and folded down to two channels.
 The interface was driven there with the remote's keys from end to end: both lists, a film
 opened from a folder, every panel, a setting stepped, the skip button, back to the lists.
-Not yet built: pictures decoded in software, TrueHD and DTS handed on,
-files handed over by another application as a `content:` address. Not yet seen on a real device: plain HDR10, Dolby Vision profiles 5 and 7, a stream
-with Atmos, a television's own Android (only a box into a television so far). The emulator's decoders take neither 10-bit video nor HDR.
+Seen there since: the sleep timer pausing a film a minute after it was set, one run out with
+no film open leaving the next film alone, "after this one" keeping the next episode from
+starting where the credits would have been skipped into it, and the screen held awake only
+while the film played; a paused film still paused after the screen was taken away and given
+back at the same second, twice over; a picture cut narrower than the screen with its sides
+covered, and one cut to 2.39:1 with its subtitles in the bar over the cover, their letters
+of the same shape as with nothing cut; two subtitle tracks at once, one at each edge; each
+shape, cut and fill of the picture, read from the bounds of the window it was drawn in; a
+clip marked as filmed on its side standing upright in a window of its own shape; the note
+of a film picked up, and its word taking the film to its start; a film handed over by
+address in each of the three ways, and one with no file behind it refused in words; the
+emulator's own H.264 decoder, which takes packets and gives no picture, replaced by the
+software one after three seconds; and the build that is given out (made smaller by R8)
+playing with sound through every panel.
+Not yet built: pictures decoded in software, TrueHD and DTS handed on, a film read through
+a `content:` address with no file behind it. Not yet seen on a real device: anything in the
+paragraph above, plain HDR10, Dolby Vision profiles 5 and 7, a stream with Atmos, a
+television's own Android (only a box into a television so far). The emulator's decoders
+take neither 10-bit video nor HDR.
 
 ## Films from the computer, on the television
 
@@ -676,6 +735,22 @@ sum written in the script, and builds them as static libraries for 64-bit and 32
 encoders. Everything is kept under `target/android`, or under `$BSV_ANDROID_HOME` when that is
 set; the folder can be moved afterwards, or its disk renamed, as the libraries are read as
 lying where they are found. The application is built for Android 9 and later.
+
+```
+BSV_MARKETING_VERSION=1.2 scripts/android/release.sh   # the build that is given out
+scripts/android/release.sh --test                      # the same build, for trying
+```
+
+The build that is given out is one `.apk` for both kinds of processor, made smaller (R8
+drops what is not used, keeping by name the two classes the core calls into), under the
+version named and a number the system compares builds by (1.2.3 is 10203, or
+`BSV_ANDROID_VERSION_CODE`). It is signed with a key that is not in the repository:
+`android/keystore.properties` says where it lies, and the top of the script says how such a
+key is made. A build signed with another key does not install over one already on a device,
+so the key is made once and kept. The script refuses a tree with changes that are not
+committed and a version already built, checks the signature and that both cores are inside,
+and leaves the file in `target/release-android` with its SHA-256. `--test` asks for none of
+that, signs with the debugging key when there is no other, and is not for giving out.
 
 `scripts/android/try.sh <file on the device>` builds, installs on whatever `adb` sees, plays
 the file and prints what the player logged (`adb logcat -s BitSpringVideo`).

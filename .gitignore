@@ -8,3 +8,7 @@
 # The Windows application's build output
 /windows/**/bin/
 /windows/**/obj/
+
+# A signing key is never the repository's (scripts/android/release.sh)
+*.jks
+*.keystore

@@ -115,6 +115,7 @@ pub struct bsv_media_info {
     pub dv_bl_compatibility: c_int,
     pub dv_el_present: c_int,
     pub pixel_aspect: c_double,
+    pub rotation: c_int,
 }
 
 #[repr(C)]

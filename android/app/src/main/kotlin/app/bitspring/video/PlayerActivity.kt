@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.view.Display
 import android.view.Gravity
 import android.view.Surface
@@ -18,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.ComposeView
 import kotlinx.coroutines.delay
 import java.io.File
+import kotlin.concurrent.thread
 
 /**
  * The player's one screen.
@@ -35,14 +37,19 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var overlay: SurfaceView
     private lateinit var model: Model
 
+    /** Stops the asking after the film behind an address, when another is handed over or the player goes. */
+    private var asking: CancellationSignal? = null
+
     private var videoSurface: Surface? = null
     private var overlaySurface: Surface? = null
     private var overlayWidth = 0
     private var overlayHeight = 0
     /** The core has the windows. */
     private var given = false
-    /** Width over height of the picture the video window is laid out for. */
-    private var shape = 0f
+    /** What the video window was last laid out for: the picture's shape, what was asked of it, and the screen. */
+    private var laidOut: Any? = null
+    /** The screen is kept from going dark: a film is playing. */
+    private var awake = false
     /** What was last written to the log about what is playing. */
     private var said = ""
     /** The display mode asked of the system for the film playing; 0: whichever it likes. */
@@ -50,7 +57,6 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         video = SurfaceView(this)
@@ -132,6 +138,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        asking?.cancel()
         takeWindows()
         Core.destroy(host)
         host = 0
@@ -139,7 +146,9 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
-     * Play the file the system hands over ("open with": a `file:` address).
+     * Play the file the system hands over ("open with"): a `file:` address, or the `content:`
+     * one most file managers give, which is played as the file it stands for ([Handed]).
+     * Where there is no such file the person is told, where films are chosen.
      *
      * Any application on the device can send this activity an intent, so nothing in one is
      * trusted beyond that: it may name a file to play, and no more. The two extras below are
@@ -153,9 +162,49 @@ class PlayerActivity : ComponentActivity() {
         if (debugging) {
             intent.getStringExtra("command")?.let { Core.command(host, it) }
         }
-        val path = intent.getStringExtra("path")?.takeIf { debugging }
-            ?: intent.data?.takeIf { it.scheme == "file" }?.path
-            ?: return
+        val address = intent.data
+        val path = intent.getStringExtra("path")?.takeIf { debugging } ?: address?.takeIf { it.scheme == "file" }?.path
+        if (path == null && address?.scheme != "content") return
+        // Whatever was being found out about an earlier address is no longer wanted, and
+        // what was said of one that could not be played is taken back.
+        asking?.cancel()
+        asking = null
+        model.say(null)
+        val mine = model.asking()
+        if (path != null) {
+            play(path)
+            return
+        }
+        val content = address ?: return
+        // (`--ez door true`, in a build for debugging, has the file found by the last of
+        // the three ways alone, which no address on an emulator comes down to.)
+        val doorOnly = debugging && intent.getBooleanExtra("door", false)
+        // The application that sent the address is asked what is behind it, and may take
+        // its time over the answer, or never give one: asked apart from the thread the
+        // interface is drawn on, stopped when it is no longer wanted, and listened to only if
+        // no other film was asked for since, here or by another application.
+        val stop = CancellationSignal().also { asking = it }
+        val resolver = applicationContext
+        thread(name = "handed over", isDaemon = true) {
+            val file = Handed.file(resolver, content, doorOnly, stop)
+            runOnUiThread {
+                if (asking === stop) asking = null
+                if (mine != model.asked || host == 0L) return@runOnUiThread
+                if (file != null) {
+                    play(file.path)
+                } else {
+                    model.say(
+                        L(
+                            "That film is kept where only the application that sent it can read it. Open it here, from the folder it is in.",
+                            "Этот фильм лежит там, где его может прочитать только приложение, которое его прислало. Откройте его здесь, из папки, где он лежит.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun play(path: String) {
         // The core reads a line as a path: a name with a line break in it would be several.
         if (path.contains('\n') || path.contains('\r')) return
         Core.command(host, "open $path")
@@ -214,7 +263,15 @@ class PlayerActivity : ComponentActivity() {
         if (host == 0L) return
         model.refresh()
         val state = model.state
-        state.video?.let { if (it.width > 0 && it.height > 0) fit(it.width.toFloat() / it.height) }
+        state.video?.takeIf { it.width > 0 && it.height > 0 }?.let { fit(it.shape, state.picture) }
+        // The screen stays awake for a film that is playing, and is the system's to darken
+        // otherwise: paused, ended, or with nothing open, as when the sleep timer has run out.
+        val playing = state.file != null && !state.paused && !state.ended
+        if (playing != awake) {
+            awake = playing
+            if (playing) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         matchRefresh(state.video?.fps?.takeIf { state.file != null })
         // A line in the log whenever what is playing changes: once a second while a film
         // plays, which is how the player is followed from a computer (`adb logcat`).
@@ -265,21 +322,54 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
-     * Give the picture's window the picture's shape, as large as the screen allows: the
-     * decoder fills whatever window it is given, so the shape has to be the window's.
+     * Give the picture's window its place: the decoder fills whatever window it is given, so
+     * the picture's shape has to be the window's, and what is cut away of the picture is
+     * the part of the window that lies off the screen ([windowFor]).
      */
-    private fun fit(wanted: Float) {
-        if (kotlin.math.abs(wanted - shape) < 0.001f || frame.width == 0 || frame.height == 0) return
-        shape = wanted
-        val screen = frame.width.toFloat() / frame.height
+    private fun fit(shape: Double, asked: PlayerState.Picture) {
+        if (frame.width == 0 || frame.height == 0) return
+        val now = listOf(shape, asked, frame.width, frame.height)
+        if (now == laidOut) return
+        laidOut = now
+        val (width, height) = windowFor(shape, asked, frame.width, frame.height)
         val params = video.layoutParams as FrameLayout.LayoutParams
-        if (wanted >= screen) {
-            params.width = frame.width
-            params.height = (frame.width / wanted).toInt()
-        } else {
-            params.height = frame.height
-            params.width = (frame.height * wanted).toInt()
-        }
+        params.width = width
+        params.height = height
         video.layoutParams = params
     }
+}
+
+/**
+ * How large the picture's window is on a screen of [screenWidth] by [screenHeight], for a
+ * picture of [own] shape (width over height) and what was [asked] of it. The same reckoning
+ * as the renderer's on the other systems (`place_picture`): the shape asked for, or the
+ * picture's own; cut down to a shape; and, to fill the screen, cut at the sides or at the top
+ * and bottom. There the renderer draws a part of the picture; here the decoder always draws
+ * all of it, so the window is made as much larger than the part that shows as the picture is,
+ * and stands in the middle of the screen with the rest off its edges. (What is cut away and
+ * still lies on the screen is covered by the core, in the subtitles' window above this one.)
+ */
+fun windowFor(own: Double, asked: PlayerState.Picture, screenWidth: Int, screenHeight: Int): Pair<Int, Int> {
+    val screen = screenWidth.toDouble() / screenHeight
+    var shape = if (asked.shape > 0) asked.shape else own
+    // The share of the picture's width and of its height that is kept.
+    var across = 1.0
+    var down = 1.0
+    if (asked.cut > 0 && kotlin.math.abs(asked.cut - shape) > 0.01) {
+        if (asked.cut > shape) down = shape / asked.cut else across = asked.cut / shape
+        shape = asked.cut
+    }
+    if (asked.fill && kotlin.math.abs(screen - shape) > 0.001) {
+        if (shape > screen) across *= screen / shape else down *= shape / screen
+        shape = screen
+    }
+    // What is kept, as large as the screen allows.
+    val width = if (shape >= screen) screenWidth.toDouble() else screenHeight * shape
+    val height = if (shape >= screen) screenWidth / shape else screenHeight.toDouble()
+    // A window is not asked for at more than four screens either way, whatever was asked.
+    val most = 4.0
+    return Pair(
+        (width / across).coerceAtMost(screenWidth * most).toInt().coerceAtLeast(1),
+        (height / down).coerceAtMost(screenHeight * most).toInt().coerceAtLeast(1),
+    )
 }

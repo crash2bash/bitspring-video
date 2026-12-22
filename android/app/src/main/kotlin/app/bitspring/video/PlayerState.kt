@@ -15,6 +15,8 @@ data class PlayerState(
     val paused: Boolean = false,
     val ended: Boolean = false,
     val waiting: Boolean = false,
+    /** Where the film was picked up from, for the first seconds after it was. */
+    val resumedFrom: Double? = null,
     val speed: Double = 1.0,
     val muted: Boolean = false,
     val video: Video? = null,
@@ -24,9 +26,15 @@ data class PlayerState(
     val subtitleTracks: List<Track> = emptyList(),
     val audioTrack: Int? = null,
     val subtitleTrack: Int? = null,
+    /** The track of text shown at the top as well. */
+    val secondSubtitleTrack: Int? = null,
     val chapters: List<Chapter> = emptyList(),
     val chapter: Int? = null,
     val skip: Skip? = null,
+    /** What was just skipped by itself ("opening", "credits"), while there is a way back to it. */
+    val skipped: String? = null,
+    val sleep: Sleep? = null,
+    val picture: Picture = Picture(),
     val display: Display = Display(),
     val settings: Settings = Settings(),
     val queue: List<QueueItem> = emptyList(),
@@ -37,6 +45,10 @@ data class PlayerState(
         val codec: String,
         val width: Int,
         val height: Int,
+        /** How wide one of its pixels is shown against its height: 1 for square ones. */
+        val pixelAspect: Double,
+        /** How far the picture is turned, clockwise, to stand upright: 0, 90, 180 or 270. */
+        val rotation: Int,
         val bitDepth: Int,
         val fps: Double,
         /** "SDR", "PQ" or "HLG". */
@@ -47,7 +59,11 @@ data class PlayerState(
         /** "8.1", when the file is Dolby Vision. */
         val dolbyVision: String?,
         val hardware: Boolean,
-    )
+    ) {
+        /** Width against height as the picture stands on the screen: its pixels' shape and its turning counted. */
+        val shape: Double
+            get() = (width * pixelAspect / height).let { if (rotation % 180 != 0) 1 / it else it }
+    }
 
     data class Signal(
         val dolbyVision: Boolean,
@@ -86,6 +102,16 @@ data class PlayerState(
 
     /** An opening or the credits playing now: [action] is "skip" or "next". */
     data class Skip(val kind: String, val action: String, val left: Double)
+
+    /** The sleep timer while it runs: [kind] is "end" (after this file) or "time", [left] in seconds. */
+    data class Sleep(val kind: String, val left: Double)
+
+    /**
+     * The picture's place on the screen, as asked for: the shape it is shown at ([shape], width
+     * over height, 0 for its own), the shape it is cut down to ([cut], 0 for none), and whether
+     * it fills the screen with what does not fit cut away.
+     */
+    data class Picture(val shape: Double = 0.0, val cut: Double = 0.0, val fill: Boolean = false)
 
     data class Display(
         val name: String = "",
@@ -163,6 +189,7 @@ data class PlayerState(
                 paused = s.optBoolean("paused"),
                 ended = s.optBoolean("ended"),
                 waiting = s.optBoolean("waiting"),
+                resumedFrom = s.number("resumedFrom"),
                 speed = s.optDouble("speed", 1.0),
                 muted = s.optBoolean("muted"),
                 video = s.optJSONObject("video")?.let {
@@ -170,6 +197,8 @@ data class PlayerState(
                         codec = it.optString("codec"),
                         width = it.optInt("width"),
                         height = it.optInt("height"),
+                        pixelAspect = it.optDouble("pixelAspect", 1.0).takeIf { a -> a.isFinite() && a > 0 } ?: 1.0,
+                        rotation = it.optInt("rotation"),
                         bitDepth = it.optInt("bitDepth"),
                         fps = it.optDouble("fps", 0.0),
                         transfer = it.optString("transfer"),
@@ -205,11 +234,17 @@ data class PlayerState(
                 subtitleTracks = s.optJSONArray("subtitleTracks").each(::track),
                 audioTrack = s.whole("audioTrack"),
                 subtitleTrack = s.whole("subtitleTrack"),
+                secondSubtitleTrack = s.whole("secondSubtitleTrack"),
                 chapters = s.optJSONArray("chapters").each { Chapter(it.optDouble("start", 0.0), it.optString("title")) },
                 chapter = s.whole("chapter"),
                 skip = s.optJSONObject("skip")?.let {
                     Skip(it.optString("kind"), it.optString("action"), it.optDouble("left", 0.0))
                 },
+                skipped = s.text("skipped"),
+                sleep = s.optJSONObject("sleep")?.let { Sleep(it.optString("kind"), it.optDouble("left", 0.0)) },
+                picture = s.optJSONObject("picture")?.let {
+                    Picture(it.optDouble("shape", 0.0), it.optDouble("cut", 0.0), it.optBoolean("fill"))
+                } ?: Picture(),
                 display = s.optJSONObject("display")?.let {
                     Display(
                         name = it.optString("name"),

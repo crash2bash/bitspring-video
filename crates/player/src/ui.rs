@@ -479,6 +479,11 @@ struct VideoState {
     codec: String,
     width: u32,
     height: u32,
+    /// How wide one pixel is shown against its height: 1 for square pixels. An interface
+    /// that lays the picture's window out itself (the television's) needs it.
+    pixel_aspect: f64,
+    /// How far the picture is turned, clockwise, to stand upright: 0, 90, 180 or 270.
+    rotation: u32,
     bit_depth: u32,
     fps: f64,
     primaries: &'static str,
@@ -758,6 +763,8 @@ impl State {
             codec: info.codec.clone(),
             width: info.width,
             height: info.height,
+            pixel_aspect: info.pixel_aspect,
+            rotation: info.rotation,
             bit_depth: info.bit_depth,
             fps: info.fps,
             primaries: primaries(info.primaries),

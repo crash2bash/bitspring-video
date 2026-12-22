@@ -177,15 +177,17 @@ fun Home(model: Model) {
             }
         }
         (model.notice ?: state.error)?.let { error ->
-            Line(
+            // Said in full, on as many lines as it takes: a reason cut short is no reason.
+            BasicText(
                 error,
-                Type.body,
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .background(Ink.ground)
                     .padding(horizontal = 56.dp, vertical = 18.dp),
-                color = Ink.alarm,
+                style = Type.body.copy(color = Ink.alarm),
+                maxLines = 3,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
     }

@@ -22,6 +22,7 @@
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersink.h>
 #include <libavfilter/buffersrc.h>
+#include <libavutil/display.h>
 #include <libavutil/dovi_meta.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/avstring.h>
@@ -1215,6 +1216,22 @@ static void enable_hardware(bsv_video *v, const AVCodec *codec)
     }
 }
 
+// How far a file says its picture is to be turned to stand upright: clockwise, in quarter
+// turns (0, 90, 180, 270). The file gives a matrix, of which only whole quarters are taken.
+static int turn_of(const AVCodecParameters *par)
+{
+    const AVPacketSideData *sd =
+        av_packet_side_data_get(par->coded_side_data, par->nb_coded_side_data, AV_PKT_DATA_DISPLAYMATRIX);
+    if (!sd || sd->size < 9 * sizeof(int32_t))
+        return 0;
+    // The matrix turns the picture counterclockwise by this much.
+    double angle = av_display_rotation_get((const int32_t *) sd->data);
+    if (isnan(angle))
+        return 0;
+    int quarters = (int) lrint(-angle / 90.0);
+    return ((quarters % 4) + 4) % 4 * 90;
+}
+
 // What a file says of its picture before any of it is decoded.
 static void fill_info_of(struct bsv_media_info *info, AVFormatContext *fmt, AVStream *video)
 {
@@ -1225,6 +1242,7 @@ static void fill_info_of(struct bsv_media_info *info, AVFormatContext *fmt, AVSt
     info->height = par->height;
     AVRational sar = av_guess_sample_aspect_ratio(fmt, video, NULL);
     info->pixel_aspect = sar.num > 0 && sar.den > 0 ? av_q2d(sar) : 1;
+    info->rotation = turn_of(par);
     info->bit_depth = desc ? desc->comp[0].depth : 8;
     AVRational rate = av_guess_frame_rate(fmt, video, NULL);
     info->fps = rate.num > 0 && rate.den > 0 ? av_q2d(rate) : 0;
@@ -2580,6 +2598,9 @@ struct sub_canvas {
 struct sub_view {
     float left, top, width, height;
     int window_w, window_h;
+    // The share of the picture's width and of its height that is shown, when part of it is
+    // cut away; 0 where that is not said, and the whole picture is taken to be there.
+    float across, down;
 };
 
 // Where in the window a layer of subtitles goes.
@@ -3241,6 +3262,14 @@ static bool subs_text(bsv_gpu *g, ASS_Renderer *renderer, ASS_Track *track, bool
         ass_set_use_margins(renderer, 0);
     }
     ass_set_storage_size(renderer, g->subs_video_w, g->subs_video_h);
+    // libass takes the place given it to hold the whole picture, and where the two differ in
+    // shape draws its letters as squeezed as the picture would have to be. A picture with
+    // part of it cut away is not squeezed: its pixels are as wide as the part shown makes them.
+    double kept_w = g->subs_video_w * (view->across > 0 ? view->across : 1.0);
+    double kept_h = g->subs_video_h * (view->down > 0 ? view->down : 1.0);
+    bool part = (view->across > 0 && view->across < 0.999f) || (view->down > 0 && view->down < 0.999f);
+    ass_set_pixel_aspect(renderer,
+                         part && kept_w > 0 && kept_h > 0 && height > 0 ? (width / height) / (kept_w / kept_h) : 0);
     ass_set_font_scale(renderer, g->sub_scale > 0 ? g->sub_scale : 1.0);
     ass_set_line_position(renderer, second ? 0 : g->sub_height * 100);
     subs_override(g, renderer, plain, second);

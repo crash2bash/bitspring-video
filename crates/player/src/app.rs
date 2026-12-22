@@ -1150,7 +1150,7 @@ impl Running {
             skip_action = session.skips.tick(
                 &status,
                 &neighbours,
-                has_next && self.prefs.auto_next,
+                has_next && self.prefs.auto_next && !self.sleep.holds_next(),
                 skip_mode,
             );
             for line in session.skips.news() {
@@ -1247,6 +1247,9 @@ impl Running {
             self.window.set_title("BitSpring Video");
         }
         if self.session.is_none() {
+            // With no film open the sleep timer has nothing to pause: one set for the film
+            // that was left, or whose time runs out meanwhile, is not kept for the next.
+            self.sleep.tick(false, 0.0, 0.0, false, false);
             let state = State::new(View {
                 playing: None,
                 display: &shown,
