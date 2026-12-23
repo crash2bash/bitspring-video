@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- A television: a remote, no touch screen. -->
-    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <!-- A television: a remote, no touch screen. Google Play offers the player to televisions
+         only, since nothing in it answers a finger. The system itself does not hold an .apk to
+         this, so one given out by hand still installs on a box that does not call itself a
+         television, and the ordinary launcher's category below still shows it there. -->
+    <uses-feature android:name="android.software.leanback" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <!-- Films on a USB drive or in the device's own storage, with the subtitle and sound files
