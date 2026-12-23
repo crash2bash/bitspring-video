@@ -1,4 +1,7 @@
 .gradle/
+# What the Kotlin compiler keeps of a build under way: left behind, it would stop a release,
+# which is built from a tree with nothing uncommitted.
+.kotlin/
 build/
 app/build/
 local.properties

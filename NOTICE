@@ -34,6 +34,12 @@ ArtCNN shader code and the shape of its network (crates/engine/shaders)
 
 Upstream: https://github.com/Artoriuz/ArtCNN
 
+The shader files carry this notice of their own, with the licence below:
+
+Copyright (c) 2024 Joao Chrisostomo, Kacper Michajłow
+
+ArtCNN's own LICENSE:
+
 MIT License
 
 Copyright (c) 2024 João Chrisóstomo

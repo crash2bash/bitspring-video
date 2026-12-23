@@ -98,11 +98,17 @@ def sources():
 def ffmpeg_configurations():
     """How FFmpeg was configured for each processor, as [(processor, options)]; and it is the LGPL's."""
     said = []
-    builds = sorted(HOME.glob("build/*/ffmpeg/config.h"))
-    if not builds:
-        fail(f"no build of FFmpeg under {HOME}/build: run scripts/android/build-libraries.sh")
-    for config in builds:
-        text = config.read_text()
+    # One for every processor the libraries were built for, as check_built() asks of the
+    # versions: a build whose configuration is gone would go out unchecked and unsaid.
+    processors = sorted(p.name for p in HOME.glob("prefix/*") if p.is_dir())
+    if not processors:
+        fail(f"no libraries under {HOME}/prefix: run scripts/android/build-libraries.sh")
+    for processor in processors:
+        config = HOME / "build" / processor / "ffmpeg/config.h"
+        try:
+            text = config.read_text()
+        except OSError:
+            fail(f"no build of FFmpeg for {processor} under {HOME}/build: run scripts/android/build-libraries.sh")
         licence = re.search(r'^#define FFMPEG_LICENSE "(.*)"$', text, re.M)
         if not licence or licence.group(1) != "LGPL version 2.1 or later":
             fail(f"FFmpeg in {config.parent} came out as \"{licence and licence.group(1)}\", not the LGPL 2.1")
@@ -112,8 +118,29 @@ def ffmpeg_configurations():
         # Where things lay on the machine that built it is nobody's to know, and says nothing.
         options = re.sub(r"(=)/\S*?/prefix/[\w-]+", r"\1<prefix>", options.group(1))
         options = re.sub(r"/\S*?/ndk/[\w.]+", "<ndk>", options)
-        said.append((config.parent.parent.name, options))
+        said.append((processor, options))
     return said
+
+
+def whose(name, folder):
+    """The copyright notice of a library under the LGPL, as the library itself gives it.
+
+    The file opens with the player's own notice, and the LGPL (section 6) asks that a work
+    which shows such notices show the library's among them."""
+    if name == "ffmpeg":
+        # FFmpeg has no file that says it; its programs print this line, with the year of the build.
+        years = {year for config in sorted(HOME.glob("build/*/ffmpeg/config.h"))
+                 for year in re.findall(r"^#define CONFIG_THIS_YEAR (\d+)$", config.read_text(), re.M)}
+        if len(years) != 1:
+            fail(f"FFmpeg's builds under {HOME}/build do not say one year for its notice: {sorted(years)}")
+        return [f"Copyright (c) 2000-{years.pop()} the FFmpeg developers"]
+    if name == "fribidi":
+        head = "\n".join(read(folder / "lib/fribidi.c").splitlines()[:40])
+        said = re.findall(r"^ \* (Copyright \(C\) .+)$", head, re.M)
+        if not said:
+            fail(f"{folder}/lib/fribidi.c no longer opens with whose FriBidi is")
+        return said
+    fail(f"{name} is under the LGPL, and where its copyright notice is has not been said here")
 
 
 def built_version(name, prefix, build):
@@ -157,6 +184,7 @@ def libraries():
         folder = HOME / "src" / name / f"{name}-{version}"
         listed.append(f"- {title} {version}: {licence}")
         section = heading(f"{title} {version}") + [
+            *(whose(name, folder) if "LGPL" in licence else []),
             f"Licence: {licence}",
             f"Source: {address}",
             f"SHA-256 of that source: {checksum}",
@@ -226,6 +254,18 @@ def crates():
     return lines, [f"[{number}]\n{text}" for text, number in texts.items()]
 
 
+def shader_notices():
+    """Whose the shaders compiled into the core say they are: the files name one more than ArtCNN's LICENSE does."""
+    said = []
+    for shader in sorted((ROOT / "crates/engine/shaders").glob("*/*.glsl")):
+        for notice in re.findall(r"^// (Copyright \(c\) .+)$", shader.read_text(), re.M):
+            if notice not in said:
+                said.append(notice)
+    if not said:
+        fail("the shaders in crates/engine/shaders no longer say whose they are")
+    return said
+
+
 def own():
     """Whose the player is and under which licence, and the licence's text."""
     text = read(ROOT / "LICENSE")
@@ -271,7 +311,9 @@ def main():
         "the list.", "", *listed, *sections]
     lines += heading("Compiled in with the player's own code") + [
         "The shape of the network and the code of the shaders that make a picture larger are",
-        "those of ArtCNN (https://github.com/Artoriuz/ArtCNN):", "",
+        "those of ArtCNN (https://github.com/Artoriuz/ArtCNN). Its shader files say:", "",
+        *shader_notices(), "",
+        "and the project's own licence:", "",
         read(ROOT / "crates/engine/shaders/artcnn/LICENSE")]
     lines += heading("Android libraries") + [
         "The interface is made with the libraries below, each under the Apache License 2.0,",

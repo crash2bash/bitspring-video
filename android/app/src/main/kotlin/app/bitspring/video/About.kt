@@ -30,6 +30,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -67,8 +68,12 @@ fun About(foot: Dp) {
     val here = remember { FocusRequester() }
     // At once, not eased: a key held down asks again before an eased turn is over, and each
     // asking would cut the last one short, so that holding the key would go slower than pressing.
+    // A page is what can be read: what is said at the screen's foot lies over the last lines,
+    // and a turn by the whole height would pass over the lines that were under it.
+    val covered = with(LocalDensity.current) { foot.toPx() }
     fun turn(pages: Float) {
-        list.dispatchRawDelta(list.layoutInfo.viewportSize.height * 0.8f * pages)
+        val seen = (list.layoutInfo.viewportSize.height - covered).coerceAtLeast(list.layoutInfo.viewportSize.height * 0.25f)
+        list.dispatchRawDelta(seen * 0.8f * pages)
     }
 
     Column(Modifier.fillMaxSize()) {
