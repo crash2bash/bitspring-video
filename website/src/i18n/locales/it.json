@@ -159,6 +159,10 @@
       "Se attivi la condivisione, una Android TV abbinata su cui è in esecuzione BitSpring Video può leggere i contenuti nelle cartelle che selezioni tramite la tua rete domestica attendibile. Approvi la TV sul Mac. Puoi disattivare la condivisione. I file vengono trasferiti senza crittografia. Usa una rete fidata. Nel pannello TV puoi rimuovere una cartella o dissociare il televisore."
     ],
     [
+      "Android TV",
+      "BitSpring Video per Android TV riproduce i tuoi file senza un account. Non contiene pubblicità, strumenti di analisi o tracciamento. Il player conserva sulla TV le impostazioni, la cronologia, le posizioni di riproduzione, le tracce scelte, le immagini di anteprima e i computer abbinati. Non invia queste informazioni né i tuoi contenuti allo sviluppatore. Se consenti l’accesso a tutti i file, legge i video e i sottotitoli, le tracce audio e i font che si trovano accanto. Non modifica né elimina mai i tuoi file. Per eliminare i dati locali, cancella i dati dell’app nelle impostazioni della TV o disinstalla l’app."
+    ],
+    [
       "Questo sito",
       "Il sito memorizza in questo browser la lingua che hai scelto manualmente. Non usa strumenti di analisi né cookie di tracciamento. Vercel elabora le richieste web, compresi gli indirizzi IP, per fornire e proteggere il sito. I siti esterni come GitHub applicano le proprie informative sulla privacy."
     ]

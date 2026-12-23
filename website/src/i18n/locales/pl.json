@@ -159,6 +159,10 @@
       "Jeśli włączysz udostępnianie, sparowane urządzenie z Android TV, na którym działa BitSpring Video, może odczytywać multimedia z wybranych przez Ciebie folderów przez Twoją zaufaną sieć domową. Telewizor zatwierdzasz na Macu. Udostępnianie możesz wyłączyć. Pliki są przesyłane bez szyfrowania. Korzystaj z zaufanej sieci. W panelu telewizora możesz usunąć folder lub rozłączyć sparowany telewizor."
     ],
     [
+      "Android TV",
+      "BitSpring Video na Android TV odtwarza Twoje pliki bez konta. Nie zawiera reklam, analityki ani śledzenia. Odtwarzacz przechowuje na telewizorze ustawienia, historię, pozycje odtwarzania, wybrane ścieżki, kadry podglądu i sparowane komputery. Nie wysyła tych informacji ani Twoich multimediów do twórcy aplikacji. Gdy zezwolisz na dostęp do wszystkich plików, odczytuje filmy oraz znajdujące się obok nich napisy, ścieżki dźwiękowe i czcionki. Nigdy nie zmienia ani nie usuwa Twoich plików. Aby usunąć dane lokalne, wyczyść dane aplikacji w ustawieniach telewizora lub odinstaluj aplikację."
+    ],
+    [
       "Ta witryna",
       "Witryna zapisuje w tej przeglądarce język wybrany ręcznie. Nie używa narzędzi analitycznych ani śledzących plików cookie. Vercel przetwarza żądania sieciowe, w tym adresy IP, aby udostępniać i chronić witrynę. Zewnętrzne witryny, takie jak GitHub, stosują własne zasady ochrony prywatności."
     ]

@@ -159,6 +159,10 @@
       "Jos otat jakamisen käyttöön, pariliitetty Android TV, jossa on BitSpring Video, voi lukea mediaa valitsemistasi kansioista luotetun kotiverkkosi kautta. Hyväksyt television Macilla. Voit poistaa jakamisen käytöstä. Tiedostot siirretään salaamattomina. Käytä luotettua verkkoa. Voit poistaa kansion tai purkaa television pariliitoksen TV-paneelissa."
     ],
     [
+      "Android TV",
+      "BitSpring Video Android TV:lle toistaa tiedostosi ilman tiliä. Sovelluksessa ei ole mainoksia, analytiikkaa eikä seurantaa. Soitin tallentaa asetukset, historian, toistokohdat, raitavalinnat, esikatselukuvat ja pariliitetyt tietokoneet televisioon. Se ei lähetä näitä tietoja tai mediaasi kehittäjälle. Kun pääsy kaikkiin tiedostoihin on sallittu, se lukee videot sekä niiden vieressä olevat tekstitykset, ääniraidat ja fontit. Se ei koskaan muuta tai poista tiedostojasi. Voit poistaa paikalliset tiedot tyhjentämällä sovelluksen tiedot television asetuksista tai poistamalla sovelluksen."
+    ],
+    [
       "Tämä sivusto",
       "Sivusto tallentaa tähän selaimeen kielen, jonka valitsit itse. Se ei käytä analytiikkaa eikä seurantaevästeitä. Vercel käsittelee verkkopyyntöjä, IP-osoitteet mukaan lukien, sivuston tarjoamiseksi ja suojaamiseksi. Ulkoisiin sivustoihin, kuten GitHubiin, sovelletaan niiden omia tietosuojakäytäntöjä."
     ]

@@ -159,6 +159,10 @@
       "Ha bekapcsolod a megosztást, egy párosított Android TV, amelyen a BitSpring Video fut, a megbízható otthoni hálózatodon keresztül olvashatja az általad kiválasztott mappákban lévő médiát. A tévét a Macen hagyod jóvá. A megosztást kikapcsolhatod. A fájlátvitel nincs titkosítva. Használjon megbízható hálózatot. A tévépanelen eltávolíthat egy mappát vagy megszüntetheti a párosítást."
     ],
     [
+      "Android TV",
+      "A BitSpring Video Android TV-re fiók nélkül játssza le a fájljaidat. Nincs benne hirdetés, analitika vagy követés. A lejátszó a tévén tárolja a beállításokat, az előzményeket, a lejátszási pozíciókat, a kiválasztott sávokat, az előnézeti képeket és a párosított számítógépeket. Ezeket az adatokat és a médiafájljaidat nem küldi el a fejlesztőnek. Ha engedélyezed a hozzáférést az összes fájlhoz, beolvassa a videókat, valamint a mellettük lévő feliratokat, hangsávokat és betűtípusokat. A fájljaidat soha nem módosítja és nem törli. A helyi adatok törléséhez töröld az alkalmazás adatait a tévé beállításaiban, vagy távolítsd el az alkalmazást."
+    ],
+    [
       "Ez a webhely",
       "A webhely ebben a böngészőben tárolja a kézzel választott nyelvet. Nem használ analitikát vagy követő sütiket. A Vercel a webhely kiszolgálásához és védelméhez feldolgozza a webes kéréseket, az IP-címeket is beleértve. A külső webhelyekre, például a GitHubra, a saját adatvédelmi szabályzatuk vonatkozik."
     ]

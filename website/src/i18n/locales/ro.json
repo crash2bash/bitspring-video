@@ -159,6 +159,10 @@
       "Dacă activezi partajarea, un Android TV asociat pe care rulează BitSpring Video poate citi conținutul media din dosarele pe care le selectezi, prin rețeaua ta de acasă de încredere. Aprobi televizorul pe Mac. Poți dezactiva partajarea. Fișierele sunt transferate fără criptare. Folosește o rețea de încredere. În panoul TV poți elimina un dosar sau anula asocierea cu un televizor."
     ],
     [
+      "Android TV",
+      "BitSpring Video pentru Android TV redă fișierele tale fără cont. Nu are publicitate, analiză sau urmărire. Playerul păstrează pe televizor setările, istoricul, pozițiile de redare, pistele alese, imaginile de previzualizare și computerele asociate. Nu trimite aceste informații sau conținutul tău media dezvoltatorului. Dacă permiți accesul la toate fișierele, citește videoclipurile, precum și subtitrările, pistele audio și fonturile aflate lângă ele. Nu modifică și nu șterge niciodată fișierele tale. Pentru a șterge datele locale, șterge datele aplicației din setările televizorului sau dezinstalează aplicația."
+    ],
+    [
       "Acest site",
       "Site-ul stochează în acest browser limba aleasă manual. Nu folosește instrumente de analiză și nici cookie-uri de urmărire. Vercel procesează cererile web, inclusiv adresele IP, pentru a livra și a proteja site-ul. Site-urile externe, precum GitHub, aplică propriile politici de confidențialitate."
     ]

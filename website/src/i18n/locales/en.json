@@ -159,6 +159,10 @@
       "If you enable sharing, a paired Android TV running BitSpring Video can read media in folders you select over your trusted home network. You approve the TV on the Mac. You can turn sharing off. Media is transferred without encryption. Use a trusted network. You can remove a folder or forget a TV in the TV panel."
     ],
     [
+      "Android TV",
+      "BitSpring Video for Android TV plays your files without an account. It has no advertising, analytics or tracking. The player keeps settings, playback history, positions, track choices, preview frames and paired computers on the television. It doesn’t send this information or your media to the developer. With access to all files allowed, it reads videos and the subtitles, audio tracks and fonts next to them. It never changes or deletes your files. To delete the local data, clear the app’s data in the television’s settings or uninstall the app."
+    ],
+    [
       "This website",
       "The site stores your manual language choice in this browser. It uses no analytics or tracking cookies. Vercel processes web requests, including IP addresses, to serve and protect the site. External sites such as GitHub apply their own privacy policies."
     ]

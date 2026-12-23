@@ -159,6 +159,10 @@
       "Om du slår på delning kan en parkopplad Android TV med BitSpring Video läsa medier i mappar som du väljer via ditt betrodda hemnätverk. Du godkänner tv:n på din Mac. Du kan stänga av delningen. Filer överförs utan kryptering. Använd ett betrott nätverk. Du kan ta bort en mapp eller koppla från en tv i tv-panelen."
     ],
     [
+      "Android TV",
+      "BitSpring Video för Android TV spelar upp dina filer utan konto. Appen har ingen reklam, analys eller spårning. Spelaren sparar inställningar, historik, uppspelningspositioner, valda spår, förhandsbilder och parkopplade datorer på tv:n. Den skickar inte den här informationen eller dina medier till utvecklaren. När åtkomst till alla filer är tillåten läser den videor samt de undertexter, ljudspår och typsnitt som ligger bredvid dem. Den ändrar eller raderar aldrig dina filer. Om du vill radera lokala data rensar du appens data i tv:ns inställningar eller avinstallerar appen."
+    ],
+    [
       "Den här webbplatsen",
       "Webbplatsen sparar ditt manuella språkval i den här webbläsaren. Den använder ingen analys och inga spårningscookies. Vercel behandlar webbförfrågningar, inklusive IP-adresser, för att leverera och skydda webbplatsen. Externa webbplatser som GitHub tillämpar sina egna integritetspolicyer."
     ]

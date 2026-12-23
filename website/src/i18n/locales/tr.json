@@ -159,6 +159,10 @@
       "Paylaşımı açarsan, BitSpring Video çalıştıran eşleştirilmiş bir Android TV, güvenilir ev ağın üzerinden seçtiğin klasörlerdeki medyayı okuyabilir. TV’yi Mac’te onaylarsın. Paylaşımı kapatabilirsin. Dosyalar şifrelenmeden aktarılır. Güvenilir bir ağ kullanın. TV panelinden klasörleri kaldırabilir veya TV eşlemesini silebilirsiniz."
     ],
     [
+      "Android TV",
+      "Android TV için BitSpring Video, dosyalarını hesap olmadan oynatır. Reklam, analiz veya izleme içermez. Oynatıcı ayarları, geçmişi, oynatma konumlarını, parça seçimlerini, önizleme karelerini ve eşleştirilmiş bilgisayarları televizyonda saklar. Bu bilgileri veya medyanı geliştiriciye göndermez. Tüm dosyalara erişime izin verildiğinde videoları ve yanlarındaki altyazıları, ses parçalarını ve yazı tiplerini okur. Dosyalarını asla değiştirmez veya silmez. Yerel verileri silmek için televizyonun ayarlarından uygulamanın verilerini temizle veya uygulamayı kaldır."
+    ],
+    [
       "Bu web sitesi",
       "Site, elle yaptığın dil seçimini bu tarayıcıda saklar. Analiz araçları veya izleme çerezleri kullanmaz. Vercel, siteyi sunmak ve korumak için IP adresleri dahil web isteklerini işler. GitHub gibi harici siteler kendi gizlilik politikalarını uygular."
     ]

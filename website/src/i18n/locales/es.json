@@ -159,6 +159,10 @@
       "Si activas el uso compartido, un Android TV vinculado que ejecute BitSpring Video puede leer contenido de las carpetas que selecciones a través de tu red doméstica de confianza. Tú apruebas el televisor en el Mac. Puedes desactivar el uso compartido. Los archivos se transfieren sin cifrar. Usa una red de confianza. Puedes retirar una carpeta o desvincular el televisor desde el panel de TV."
     ],
     [
+      "Android TV",
+      "BitSpring Video para Android TV reproduce tus archivos sin necesidad de una cuenta. No tiene publicidad, analíticas ni seguimiento. El reproductor guarda en el televisor los ajustes, el historial, las posiciones de reproducción, las pistas elegidas, las imágenes de vista previa y los ordenadores vinculados. No envía esta información ni tu contenido al desarrollador. Si permites el acceso a todos los archivos, lee los vídeos y los subtítulos, las pistas de audio y las fuentes que están junto a ellos. Nunca modifica ni elimina tus archivos. Para borrar los datos locales, borra los datos de la app en los ajustes del televisor o desinstala la app."
+    ],
+    [
       "Este sitio web",
       "El sitio guarda en este navegador el idioma que eliges manualmente. No usa analíticas ni cookies de seguimiento. Vercel procesa las solicitudes web, incluidas las direcciones IP, para servir y proteger el sitio. Los sitios externos, como GitHub, aplican sus propias políticas de privacidad."
     ]

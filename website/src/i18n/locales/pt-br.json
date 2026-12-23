@@ -159,6 +159,10 @@
       "Se você ativar o compartilhamento, uma Android TV pareada que esteja executando o BitSpring Video pode ler mídias nas pastas que você selecionar pela sua rede doméstica confiável. Você aprova a TV no Mac. Você pode desativar o compartilhamento. Os arquivos são transferidos sem criptografia. Use uma rede confiável. No painel da TV, você pode remover uma pasta ou desemparelhar a TV."
     ],
     [
+      "Android TV",
+      "O BitSpring Video para Android TV reproduz seus arquivos sem uma conta. Ele não tem publicidade, análises nem rastreamento. O player guarda na TV os ajustes, o histórico, as posições de reprodução, as faixas escolhidas, as imagens de pré-visualização e os computadores pareados. Ele não envia essas informações nem suas mídias ao desenvolvedor. Com o acesso a todos os arquivos permitido, ele lê os vídeos e as legendas, as faixas de áudio e as fontes que estão ao lado deles. Ele nunca altera nem apaga seus arquivos. Para apagar os dados locais, limpe os dados do app nas configurações da TV ou desinstale o app."
+    ],
+    [
       "Este site",
       "O site armazena neste navegador a sua escolha manual de idioma. Ele não usa ferramentas de análise nem cookies de rastreamento. A Vercel processa as solicitações da web, incluindo endereços IP, para servir e proteger o site. Sites externos, como o GitHub, aplicam suas próprias políticas de privacidade."
     ]

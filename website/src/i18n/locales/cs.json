@@ -159,6 +159,10 @@
       "Pokud sdílení zapnete, spárovaná televize s Android TV, na které běží BitSpring Video, může přes vaši důvěryhodnou domácí síť číst média ve vybraných složkách. Televizi schválíte na Macu. Sdílení můžete vypnout. Přenos souborů není šifrovaný. Používejte důvěryhodnou síť. Na panelu televizoru můžete odebrat složku nebo zrušit párování."
     ],
     [
+      "Android TV",
+      "BitSpring Video pro Android TV přehrává vaše soubory bez účtu. Neobsahuje reklamu, analytiku ani sledování. Přehrávač uchovává v televizi nastavení, historii, pozice přehrávání, zvolené stopy, náhledové snímky a spárované počítače. Tyto informace ani vaše média neodesílá vývojáři. Pokud povolíte přístup ke všem souborům, čte videa a také titulky, zvukové stopy a písma uložené vedle nich. Vaše soubory nikdy nemění ani nemaže. Chcete-li místní data smazat, vymažte data aplikace v nastavení televize nebo aplikaci odinstalujte."
+    ],
+    [
       "Tento web",
       "Web ukládá jazyk, který jste ručně zvolili, v tomto prohlížeči. Nepoužívá analytiku ani sledovací cookies. Vercel zpracovává webové požadavky včetně IP adres, aby mohl web poskytovat a chránit. Na externí weby, jako je GitHub, se vztahují jejich vlastní zásady ochrany soukromí."
     ]
