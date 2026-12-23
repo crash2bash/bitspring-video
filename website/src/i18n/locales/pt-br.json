@@ -160,7 +160,7 @@
     ],
     [
       "Android TV",
-      "O BitSpring Video para Android TV reproduz seus arquivos sem uma conta. Ele não tem publicidade, análises nem rastreamento. O player guarda na TV os ajustes, o histórico, as posições de reprodução, as faixas escolhidas, as imagens de pré-visualização e os computadores pareados. Ele não envia essas informações nem suas mídias ao desenvolvedor. Com o acesso a todos os arquivos permitido, ele lê os vídeos e as legendas, as faixas de áudio e as fontes que estão ao lado deles. Ele nunca altera nem apaga seus arquivos. Para apagar os dados locais, limpe os dados do app nas configurações da TV ou desinstale o app."
+      "O BitSpring Video para Android TV reproduz seus arquivos sem uma conta. Ele não tem publicidade, análises nem rastreamento. O player guarda na TV os ajustes, o histórico, as posições de reprodução, as faixas escolhidas, as imagens de pré-visualização e os computadores pareados. Para encontrar aberturas correspondentes e igualar o volume entre os arquivos, ele pode armazenar em cache na TV impressões digitais de áudio e medições de volume. Ele não envia essas informações nem suas mídias ao desenvolvedor. Com o acesso a todos os arquivos permitido, ele lê os vídeos e as legendas, as faixas de áudio e as fontes que estão ao lado deles. Ele nunca altera nem apaga seus arquivos. Para apagar os dados locais, limpe os dados do app nas configurações da TV ou desinstale o app."
     ],
     [
       "Este site",

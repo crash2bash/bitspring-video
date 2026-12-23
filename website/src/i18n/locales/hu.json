@@ -160,7 +160,7 @@
     ],
     [
       "Android TV",
-      "A BitSpring Video Android TV-re fiók nélkül játssza le a fájljaidat. Nincs benne hirdetés, analitika vagy követés. A lejátszó a tévén tárolja a beállításokat, az előzményeket, a lejátszási pozíciókat, a kiválasztott sávokat, az előnézeti képeket és a párosított számítógépeket. Ezeket az adatokat és a médiafájljaidat nem küldi el a fejlesztőnek. Ha engedélyezed a hozzáférést az összes fájlhoz, beolvassa a videókat, valamint a mellettük lévő feliratokat, hangsávokat és betűtípusokat. A fájljaidat soha nem módosítja és nem törli. A helyi adatok törléséhez töröld az alkalmazás adatait a tévé beállításaiban, vagy távolítsd el az alkalmazást."
+      "A BitSpring Video Android TV-re fiók nélkül játssza le a fájljaidat. Nincs benne hirdetés, analitika vagy követés. A lejátszó a tévén tárolja a beállításokat, az előzményeket, a lejátszási pozíciókat, a kiválasztott sávokat, az előnézeti képeket és a párosított számítógépeket. Az egyező főcímek megtalálásához és a fájlok közötti hangerő kiegyenlítéséhez hangujjlenyomatokat és hangerőméréseket tárolhat gyorsítótárban a tévén. Ezeket az adatokat és a médiafájljaidat nem küldi el a fejlesztőnek. Ha engedélyezed a hozzáférést az összes fájlhoz, beolvassa a videókat, valamint a mellettük lévő feliratokat, hangsávokat és betűtípusokat. A fájljaidat soha nem módosítja és nem törli. A helyi adatok törléséhez töröld az alkalmazás adatait a tévé beállításaiban, vagy távolítsd el az alkalmazást."
     ],
     [
       "Ez a webhely",

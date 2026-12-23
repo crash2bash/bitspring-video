@@ -160,7 +160,7 @@
     ],
     [
       "Android TV",
-      "BitSpring Video for Android TV spiller av filene dine uten konto. Appen har ingen reklame, analyse eller sporing. Spilleren lagrer innstillinger, logg, avspillingsposisjoner, valgte spor, forhåndsvisningsbilder og sammenkoblede datamaskiner på TV-en. Den sender ikke denne informasjonen eller mediene dine til utvikleren. Når tilgang til alle filer er tillatt, leser den videoer samt undertekstene, lydsporene og skriftene som ligger ved siden av dem. Den endrer eller sletter aldri filene dine. For å slette de lokale dataene kan du tømme appens data i TV-ens innstillinger eller avinstallere appen."
+      "BitSpring Video for Android TV spiller av filene dine uten konto. Appen har ingen reklame, analyse eller sporing. Spilleren lagrer innstillinger, logg, avspillingsposisjoner, valgte spor, forhåndsvisningsbilder og sammenkoblede datamaskiner på TV-en. For å finne like introer og jevne ut lydstyrken mellom filer kan den mellomlagre lydfingeravtrykk og lydstyrkemålinger på TV-en. Den sender ikke denne informasjonen eller mediene dine til utvikleren. Når tilgang til alle filer er tillatt, leser den videoer samt undertekstene, lydsporene og skriftene som ligger ved siden av dem. Den endrer eller sletter aldri filene dine. For å slette de lokale dataene kan du tømme appens data i TV-ens innstillinger eller avinstallere appen."
     ],
     [
       "Dette nettstedet",

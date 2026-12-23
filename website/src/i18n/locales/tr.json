@@ -160,7 +160,7 @@
     ],
     [
       "Android TV",
-      "Android TV için BitSpring Video, dosyalarını hesap olmadan oynatır. Reklam, analiz veya izleme içermez. Oynatıcı ayarları, geçmişi, oynatma konumlarını, parça seçimlerini, önizleme karelerini ve eşleştirilmiş bilgisayarları televizyonda saklar. Bu bilgileri veya medyanı geliştiriciye göndermez. Tüm dosyalara erişime izin verildiğinde videoları ve yanlarındaki altyazıları, ses parçalarını ve yazı tiplerini okur. Dosyalarını asla değiştirmez veya silmez. Yerel verileri silmek için televizyonun ayarlarından uygulamanın verilerini temizle veya uygulamayı kaldır."
+      "Android TV için BitSpring Video, dosyalarını hesap olmadan oynatır. Reklam, analiz veya izleme içermez. Oynatıcı ayarları, geçmişi, oynatma konumlarını, parça seçimlerini, önizleme karelerini ve eşleştirilmiş bilgisayarları televizyonda saklar. Eşleşen girişleri bulmak ve dosyalar arasında ses düzeyini eşitlemek için ses parmak izlerini ve ses düzeyi ölçümlerini televizyonda önbelleğe alabilir. Bu bilgileri veya medyanı geliştiriciye göndermez. Tüm dosyalara erişime izin verildiğinde videoları ve yanlarındaki altyazıları, ses parçalarını ve yazı tiplerini okur. Dosyalarını asla değiştirmez veya silmez. Yerel verileri silmek için televizyonun ayarlarından uygulamanın verilerini temizle veya uygulamayı kaldır."
     ],
     [
       "Bu web sitesi",
