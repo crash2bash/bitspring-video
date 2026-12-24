@@ -12,7 +12,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -48,6 +50,12 @@ class Looks(private val folder: File, private val computers: Computers, private 
     /** Two at a time: a frame takes a processor's whole attention here, and a network's there. */
     private val turns = Semaphore(2)
 
+    /**
+     * One at a time for one film. A few dozen locks, each film falling to one of them by its
+     * name: two films that share a lock only wait for one another.
+     */
+    private val asked = Array(32) { Mutex() }
+
     init {
         folder.mkdirs()
         // Frames made long ago go: the films may be gone, or changed.
@@ -73,8 +81,12 @@ class Looks(private val folder: File, private val computers: Computers, private 
     suspend fun look(source: Source, at: Double?): Look? {
         val name = name(source, at)
         memory.get(name)?.let { return it }
-        return turns.withPermit {
-            memory.get(name) ?: withContext(Dispatchers.IO) { make(source, at, name) }?.also { memory.put(name, it) }
+        // One film is looked at once, however many ask: on the first screen its tile and the
+        // large frame ask together, and two at work on one film would write one file.
+        return asked[(name.hashCode() and Int.MAX_VALUE) % asked.size].withLock {
+            memory.get(name) ?: turns.withPermit {
+                withContext(Dispatchers.IO) { make(source, at, name) }?.also { memory.put(name, it) }
+            }
         }
     }
 

@@ -160,6 +160,8 @@ pub struct MediaInfo {
     pub height: u32,
     /// How wide one pixel is shown against its height: 1 for square pixels.
     pub pixel_aspect: f64,
+    /// How far the picture is to be turned, clockwise, to stand upright: 0, 90, 180 or 270.
+    pub rotation: u32,
     pub bit_depth: u32,
     pub fps: f64,
     /// Seconds, 0 when the container does not say.
@@ -209,6 +211,7 @@ impl MediaInfo {
             } else {
                 1.0
             },
+            rotation: c.rotation.rem_euclid(360) as u32,
             bit_depth: c.bit_depth.max(0) as u32,
             fps: c.fps,
             duration: c.duration,
@@ -2177,6 +2180,137 @@ mod seek_tests {
             Some(0.0),
             "chosen after the first read: the line at the start"
         );
+    }
+
+    /// Six seconds of HEVC in a Matroska file, a keyframe every second and a new cluster at
+    /// least as often, with two subtitle tracks. The first has a line from 0.5 s to 5.5 s,
+    /// one from 0.95 s to 5.2 s that lies in the file after the keyframe at 1 s, two that
+    /// begin together at 1.2 s (one over at 1.7 s, one at 5.0 s), and one from 4.5 s to
+    /// 5.0 s. The second has one line, from 0.8 s to 5.8 s.
+    const LONG_LINES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/long-line.mkv");
+
+    /// Where the lines of the two tracks lie, to the millisecond, that are read up to the
+    /// first picture after a seek, and then to the end of the file.
+    fn lines_after_seek(source: &mut Source, to: f64) -> [(Vec<f64>, Vec<f64>); 2] {
+        source.seek(to).unwrap();
+        let mut lines = [(Vec::new(), Vec::new()), (Vec::new(), Vec::new())];
+        let mut part = 0;
+        let at = |packet: &super::Packet| (packet.pts.unwrap() * 1000.0).round() / 1000.0;
+        loop {
+            match source.read().unwrap() {
+                Read::Subtitle(packet) => lines[part].0.push(at(&packet)),
+                Read::SecondSubtitle(packet) => lines[part].1.push(at(&packet)),
+                Read::Video(_) => part = 1,
+                Read::End => return lines,
+                _ => {}
+            }
+        }
+    }
+
+    /// A seek lands on a keyframe, and the file is read on from there. A line of the
+    /// subtitles that began before that keyframe and is still to be on screen at the place
+    /// asked for lies before it in the file: it was never read, and the film went on without
+    /// it until the next line began. A song or a sign lasts minutes. Such lines are gone
+    /// back for, and read before anything else: the ones that begin together all of them,
+    /// and none twice, though two keyframes gone back to may lie in one cluster.
+    #[test]
+    fn a_line_begun_before_the_place_sought_is_read_after_the_seek() {
+        let mut source = Source::open(LONG_LINES).unwrap();
+        let tracks = subtitle_tracks(&source);
+        assert_eq!(tracks.len(), 2);
+        source.select_subtitle(Some(tracks[0])).unwrap();
+        source.select_second_subtitle(Some(tracks[1])).unwrap();
+
+        // In the middle of the long lines. The short one is over, and comes with the rest:
+        // how long a line stays is the renderer's to mind, which may show them all later.
+        let [before, after] = lines_after_seek(&mut source, 3.3);
+        assert_eq!(
+            before,
+            (vec![0.5, 0.95, 1.2, 1.2], vec![0.8]),
+            "before the first picture"
+        );
+        assert_eq!(after, (vec![4.5], vec![]), "after it");
+
+        // Landing on the keyframe at 1 s: what lies after it in the file is read in its
+        // turn, and only what lies before it is gone back for.
+        let [before, after] = lines_after_seek(&mut source, 1.4);
+        assert_eq!(before, (vec![0.5], vec![0.8]), "before the first picture");
+        assert_eq!(after, (vec![0.95, 1.2, 1.2, 4.5], vec![]), "after it");
+
+        // Where the seek lands before every line: each is read once, in its turn.
+        let [before, after] = lines_after_seek(&mut source, 0.9);
+        assert_eq!([before.0, after.0].concat(), vec![0.5, 0.95, 1.2, 1.2, 4.5]);
+        assert_eq!([before.1, after.1].concat(), vec![0.8]);
+
+        // A track that is not played is not gone back for.
+        source.select_second_subtitle(None).unwrap();
+        let [before, _] = lines_after_seek(&mut source, 3.3);
+        assert_eq!(before, (vec![0.5, 0.95, 1.2, 1.2], vec![]));
+    }
+
+    /// Three seconds of H.264 in a Matroska file, a keyframe and a new cluster every second,
+    /// and before the picture a subtitle track with one line, from 1.0 s to 2.9 s: it begins
+    /// with the keyframe at 1 s and lies just before it in the file, in the cluster before.
+    const TIED_LINE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/tied-line.mkv");
+
+    /// Six seconds of H.264 at four pictures a second, a keyframe every second and pictures
+    /// that lean on later ones between them, so that the picture of 1.75 s lies in the file
+    /// before the one of 1.25 s. Two subtitle tracks: the first has 260 lines of two
+    /// thousandths of a second each before 0.9 s and then one from 1.1 s to 5.0 s, the
+    /// second one line from 1.0 s to 5.0 s.
+    const DENSE_LINES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/dense-lines.mkv");
+
+    /// The subtitle tracks of a film, in the order they lie in it.
+    fn subtitle_tracks(source: &Source) -> Vec<i32> {
+        source
+            .tracks()
+            .iter()
+            .filter(|t| t.kind == super::TrackKind::Subtitle)
+            .map(|t| t.index)
+            .collect()
+    }
+
+    /// A line that begins at the same moment as a keyframe may lie before that keyframe in
+    /// the file. Seeking to the keyframe of its moment lands after it: the keyframe to go
+    /// back to is the one before the line in the file.
+    #[test]
+    fn a_line_lying_before_the_keyframe_of_its_moment_is_gone_back_for() {
+        let mut source = Source::open(TIED_LINE).unwrap();
+        let tracks = subtitle_tracks(&source);
+        source.select_subtitle(Some(tracks[0])).unwrap();
+        let [before, after] = lines_after_seek(&mut source, 2.3);
+        assert_eq!(before, (vec![1.0], vec![]), "before the first picture");
+        assert_eq!(after, (vec![], vec![]), "after it");
+    }
+
+    /// Pictures lie in a file in the order they are decoded in: one shown well after a line
+    /// begins may lie before the line. And a track may have hundreds of lines that are long
+    /// over before the one that is still on. Neither keeps that one from being found, nor
+    /// the second track's from having room.
+    #[test]
+    fn a_line_is_found_among_pictures_out_of_order_and_many_lines_that_are_over() {
+        let mut source = Source::open(DENSE_LINES).unwrap();
+        let tracks = subtitle_tracks(&source);
+        assert_eq!(tracks.len(), 2);
+        source.select_subtitle(Some(tracks[0])).unwrap();
+        source.select_second_subtitle(Some(tracks[1])).unwrap();
+        let [before, after] = lines_after_seek(&mut source, 4.3);
+        assert_eq!(
+            before.0.last(),
+            Some(&1.1),
+            "the line that is on comes last"
+        );
+        assert!(
+            before.0.len() <= 64,
+            "{} lines kept of one track",
+            before.0.len()
+        );
+        assert!(
+            before.0.windows(2).all(|pair| pair[0] < pair[1]),
+            "in order, none twice"
+        );
+        assert_eq!(before.1, vec![1.0]);
+        assert_eq!(after, (vec![], vec![]), "after the first picture");
     }
 
     /// The look reads the tracks that are not played too, to keep what it passes of them. A

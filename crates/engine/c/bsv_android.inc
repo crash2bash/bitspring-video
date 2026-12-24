@@ -189,6 +189,7 @@ struct droid_video {
     AVPacket *kept[DROID_KEPT];
     int kept_len;
     int64_t first_in_ns; // when the first packet went in
+    int64_t refused_ns;  // since when it has had no room for the packet that waits; 0: it has
     int gave;            // a picture has come out
     int replaced;        // the replacement is in place: there is no other after it
     const uint8_t *parameters; // what the decoder was started with, to start another
@@ -387,6 +388,10 @@ static AMediaCodec *droid_start(const bsv_video *v, const char *mime, const char
     // Between two and sixty-four megabytes, whatever size the file claims for its picture.
     int64_t room = (int64_t) v->par->width * v->par->height * 3 / 4;
     AMediaFormat_setInt32(format, "max-input-size", (int32_t) av_clip64(room, 2 << 20, 64 << 20));
+    // A picture filmed lying on its side is stood up by the device as it shows it.
+    int turn = turn_of(v->par);
+    if (turn)
+        AMediaFormat_setInt32(format, "rotation-degrees", turn);
     droid_put_parameters(format, v->par->codec_id, parameters, parameters_len);
     droid_put_colour(format, v->par);
     if (dolby_profile) {
@@ -465,7 +470,9 @@ static struct droid_video *droid_video_open(bsv_video *v, const bsv_source *s)
     // others, and a file that says BT.2020 and no more may well be HDR that has lost its label.
     int sdr = droid_transfer(v->par->color_trc) != BSV_TRC_PQ && droid_transfer(v->par->color_trc) != BSV_TRC_HLG &&
               droid_primaries(v->par->color_primaries) == BSV_PRIM_BT709 && !v->info.dv_profile;
-    if (raise && sdr && droid_can_raise() &&
+    // Nor is a picture filmed on its side raised: the device stands it up only on its way to
+    // the window, and the drawing here would show it lying.
+    if (raise && sdr && !turn_of(v->par) && droid_can_raise() &&
         AImageReader_newWithUsage(FFMAX(v->par->width, 16), FFMAX(v->par->height, 16), AIMAGE_FORMAT_PRIVATE,
                                   AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, DROID_READER_HOLDS, &shared->reader) == AMEDIA_OK) {
         ANativeWindow *into = droid_window_for(shared);
@@ -559,6 +566,8 @@ static struct droid_video *droid_video_open(bsv_video *v, const bsv_source *s)
     d->look.max_cll = info->max_cll;
     d->look.bits = info->bit_depth;
     d->look.aspect = info->height > 0 ? info->width * (info->pixel_aspect > 0 ? info->pixel_aspect : 1) / info->height : 0;
+    if (info->rotation % 180 && d->look.aspect > 0)
+        d->look.aspect = 1 / d->look.aspect;
     d->look.fps = info->fps;
     return d;
 
@@ -588,6 +597,7 @@ static void droid_drop_pending(struct droid_video *d)
     for (int i = 0; i < d->pending_len; i++)
         av_packet_free(&d->pending[i]);
     d->pending_len = 0;
+    d->refused_ns = 0;
 }
 
 static void droid_drop_kept(struct droid_video *d)
@@ -635,8 +645,12 @@ static void droid_feed(bsv_video *v)
         return;
     while (d->pending_len) {
         ssize_t at = AMediaCodec_dequeueInputBuffer(codec, 0);
-        if (at < 0)
+        if (at < 0) {
+            if (!d->refused_ns)
+                d->refused_ns = droid_now_ns();
             return;
+        }
+        d->refused_ns = 0;
         size_t room = 0;
         uint8_t *buffer = AMediaCodec_getInputBuffer(codec, (size_t) at, &room);
         AVPacket *pkt = d->pending[0];
@@ -680,9 +694,17 @@ static void droid_feed(bsv_video *v)
 // Whether the decoder has been given enough, for long enough, and has shown nothing for it.
 static int droid_silent(const struct droid_video *d)
 {
+    if (d->gave || d->replaced || d->kept_len <= 0 || !d->first_in_ns)
+        return 0;
+    int64_t now = droid_now_ns();
+    if (now - d->first_in_ns <= DROID_SILENT_NS)
+        return 0;
     // Counting what it has not even taken in: a decoder that is stuck stops taking packets.
-    return !d->gave && !d->replaced && d->kept_len > 0 && d->kept_len + d->pending_len >= DROID_SILENT_PACKETS &&
-           d->first_in_ns && droid_now_ns() - d->first_in_ns > DROID_SILENT_NS;
+    if (d->kept_len + d->pending_len >= DROID_SILENT_PACKETS)
+        return 1;
+    // One that stops taking them early never gets that far: the caller sends no more while
+    // some wait (bsv_video_waiting). Full for as long, with nothing to show for it, is as stuck.
+    return d->pending_len > 0 && d->refused_ns && now - d->refused_ns > DROID_SILENT_NS;
 }
 
 // The decoder took its packets and gave no picture. Some do that with a stream they claim to
@@ -734,6 +756,7 @@ static int droid_replace(bsv_video *v)
     d->pending_len += kept;
     d->kept_len = 0;
     d->first_in_ns = 0;
+    d->refused_ns = 0;
     d->end_sent = 0;
     return 1;
 }
@@ -912,6 +935,7 @@ struct droid_out {
     int drawn[2];
     unsigned drawn_serial[2];
     struct sub_rect drawn_rect[2];
+    struct sub_rect drawn_mask; // the part left see-through when the rest is covered; none when all zero
     int said_software;
     struct droid_gl gl; // for SDR raised to HDR, made when the first such picture comes
     int raised_misses;  // pictures in a row that never came out of the decoder's reader
@@ -1162,16 +1186,41 @@ static int droid_subtitles(bsv_gpu *g, double pts)
         return 0;
     // The picture fills the window as far as its shape allows, in the middle of it.
     double shape = g->shape > 0 ? g->shape : o->look.aspect > 0 ? o->look.aspect : 16.0 / 9.0;
-    struct sub_view view = { .window_w = o->width, .window_h = o->height };
-    if (g->fill || shape >= (double) o->width / o->height) {
+    double screen = (double) o->width / o->height;
+    // Cut down to a shape, and cut again to fill the screen, the picture that shows has that
+    // shape and is that share of the whole (the application lays the picture's window out by
+    // the same reckoning: `windowFor`).
+    double across = 1, down = 1;
+    if (g->cut > 0 && fabs(g->cut - shape) > 0.01) {
+        if (g->cut > shape)
+            down = shape / g->cut;
+        else
+            across = g->cut / shape;
+        shape = g->cut;
+    }
+    if (g->fill && fabs(screen - shape) > 0.001) {
+        if (shape > screen)
+            across *= screen / shape;
+        else
+            down *= shape / screen;
+        shape = screen;
+    }
+    struct sub_view view = { .window_w = o->width, .window_h = o->height, .across = (float) across, .down = (float) down };
+    if (shape >= screen) {
         view.width = (float) o->width;
-        view.height = g->fill ? (float) o->height : (float) (o->width / shape);
+        view.height = (float) (o->width / shape);
     } else {
         view.height = (float) o->height;
         view.width = (float) (o->height * shape);
     }
     view.left = (o->width - view.width) / 2;
     view.top = (o->height - view.height) / 2;
+    // A picture cut down and not made to fill the screen: the decoder draws all of it all the
+    // same, and what was cut away may still lie on the screen. This window is above the
+    // picture's, so it covers that in black, under the subtitles that are put there.
+    struct sub_rect mask = { 0 };
+    if (g->cut > 0 && !g->fill)
+        mask = (struct sub_rect) { view.left, view.top, view.left + view.width, view.top + view.height };
 
     struct sub_rect rect[2] = { { 0 }, { 0 } };
     int on[2];
@@ -1179,7 +1228,7 @@ static int droid_subtitles(bsv_gpu *g, double pts)
     on[1] = g->ass_track2 && subs2_prepare(g, pts, &view, &rect[1]);
     const struct sub_canvas *layers[2] = { &g->sub, &g->sub2 };
 
-    bool same = true;
+    bool same = memcmp(&mask, &o->drawn_mask, sizeof(mask)) == 0;
     for (int i = 0; i < 2; i++) {
         if (on[i] != o->drawn[i])
             same = false;
@@ -1203,6 +1252,21 @@ static int droid_subtitles(bsv_gpu *g, double pts)
         o->drawn_serial[i] = layers[i]->serial;
         o->drawn_rect[i] = rect[i];
     }
+    if (mask.x1 > mask.x0) {
+        // Black under whatever is there: the colours here are already multiplied by how
+        // solid they are, so being wholly solid is all that black underneath adds.
+        int left = av_clip((int) lroundf(mask.x0), 0, buffer.width), right = av_clip((int) lroundf(mask.x1), 0, buffer.width);
+        int top = av_clip((int) lroundf(mask.y0), 0, buffer.height), bottom = av_clip((int) lroundf(mask.y1), 0, buffer.height);
+        for (int y = 0; y < buffer.height; y++) {
+            uint8_t *row = (uint8_t *) buffer.bits + (size_t) y * buffer.stride * 4;
+            bool inside = y >= top && y < bottom;
+            for (int x = 0; x < (inside ? left : buffer.width); x++)
+                row[x * 4 + 3] = 255;
+            for (int x = inside ? right : buffer.width; x < buffer.width; x++)
+                row[x * 4 + 3] = 255;
+        }
+    }
+    o->drawn_mask = mask;
     ANativeWindow_unlockAndPost(o->overlay);
     return on[0] || on[1];
 }

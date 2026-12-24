@@ -3,11 +3,18 @@
 # HarfBuzz under it), as static libraries for each kind of processor a TV has.
 #
 #   scripts/android/build-libraries.sh [arm64-v8a] [armeabi-v7a]
+#   scripts/android/build-libraries.sh --sources <file.tar>
 #
 # Everything is kept under $BSV_ANDROID_HOME (default: target/android): the archives as
 # downloaded (src/), the build trees (build/<abi>/) and what the engine is pointed at
 # (prefix/<abi>/). The archives come from each project's own releases and are checked against
 # the sums written here. FFmpeg is built without its GPL parts and without encoders.
+#
+# FFmpeg and FriBidi are under the LGPL, which asks that their source go with every copy of
+# the application given out: --sources packs the archives, the scripts that build them and
+# the application's own source as of the commit it is run at into one file, to be published
+# beside each release. It builds nothing and needs no NDK, and refuses when a source the
+# libraries were built from is no longer what its archive holds.
 #
 # Needs the Android NDK: $ANDROID_NDK_HOME, or the newest under ~/Library/Android/sdk/ndk.
 set -euo pipefail
@@ -17,12 +24,18 @@ HOME_DIR="${BSV_ANDROID_HOME:-$ROOT/target/android}"
 API=28 # Android 9: the oldest system the player is built for
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || nproc)"
 
+SOURCES_TO=
+if [ "${1:-}" = "--sources" ]; then
+    [ -n "${2:-}" ] || { echo "--sources needs the file to write" >&2; exit 1; }
+    SOURCES_TO="$2"
+fi
+
 NDK="${ANDROID_NDK_HOME:-}"
-if [ -z "$NDK" ]; then
+if [ -z "$SOURCES_TO" ] && [ -z "$NDK" ]; then
     NDK="$(ls -d "$HOME"/Library/Android/sdk/ndk/* 2>/dev/null | sort -V | tail -1)"
 fi
-[ -d "$NDK" ] || { echo "no Android NDK found: set ANDROID_NDK_HOME" >&2; exit 1; }
-HOST_TAG="$(ls "$NDK/toolchains/llvm/prebuilt" | head -1)"
+[ -n "$SOURCES_TO" ] || [ -d "$NDK" ] || { echo "no Android NDK found: set ANDROID_NDK_HOME" >&2; exit 1; }
+HOST_TAG="$([ -n "$SOURCES_TO" ] || ls "$NDK/toolchains/llvm/prebuilt" | head -1)"
 TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/$HOST_TAG"
 SYSROOT="$TOOLCHAIN/sysroot"
 
@@ -174,6 +187,66 @@ EOF
     fi
     echo "[$abi] ready in $prefix"
 }
+
+# The archives and the scripts that build them and the application, in one file: the
+# corresponding source the LGPL asks to be given with each copy of the application.
+pack_sources() {
+    local out="$1" name address stage built changed commit of_application
+    mkdir -p "$HOME_DIR"
+    stage="$(mktemp -d "$HOME_DIR/sources.XXXXXX")"
+    mkdir -p "$stage/archives" "$stage/scripts" "$stage/fresh"
+    for name in $(echo "$SOURCES" | awk 'NF {print $1}'); do
+        built="$(source_of "$name")"
+        address="$(echo "$SOURCES" | awk -v n="$name" '$1 == n {print $3}')"
+        cp "$HOME_DIR/src/$name/$(basename "$address")" "$stage/archives/"
+        # The folder the libraries were built from still holds what the archive does: a file
+        # changed there by hand would be in the application and not in what is given out.
+        # What a build left beside the archive's own files is no matter.
+        tar -xf "$stage/archives/$(basename "$address")" -C "$stage/fresh"
+        changed="$(diff -rq "$stage/fresh/$(basename "$built")" "$built" \
+            | awk -v extra="Only in $built" 'index($0, extra) != 1' || true)"
+        if [ -n "$changed" ]; then
+            echo "$built is not what its archive holds:" >&2
+            echo "$changed" | sed -n '1,10p' >&2
+            echo "remove that folder and build the libraries again" >&2
+            rm -rf "$stage"
+            exit 1
+        fi
+        rm -rf "$stage/fresh/$(basename "$built")"
+    done
+    rmdir "$stage/fresh"
+    # The application's own source, as of the commit this is run at: with it and the
+    # archives, the application can be built again with a library changed.
+    of_application="The application's own source is at
+https://github.com/crash2bash/bitspring-video."
+    if commit="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)"; then
+        mkdir -p "$stage/application"
+        git -C "$ROOT" archive --format=tar --prefix="bitspring-video-$commit/" \
+            -o "$stage/application/bitspring-video-$commit.tar" HEAD
+        of_application="The application's own source as of commit $commit is in application/,
+and at https://github.com/crash2bash/bitspring-video."
+        [ -z "$(git -C "$ROOT" status --porcelain)" ] \
+            || of_application="$of_application
+The tree this was packed from had changes that are not in that commit."
+    fi
+    cp "$ROOT/scripts/android/build-libraries.sh" "$ROOT/scripts/android/build-core.sh" \
+        "$ROOT/scripts/android/build-app.sh" "$ROOT/scripts/android/licenses.py" "$stage/scripts/"
+    cat >"$stage/README.txt" <<EOF
+The source of the libraries in BitSpring Video for Android TV, as built for it: each
+project's archive as published (archives/), and the scripts that build them and the
+application with them (scripts/). scripts/build-libraries.sh names every archive with its
+address and sha256 and every option each was built with; put an archive in src/<name>/ under
+the folder it builds in to build without downloading. $of_application
+EOF
+    tar -cf "$out" -C "$stage" .
+    rm -rf "$stage"
+    echo "sources: $out ($(du -h "$out" | cut -f1))"
+}
+
+if [ -n "$SOURCES_TO" ]; then
+    pack_sources "$SOURCES_TO"
+    exit 0
+fi
 
 if [ $# -eq 0 ]; then
     set -- arm64-v8a armeabi-v7a

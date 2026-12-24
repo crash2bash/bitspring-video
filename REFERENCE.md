@@ -127,6 +127,14 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   them can stand higher above the bottom (up to a quarter of the picture), and text goes
   into the black bar below a film wider than the window, while signs placed on the picture
   stay on it (libass's margins). Tried on a 2.4:1 film in a 16:9 window
+- A line that began before the place a seek goes to is shown there, for as long as it has
+  left: a song, a sign that stands through a scene, a line seeked into the middle of. In a
+  Matroska file the text tracks being shown are gone back for (by the file's index, to the
+  keyframe before the line: the last line begun before the place the seek lands on, and the
+  one before the keyframe that one is reached from); an MP4 brings such a line itself.
+  Picture subtitles are not gone back for, nor is a film that is being sent from another
+  machine. With the subtitles set to come later than the film has them, the lines that fall
+  within that delay before the place sought are still missing after a seek
 - Two subtitle tracks at once, for two languages: a track of text chosen under "Also at the
   top" in the subtitles menu is shown at the top while the other stays at the bottom (inside
   the file or a file beside it; the top one is text only). The next file starts with a track
@@ -371,7 +379,13 @@ no frames in between, no picture controls and no tone mapping of our own on this
 FFmpeg still reads the file, so Matroska carries Dolby Vision here as it does on the Mac.
 Subtitles are drawn by the same libass code into a see-through window above the picture.
 A decoder of the device's that takes packets and gives no picture, or fails before its
-first, is replaced by the system's software one, from the same packets.
+first, is replaced by the system's software one, from the same packets. It counts as giving
+none when three seconds after its first packet it has still shown nothing and has either
+taken twenty-four packets or refused, for those three seconds, to take another (the player
+never has more than a few waiting, so a decoder that stops taking them is never offered
+twenty-four). A picture filmed lying on its side, as by a telephone held upright, is stood
+up by the device as it shows it; the frames made for the lists are not turned yet, and
+such a film's SDR is not raised to HDR, since that drawing would show it lying.
 
 Sound there goes out through the system's own AudioTrack, two ways. Decoded by FFmpeg, as on
 the other systems, with everything the player does to sound (evening out, night sound, clear
@@ -388,9 +402,13 @@ Dolby TrueHD and DTS are decoded here: their channels are kept, TrueHD's Atmos i
 
 Its interface is the player's own, drawn in Compose for a remote: no ready-made television
 components. Where a film is chosen there are no posters: the player looks at nothing but
-the person's own files, so a film is shown by a frame out of itself. First come the films
-left unfinished, each by the frame it was stopped at, with how much is left; under them the
-places films are kept (the device's storage, a USB drive, the person's computers). Inside a
+the person's own files, so a film is shown by a frame out of itself. The first screen shows
+large the film the remote is on: a frame of it in the corner, fading into the ground, and
+beside it the film's name, how far it was watched and how much of it is left. Under that come
+the films left unfinished, each by the frame it was stopped at, and under them the places
+films are kept (the device's storage, a USB drive, the person's computers), and after the
+places a word, About the player: the version, where the source is, and the licences of
+everything the application is made with, which the remote's up and down page through. Inside a
 place the folders and films are laid out one of three ways, chosen at the top right and
 remembered: as tiles, as a list, or as names beside one large frame with what the film is.
 A folder is a stack of frames, its first film's on top. Under a film it says how large the
@@ -414,14 +432,53 @@ of the range in violet, and says so in words). Violet is for what the device has
 first: an HDR picture for a television that takes none, a Dolby Vision one that can only be
 shown as the plain HDR underneath. With the bar away, left and right move through the film and
 the middle key pauses; the button that skips an opening or the credits takes the middle key
-while it shows. English and Russian, by the system's language. Not there yet on the
-television: the sleep timer, a second subtitle track, the picture's shape, and the note that
-offers a film's beginning when it is picked up where it was left.
+while it shows. The words under the line of time each say beside them what they are set to
+(the sound's language, the speed) when there is room for all of that, and stand alone when
+there is not. One press of back is one step: out of a panel into the one it was opened from,
+then the bar away, then out of the film.
+
+Settings lead to two further panels. The sleep timer pauses after the film playing or in 15,
+30, 60 or 90 minutes, and the heading over the film says which while it runs. The picture's
+panel sets its shape (as made, 16:9, 4:3, 2.39:1, 1.85:1), cuts away bars that are inside the
+picture, and fills the screen with what is left. The device draws the picture, not the
+player, so all three are done by where the picture's window is laid: it is made larger than
+the screen, and centred, wherever part of the picture is to fall outside it. What is cut
+away and still lies on the screen is covered in black by the window the subtitles are drawn
+in, under them, so that lines put into the bars are still read; and subtitles are placed by
+the part that is seen, their letters as wide as that part makes them and not squeezed to
+the whole picture's shape. The subtitles' panel offers a second track, drawn at the top. When a film is picked up where it was left, or an opening was skipped by itself, a
+note at the lower left says so for ten seconds, with a word beside it that undoes it ("From
+the start", "Watch it"); up on the remote reaches the word, and the middle key stays with
+pausing, so a film is not sent to its beginning by the key pressed to pause it. A note or
+the skip button coming or going does not move the remote from where the person put it. The
+screen is kept awake while a film plays and no longer: paused, ended, or stopped by the sleep
+timer, it is the system's to darken, and a film whose screen went comes back at the very
+place it was, paused if it was; one that had ended is not opened again. English and
+Russian, by the system's language.
+
+A film can be handed over by another application ("open with" in a file manager), as a
+`file:` address or as the `content:` one most of them give. Such an address names no file,
+and the player plays files, a film's folder being where its other episodes and its subtitles
+are found. So the file behind the address is looked for three ways (what the system's files
+application writes into the address, what the list of media answers, and the name the system
+itself keeps for the file once the address is opened), and whatever comes of that is taken
+only as a hint: the film played is a file that is there and can be read, under the storage
+films are kept in, never under an application's own folders, and as large as the one the
+address opens (an address that cannot be opened is taken only by the path written in it).
+The other application is asked apart from the thread the interface is drawn on, so one
+slow to answer does not hold the player up, and its answer is dropped if another film was
+asked for meanwhile, there or here. A film with no such file behind it (kept in another
+application's own storage, or brought from a network by a file manager) is not played, and
+the person is told why: where films are chosen, or over the film that is playing. Reading through the address alone was tried and left out:
+the system refuses a file opened that way to be opened again by its number, and the core
+opens a film more than once.
 
 While a film plays the television is asked to refresh in step with it: for a film of 23.976
 pictures a second, a mode of the same size at 23.976 Hz (or a whole multiple), and the
 system's own again afterwards. The screen goes dark for a moment as it changes over, and the
-sound output is opened again once it has.
+sound output is opened again once it has. A film opened over another keeps the mode until
+it has said its own rate, so the mode changes once, or not at all between two films of the
+same rate.
 
 On an Nvidia Shield TV Pro (2019, Android 11) into a television that takes Dolby Vision, a
 Dolby Vision profile 8.1 file in Matroska (4K HEVC, 5.1 Dolby Digital Plus) was played, and
@@ -440,9 +497,25 @@ emulator takes no stream undecoded, so of that road only the refusal has been se
 5.1 Dolby Digital Plus it said no, and the sound was decoded and folded down to two channels.
 The interface was driven there with the remote's keys from end to end: both lists, a film
 opened from a folder, every panel, a setting stepped, the skip button, back to the lists.
-Not yet built: pictures decoded in software, TrueHD and DTS handed on,
-files handed over by another application as a `content:` address. Not yet seen on a real device: plain HDR10, Dolby Vision profiles 5 and 7, a stream
-with Atmos, a television's own Android (only a box into a television so far). The emulator's decoders take neither 10-bit video nor HDR.
+Seen there since: the sleep timer pausing a film a minute after it was set, one run out with
+no film open leaving the next film alone, "after this one" keeping the next episode from
+starting where the credits would have been skipped into it, and the screen held awake only
+while the film played; a paused film still paused after the screen was taken away and given
+back at the same second, twice over; a picture cut narrower than the screen with its sides
+covered, and one cut to 2.39:1 with its subtitles in the bar over the cover, their letters
+of the same shape as with nothing cut; two subtitle tracks at once, one at each edge; each
+shape, cut and fill of the picture, read from the bounds of the window it was drawn in; a
+clip marked as filmed on its side standing upright in a window of its own shape; the note
+of a film picked up, and its word taking the film to its start; a film handed over by
+address in each of the three ways, and one with no file behind it refused in words; the
+emulator's own H.264 decoder, which takes packets and gives no picture, replaced by the
+software one after three seconds; and the build that is given out (made smaller by R8)
+playing with sound through every panel.
+Not yet built: pictures decoded in software, TrueHD and DTS handed on, a film read through
+a `content:` address with no file behind it. Not yet seen on a real device: anything in the
+paragraph above, plain HDR10, Dolby Vision profiles 5 and 7, a stream with Atmos, a
+television's own Android (only a box into a television so far). The emulator's decoders
+take neither 10-bit video nor HDR.
 
 ## Films from the computer, on the television
 
@@ -454,7 +527,7 @@ bitspring-video --share ~/Movies --share /Volumes/Films
 ```
 
 The television finds the computer by itself (it asks the network who is there) and lists it
-under "Where to look". The first time, it asks to be let in: the television shows a code of
+under "Where your films are". The first time, it asks to be let in: the television shows a code of
 four figures, the computer shows the television's name and the code it claims, and the person
 at the computer says yes or no. From then on the television lists those folders and plays
 what is in them, any part of a film in any order, and a film left unfinished is among the
@@ -618,9 +691,12 @@ libraries when told where they are, `BSV_MAC_LIBS=$PWD/target/macos-libs/prefix 
 --release`, and Homebrew's otherwise. The bundle script stops if the player was linked with
 any library from elsewhere, if the bundled FFmpeg says it is not under the LGPL, and writes
 the licence of every library in it into `Contents/Resources/Licenses.txt`, with where each
-one's source is (and how FFmpeg was configured). The LGPL asks for that source to go with
-every copy given out: `scripts/build-libraries-macos.sh --sources <file.tar>` packs the
-archives and the scripts that built them into one file, to be published beside each release.
+one's source is (and how FFmpeg was configured), under what the repository's `NOTICE` says
+of the player itself and above the text of the GNU General Public License, version 3, which
+the player is under. The LGPL asks for the libraries' source to go with every copy given
+out, and the GPL for the player's own: `scripts/build-libraries-macos.sh --sources
+<file.tar>` packs the archives, the scripts that built them and the player's source as of
+the commit into one file, to be published beside each release.
 The app is signed without a certificate, which macOS accepts on the Mac that built it.
 
 The copy for other people's Macs is made by `scripts/release-macos.sh`: the same app signed
@@ -676,6 +752,47 @@ sum written in the script, and builds them as static libraries for 64-bit and 32
 encoders. Everything is kept under `target/android`, or under `$BSV_ANDROID_HOME` when that is
 set; the folder can be moved afterwards, or its disk renamed, as the libraries are read as
 lying where they are found. The application is built for Android 9 and later.
+
+The second also writes the licences the application shows (`scripts/android/licenses.py`, into
+`android/app/src/main/assets/Licenses.txt`, which is not kept in the repository): whose
+the player is, that it is under the GNU General Public License, version 3, and the commit of
+its source the build was made from, then each library's licence with its version, where its source is and that source's
+sum, and how FFmpeg was configured for each processor, then those of the Android libraries and the Rust crates
+the application is made with, and last the GPL's own text. The texts are read out of the
+very sources the libraries were built from. It stops rather than leave something out: when FFmpeg came out under another
+licence than the LGPL 2.1, a library as built is of another version than the script that
+builds them names, or the application has come to use a library the script does not know. On the system's own first screen the application is shown by a banner with its name
+on it (`android/app/src/main/res/drawable-xhdpi/banner.png`, 320 by 180), as Google Play asks
+of a television application.
+
+```
+BSV_MARKETING_VERSION=1.2 scripts/android/release.sh   # the build that is given out
+scripts/android/release.sh --test                      # the same build, for trying
+```
+
+The build that is given out is for both kinds of processor, made smaller (R8 drops what is
+not used, keeping by name the two classes the core calls into), under the version named and
+a number the system compares builds by (1.2.3 is 10203, or `BSV_ANDROID_VERSION_CODE`). It
+comes out of one build in two forms: an `.apk`, which installs on any Android TV as it is,
+and an `.aab` (an Android App Bundle), the only form Google Play takes a new application in.
+Play makes each device's `.apk` out of the bundle, with the one core that device runs, and
+signs those with a key it keeps itself; a second upload under a number it has already seen
+is refused, so every bundle sent to it has a number of its own.
+
+Both are signed with a key that is not in the repository: `android/keystore.properties` says
+where it lies, and the top of the script says how such a key is made. A build signed with
+another key does not install over one already on a device, and Play takes a bundle only
+when it is signed with the key the first one was, so the key is made once and kept. The
+script refuses a tree with changes that are not committed and a version already built,
+checks the `.apk`'s signature, that the bundle holds what was signed and was signed with the
+same key, and that both cores and the licences are inside each, and leaves the two files in
+`target/release-android` (`BitSpring-Video-<version>-android-tv.apk` and `.aab`) with their
+SHA-256. Beside them it leaves `-library-sources.tar`: the libraries' archives, the scripts
+that build them and the application's own source as of the commit the release was built at
+(`scripts/android/build-libraries.sh --sources <file.tar>`), which the LGPL asks to go with
+every copy given out, so it is published where the release is. It is refused when a folder
+the libraries were built from no longer holds what its archive does. `--test` asks for none of that, signs with the debugging key when there is no
+other, and is not for giving out: Play refuses a bundle signed with that key.
 
 `scripts/android/try.sh <file on the device>` builds, installs on whatever `adb` sees, plays
 the file and prints what the player logged (`adb logcat -s BitSpringVideo`).

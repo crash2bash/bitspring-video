@@ -51,6 +51,9 @@ struct bsv_media_info {
 
     // How wide one pixel is shown against its height: 1 for square pixels, 64/45 for a 16:9 DVD.
     double pixel_aspect;
+    // How far the picture is to be turned, clockwise, to stand upright: 0, 90, 180 or 270.
+    // A telephone held upright films lying on its side and says so in the file.
+    int rotation;
 };
 
 struct bsv_audio_info {

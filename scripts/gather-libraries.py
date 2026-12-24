@@ -8,8 +8,9 @@ rather than linked), follows the chain of dependencies, copies each library into
 Contents/Frameworks and rewrites the references so that they are found there. Libraries that
 are part of macOS stay where they are.
 
-With --licenses, also writes the licence of every library copied into <file>: the app's own,
-then for each project the libraries came from, its licence's name and its licence texts as
+With --licenses, also writes the licence of every library copied into <file>: whose the app
+is and under which licence (the repository's NOTICE, with the notices of the code of others
+compiled in with it), then for each project the libraries came from, its licence's name and its licence texts as
 the project installed them. A library built by scripts/build-libraries-macos.sh is known by
 the share/licenses/<project>/LICENSE-INFO files beside it, each naming the libraries the
 project is in (a library may hold more than one project: glslang is linked into libplacebo),
@@ -160,10 +161,16 @@ def write_licenses(path, app, copied):
 
     app_name = os.path.splitext(os.path.basename(app.rstrip("/")))[0]
     root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    # The player's own: what NOTICE says of it, first; the GPL's text, being long, last.
+    with open(os.path.join(root, "NOTICE")) as f:
+        notice = f.read().strip()
     with open(os.path.join(root, "LICENSE")) as f:
         own = f.read().strip()
+    if not own.startswith("GNU GENERAL PUBLIC LICENSE"):
+        sys.exit("LICENSE is not the GNU General Public License: say here what it is now")
 
-    lines = [f"{app_name}", "", own, "", "",
+    lines = [f"{app_name}", "", notice, "",
+             "The text of the GNU General Public License is at the end of this file.", "", "",
              "Libraries", "=========", "",
              f"{app_name} includes the libraries below, in Contents/Frameworks, each under the",
              "licence named for it. The full texts follow the list.", ""]
@@ -216,6 +223,8 @@ def write_licenses(path, app, copied):
             with open(text, errors="replace") as f:
                 section += ["", f"--- {os.path.basename(text)} ---", "", f.read().rstrip()]
         sections += section
+    head = "GNU General Public License, version 3"
+    sections += ["", "", head, "=" * len(head), "", f"The licence {app_name} itself is under.", "", own]
     with open(path, "w") as f:
         f.write("\n".join(lines + sections) + "\n")
     print(f"licences of {len(projects)} projects in {os.path.relpath(path, app)}")

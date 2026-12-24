@@ -361,10 +361,11 @@ check() {
     [ -z "$bad" ] || { echo "not fit to be given out:$bad" >&2; exit 1; }
 }
 
-# The archives and the scripts that build and bundle them, in one file: the corresponding
-# source the LGPL asks to be given with each copy of the app.
+# The archives, the scripts that build and bundle them and the app's own source as of the
+# commit this is run at, in one file: the corresponding source the LGPL asks to be given
+# with each copy of the app, and the GPL the app itself is under asks the same of it.
 pack_sources() {
-    local out="$1" name stage
+    local out="$1" name stage commit of_app
     for name in $(echo "$SOURCES" | awk 'NF {print $1}'); do fetch "$name"; done
     stage="$(mktemp -d "$HOME_DIR/sources.XXXXXX")"
     mkdir -p "$stage/archives" "$stage/scripts"
@@ -373,13 +374,26 @@ pack_sources() {
     done
     cp "$ROOT/scripts/build-libraries-macos.sh" "$ROOT/scripts/bundle-macos.sh" \
         "$ROOT/scripts/gather-libraries.py" "$stage/scripts/"
+    # The app's own source, as of the commit this is run at: the app is under the GPL, and
+    # with this and the archives it can be built again as it was given out.
+    of_app="The app's own source is at
+https://github.com/crash2bash/bitspring-video."
+    if commit="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)"; then
+        mkdir -p "$stage/application"
+        git -C "$ROOT" archive --format=tar --prefix="bitspring-video-$commit/" \
+            -o "$stage/application/bitspring-video-$commit.tar" HEAD
+        of_app="The app's own source as of commit $commit is in application/,
+and at https://github.com/crash2bash/bitspring-video."
+        [ -z "$(git -C "$ROOT" status --porcelain)" ] \
+            || of_app="$of_app
+The tree this was packed from had changes that are not in that commit."
+    fi
     cat >"$stage/README.txt" <<EOF
 The source of the libraries in BitSpring Video for the Mac, as built for it: each project's
 archive as published (archives/), and the scripts that build them and put them in the app
 (scripts/). scripts/build-libraries-macos.sh names every archive with its address and sha256
 and every option each was built with; put the archives in src/<name>/ under the folder it
-builds in to build without downloading. The app's own source is at
-https://github.com/crash2bash/bitspring-video.
+builds in to build without downloading. $of_app
 EOF
     tar -cf "$out" -C "$stage" .
     rm -rf "$stage"

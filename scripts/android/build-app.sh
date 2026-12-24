@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds the Android TV application (android/) into an .apk, the core first.
+# Builds the Android TV application (android/) into an .apk, the core first, then the file
+# of licences the application shows of what is in it (scripts/android/licenses.py).
 #
 #   scripts/android/build-app.sh [--debug-core] [gradle tasks ...]     default task: assembleDebug
 #
@@ -16,6 +17,7 @@ if [ "${1:-}" = "--debug-core" ]; then
     shift
 fi
 "$ROOT/scripts/android/build-core.sh" $CORE_FLAG
+"$ROOT/scripts/android/licenses.py"
 
 cd "$ROOT/android"
 if [ $# -eq 0 ]; then

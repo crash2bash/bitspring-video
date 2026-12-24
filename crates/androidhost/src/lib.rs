@@ -11,6 +11,7 @@
 
 use std::ffi::{CString, c_char, c_void};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use bitspring_video::chapters;
 use bitspring_video::history::{Memory, ResumeNote};
@@ -191,10 +192,26 @@ pub struct Host {
     /// A file asked for while there was no window to show it in, or the one that was playing
     /// when the window went away: played once there is a window.
     waiting: Option<String>,
+    /// Where the film that waits was when its windows went, seconds, and whether it was
+    /// paused: it comes back as it went.
+    waiting_at: Option<(f64, bool)>,
+    /// Since when the film that waits has had no windows.
+    waiting_since: Option<Instant>,
     state: String,
 }
 
 /// What is assumed of the display until the application has said what the system reports.
+/// Whether a film whose screen went away stands paused when the screen is back.
+/// `was_paused`: it stood when the screen went. `away`: how long the screen was gone, which
+/// is a moment when the display changes its mode or the person looks at the system's own
+/// screen, and hours when the television was switched off over a film that was playing.
+fn comes_back_paused(was_paused: bool, away: Duration) -> bool {
+    // TODO: the rule is yours to set. As it stands, a film comes back as it went, however
+    // long the screen was away: one left playing plays on by itself when the screen returns.
+    let _ = away;
+    was_paused
+}
+
 fn unknown_display() -> Display {
     Display {
         id: 0,
@@ -255,6 +272,8 @@ impl Host {
             controls_visible: false,
             windows: None,
             waiting: None,
+            waiting_at: None,
+            waiting_since: None,
             state: String::new(),
         }
     }
@@ -421,6 +440,7 @@ impl Host {
         let Some((video, overlay)) = self.windows.as_ref().map(Windows::pointers) else {
             self.close();
             self.waiting = Some(path.to_string());
+            self.waiting_at = None;
             return;
         };
         self.waiting = None;
@@ -699,6 +719,7 @@ impl Host {
             Some(Request::Close) => {
                 self.close();
                 self.waiting = None;
+                self.waiting_at = None;
                 self.recent = None;
             }
             // Not this interface's: a television has no window, and shares nothing itself.
@@ -738,13 +759,41 @@ impl Host {
     /// they go is stopped where it is, and picked up there when there are windows again.
     fn set_windows(&mut self, windows: Option<Windows>, size: (u32, u32)) {
         if let Some(session) = &self.session {
-            self.waiting = Some(session.path.clone());
+            let status = session.player.status();
+            if status.ended {
+                // A film that is over has nothing to come back to: opened again it would
+                // begin anew by itself.
+                self.waiting = None;
+                self.waiting_at = None;
+            } else {
+                self.waiting = Some(session.path.clone());
+                self.waiting_since = Some(Instant::now());
+                // It comes back as it went, at its very place and paused if it was (a
+                // television put to sleep over a pause, the sleep timer's own among them, is
+                // not set playing by the screen's return). Before its first picture its
+                // place is not known yet, and it is opened as any film is.
+                self.waiting_at = status
+                    .stats
+                    .output_transfer
+                    .is_some()
+                    .then_some((status.position, status.paused));
+            }
         }
         self.close();
         self.windows = windows;
         if self.windows.is_some() {
             self.size = size;
             if let Some(path) = self.waiting.take() {
+                let away = self
+                    .waiting_since
+                    .take()
+                    .map_or(Duration::ZERO, |since| since.elapsed());
+                if let Some((at, was_paused)) = self.waiting_at.take() {
+                    self.pick_up = Some((at, comes_back_paused(was_paused, away)));
+                    // What was given to it goes with it.
+                    self.subtitles_to_add = std::mem::take(&mut self.attached_subtitles);
+                    self.sounds_to_add = std::mem::take(&mut self.attached_sounds);
+                }
                 self.play(&path);
             }
         }
@@ -901,7 +950,7 @@ impl Host {
             skip_action = session.skips.tick(
                 &status,
                 &neighbours,
-                has_next && self.prefs.auto_next,
+                has_next && self.prefs.auto_next && !self.sleep.holds_next(),
                 skip_mode,
             );
             for line in session.skips.news() {
@@ -976,6 +1025,12 @@ impl Host {
             self.error = Some(error);
         }
         if self.session.is_none() {
+            // With no film open the sleep timer has nothing to pause: one set for the film
+            // that was left, or whose time runs out meanwhile, is not kept for the next.
+            // (A film that only waits for its windows is still the film it was set for.)
+            if self.waiting.is_none() {
+                self.sleep.tick(false, 0.0, 0.0, false, false);
+            }
             let state = State::new(View {
                 playing: None,
                 display: &shown,

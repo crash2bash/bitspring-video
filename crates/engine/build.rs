@@ -86,6 +86,9 @@ fn main() {
         // change that.
         let lib = format!("{home}/prefix/{abi}/lib");
         println!("cargo:rustc-link-search=native={lib}");
+        // Built again in the same place (a new version of FFmpeg, say), the core is linked
+        // again with what is there now: it holds the libraries whole.
+        println!("cargo:rerun-if-changed={lib}");
         made_for_android = std::fs::canonicalize(&lib).ok();
         for system in [
             "mediandk",

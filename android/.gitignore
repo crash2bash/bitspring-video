@@ -1,6 +1,15 @@
 .gradle/
+# What the Kotlin compiler keeps of a build under way: left behind, it would stop a release,
+# which is built from a tree with nothing uncommitted.
+.kotlin/
 build/
 app/build/
 local.properties
 # The player's core, built by scripts/android/build-core.sh.
 app/src/main/jniLibs/
+# Where the key a release is signed with is, and its passwords: the person's own.
+keystore.properties
+*.jks
+*.keystore
+# The licences of what the application is made with, written by scripts/android/licenses.py.
+app/src/main/assets/Licenses.txt

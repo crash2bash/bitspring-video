@@ -84,4 +84,4 @@ For a playback problem, [open an issue](https://github.com/crash2bash/bitspring-
 
 Remove private paths and identifiers before sharing logs. For rendering changes, include the source format and observed output before and after the change.
 
-[MIT license](LICENSE) · [Third-party credits](https://video.bitspring.app/credits/)
+BitSpring Video is licensed under the [GNU General Public License, version 3 only](LICENSE). Versions already distributed under MIT may still be used under those terms; [NOTICE](NOTICE) keeps the original copyright and licence notices. Libraries by others keep their own licences: [Third-party credits](https://video.bitspring.app/credits/)
