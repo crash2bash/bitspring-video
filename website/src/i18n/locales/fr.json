@@ -170,7 +170,7 @@
   "art": "Images du film",
   "edits": "Nous avons recadré, redimensionné, étalonné et compressé des images du film, ajouté un léger effet de particules et utilisé ces images dans des captures d’écran du lecteur. Les sous-titres bilingues sont un texte d’exemple créé pour cette démonstration. Le film n’est pas inclus.",
   "code": "Code et typographie",
-  "licenses": "BitSpring Video et le site web sont disponibles sous licence MIT. Les bibliothèques et polices tierces conservent leurs propres licences.",
+  "licenses": "BitSpring Video est disponible sous la GNU General Public License, version 3, et le site web sous licence MIT. Les bibliothèques et polices tierces conservent leurs propres licences.",
   "chapters": "Chapitres",
   "jump": "Défiler jusqu’à l’image",
   "indexNames": [

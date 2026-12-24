@@ -91,7 +91,7 @@ function article(t: typeof en, page: string) {
       (CC) Blender Foundation | <a href="https://mango.blender.org/sharing/">mango.blender.org</a><br>
       <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons Attribution 3.0 (CC BY 3.0)</a></p>
       <p>{{edits}}</p><h2>{{code}}</h2><p>{{licenses}}</p>
-      <p><a href="{{github}}">BitSpring Video</a> · <a href="/licenses/site.txt">MIT</a> · <a href="/licenses/lenis.txt">Lenis</a> ·
+      <p><a href="{{github}}">BitSpring Video</a> · <a href="{{github}}/blob/main/LICENSE">GNU GPL 3</a> · <a href="/licenses/site.txt">MIT</a> · <a href="/licenses/lenis.txt">Lenis</a> ·
       <a href="/licenses/roboto-flex.txt">Roboto Flex</a></p>`,
   }[page];
   return `<article class="prose wrap"><h1>{{heading}}</h1>${body}</article>`;

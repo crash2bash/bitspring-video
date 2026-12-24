@@ -170,7 +170,7 @@
   "art": "Filmbilder",
   "edits": "Vi har beskurit, skalat om, färgkorrigerat och komprimerat stillbilder, lagt till en lätt partikeleffekt och använt stillbilder i skärmbilder av spelaren. De tvåspråkiga undertexterna är exempeltext som skapats för den här demonstrationen. Filmen ingår inte.",
   "code": "Kod och typografi",
-  "licenses": "BitSpring Video och webbplatsen är tillgängliga under MIT-licensen. Tredjepartsbibliotek och typsnitt behåller sina egna licenser.",
+  "licenses": "BitSpring Video är tillgängligt under GNU General Public License, version 3, och webbplatsen under MIT-licensen. Tredjepartsbibliotek och typsnitt behåller sina egna licenser.",
   "chapters": "Kapitel",
   "jump": "Rulla till bilden",
   "indexNames": [

@@ -170,7 +170,7 @@
   "art": "Imagini din film",
   "edits": "Am decupat, redimensionat, corectat cromatic și comprimat imaginile, am adăugat un efect ușor de particule și am folosit imaginile în capturi de ecran ale playerului. Subtitrările bilingve sunt text de exemplu creat pentru această demonstrație. Filmul nu este inclus.",
   "code": "Cod și tipografie",
-  "licenses": "BitSpring Video și site-ul sunt disponibile sub licența MIT. Bibliotecile și fonturile terțe își păstrează propriile licențe.",
+  "licenses": "BitSpring Video este disponibil sub licența GNU General Public License, versiunea 3, iar site-ul sub licența MIT. Bibliotecile și fonturile terțe își păstrează propriile licențe.",
   "chapters": "Capitole",
   "jump": "Derulează la imagine",
   "indexNames": [

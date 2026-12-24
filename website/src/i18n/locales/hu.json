@@ -170,7 +170,7 @@
   "art": "Filmkockák",
   "edits": "A képkockákat körbevágtuk, átméreteztük, színkorrigáltuk és tömörítettük, enyhe részecske-effektust adtunk hozzájuk, és felhasználtuk őket a lejátszóról készült képernyőképeken. A kétnyelvű feliratok ehhez a bemutatóhoz készült mintaszövegek. A film nincs mellékelve.",
   "code": "Kód és tipográfia",
-  "licenses": "A BitSpring Video és a webhely MIT-licenc alatt érhető el. A külső könyvtárakra és betűtípusokra a saját licencük vonatkozik.",
+  "licenses": "A BitSpring Video a GNU General Public License 3-as verziója alatt, a webhely pedig MIT-licenc alatt érhető el. A külső könyvtárakra és betűtípusokra a saját licencük vonatkozik.",
   "chapters": "Fejezetek",
   "jump": "Görgetés a képhez",
   "indexNames": [

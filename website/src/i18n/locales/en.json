@@ -170,7 +170,7 @@
   "art": "Film stills",
   "edits": "We cropped, resized, color graded and compressed stills, added a light particle effect and used stills in screenshots of the player. The bilingual subtitles are sample text created for this demonstration. The film is not included.",
   "code": "Code and typography",
-  "licenses": "BitSpring Video and the website are available under the MIT license. Third-party libraries and fonts retain their own licenses.",
+  "licenses": "BitSpring Video is available under the GNU General Public License, version 3, and this website under the MIT license. Third-party libraries and fonts retain their own licenses.",
   "chapters": "Chapters",
   "jump": "Scroll to picture",
   "indexNames": [

@@ -170,7 +170,7 @@
   "art": "Fotogramas de la película",
   "edits": "Recortamos, redimensionamos, corregimos el color y comprimimos fotogramas, añadimos un ligero efecto de partículas y usamos fotogramas en capturas de pantalla del reproductor. Los subtítulos bilingües son un texto de ejemplo creado para esta demostración. La película no está incluida.",
   "code": "Código y tipografía",
-  "licenses": "BitSpring Video y el sitio web están disponibles con la licencia MIT. Las bibliotecas y fuentes de terceros mantienen sus propias licencias.",
+  "licenses": "BitSpring Video está disponible con la licencia GNU General Public License, versión 3, y el sitio web con la licencia MIT. Las bibliotecas y fuentes de terceros mantienen sus propias licencias.",
   "chapters": "Capítulos",
   "jump": "Ir a la imagen",
   "indexNames": [

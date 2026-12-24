@@ -170,7 +170,7 @@
   "art": "Stillbilder fra filmen",
   "edits": "Vi har beskåret stillbildene, endret størrelsen på dem, fargegradert og komprimert dem, lagt til en lett partikkeleffekt og brukt stillbilder i skjermbilder av spilleren. De tospråklige undertekstene er eksempeltekst laget for denne demonstrasjonen. Filmen følger ikke med.",
   "code": "Kode og typografi",
-  "licenses": "BitSpring Video og nettstedet er tilgjengelige under MIT-lisensen. Tredjepartsbiblioteker og skrifter beholder sine egne lisenser.",
+  "licenses": "BitSpring Video er tilgjengelig under GNU General Public License, versjon 3, og nettstedet under MIT-lisensen. Tredjepartsbiblioteker og skrifter beholder sine egne lisenser.",
   "chapters": "Kapitler",
   "jump": "Bla til bildet",
   "indexNames": [

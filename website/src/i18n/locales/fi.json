@@ -170,7 +170,7 @@
   "art": "Kuvat elokuvasta",
   "edits": "Olemme rajanneet, skaalanneet, värikorjanneet ja pakanneet kuvia, lisänneet kevyen hiukkastehosteen ja käyttäneet kuvia soittimen kuvakaappauksissa. Kaksikieliset tekstitykset ovat tätä esittelyä varten laadittua esimerkkitekstiä. Elokuva ei ole mukana.",
   "code": "Koodi ja typografia",
-  "licenses": "BitSpring Video ja sivusto ovat saatavilla MIT-lisenssillä. Kolmannen osapuolen kirjastot ja fontit säilyttävät omat lisenssinsä.",
+  "licenses": "BitSpring Video on saatavilla GNU General Public License -lisenssin versiolla 3 ja sivusto MIT-lisenssillä. Kolmannen osapuolen kirjastot ja fontit säilyttävät omat lisenssinsä.",
   "chapters": "Luvut",
   "jump": "Vieritä kuvaan",
   "indexNames": [

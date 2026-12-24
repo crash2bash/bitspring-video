@@ -170,7 +170,7 @@
   "art": "Film kareleri",
   "edits": "Kareleri kırptık, yeniden boyutlandırdık, renklerini düzenledik ve sıkıştırdık, hafif bir parçacık efekti ekledik ve kareleri oynatıcının ekran görüntülerinde kullandık. İki dilli altyazılar bu tanıtım için hazırlanmış örnek metinlerdir. Film dahil değildir.",
   "code": "Kod ve tipografi",
-  "licenses": "BitSpring Video ve web sitesi MIT lisansıyla sunulur. Üçüncü taraf kitaplıklar ve yazı tipleri kendi lisanslarına tabidir.",
+  "licenses": "BitSpring Video, GNU General Public License sürüm 3 ile, web sitesi ise MIT lisansıyla sunulur. Üçüncü taraf kitaplıklar ve yazı tipleri kendi lisanslarına tabidir.",
   "chapters": "İçindekiler",
   "jump": "Görüntüye kaydır",
   "indexNames": [
