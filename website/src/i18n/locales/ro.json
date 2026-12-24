@@ -1,0 +1,242 @@
+{
+  "title": "BitSpring Video — player video gratuit 4K pentru Mac",
+  "description": "Redă filme și seriale locale pe macOS. Vezi ce ajunge la ecranul tău, verifică HDR-ul și păstrează-ți alegerile de audio și subtitrări de la un episod la altul.",
+  "nav": "Secțiuni",
+  "lang": "Limbă",
+  "menu": "Meniu",
+  "picture": "Imagine",
+  "series": "Seriale",
+  "faq": "Întrebări",
+  "explore": "Descoperă playerul",
+  "source": "Cod sursă",
+  "store": "Descarcă din Mac App Store",
+  "requires": "Mac cu cip Apple · macOS 26+",
+  "hero": "Cadru cu cadru",
+  "lede": "Un player video gratuit pentru Mac. Deschide un film 4K, verifică dacă HDR-ul este activ și continuă cu episodul următor pe pista audio preferată.",
+  "prev": "Imaginea anterioară",
+  "next": "Imaginea următoare",
+  "stills": "Imagini din Tears of Steel",
+  "zoom": "Mărește captura de ecran",
+  "close": "Închide",
+  "signal": "Ce ajunge la ecranul tău?",
+  "demo": "Exemplu din player",
+  "disclaimer": "Aceste exemple nu îți măsoară ecranul.",
+  "modes": [
+    "Cu HDR",
+    "Fără HDR",
+    "Film SDR"
+  ],
+  "steps": [
+    "Fișier",
+    "BitSpring Video",
+    "Ecran"
+  ],
+  "data": [
+    [
+      "Vârf 4.000 cd/m²",
+      "Adaptarea luminilor",
+      "Țintă 1.300 cd/m²",
+      "Playerul adaptează zonele luminoase la intervalul pe care îl poate afișa ecranul tău."
+    ],
+    [
+      "Vârf 4.000 cd/m²",
+      "Conversie în SDR",
+      "HDR dezactivat în macOS",
+      "Playerul convertește imaginea în SDR și îți arată unde poți activa HDR în Configurări sistem, la Monitoare."
+    ],
+    [
+      "BT.709",
+      "Fără conversie",
+      "BT.709",
+      "Un film SDR rămâne în SDR, chiar și pe un ecran HDR."
+    ]
+  ],
+  "gallery": "O fereastră, toate detaliile",
+  "tabs": [
+    "Redare",
+    "Imagine",
+    "Piste"
+  ],
+  "captions": [
+    "Controalele dispar cât timp rulează filmul.",
+    "Alege scalarea neurală pentru videoclipurile mai mici. Pe ecran complet, playerul poate potrivi rata de reîmprospătare a ecranului cu filmul, dacă există un mod compatibil.",
+    "Alege pista audio și afișează subtitrări în două limbi deodată."
+  ],
+  "alts": [
+    "Baloane cu aer cald deasupra unei văi montane în playerul pentru Mac, cu controalele de redare afișate",
+    "Setări de imagine lângă o sculptură aurie care se rotește: randare, scalare, mișcare și rată de afișare",
+    "Două piste de subtitrări deasupra și dedesubtul aurorei boreale în BitSpring Video"
+  ],
+  "folder": "Versiunea din Mac App Store poate cere acces la dosar prima dată când caută fișiere alăturate.",
+  "skip": "Sari peste generic",
+  "undo": "Revezi genericul",
+  "watched": "Vizionat",
+  "queue": "Exemplu de listă de episoade",
+  "names": [
+    "Prima lumină",
+    "Noaptea cea lungă",
+    "După semnal"
+  ],
+  "formats": "Ce redă",
+  "specs": [
+    [
+      "Fișiere",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Video",
+      "H.264, HEVC, AV1, VP9",
+      "Decodarea hardware depinde de Mac și de fișier."
+    ],
+    [
+      "Imagine",
+      "SDR, HDR10, HLG",
+      "Ajustează luminozitatea, contrastul și saturația."
+    ],
+    [
+      "Audio",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "Modul de noapte atenuează pasajele zgomotoase. Accentuarea vocii aduce dialogul în prim-plan."
+    ],
+    [
+      "Subtitrări",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "A doua pistă, cea de sus, necesită subtitrări text."
+    ]
+  ],
+  "questions": [
+    [
+      "Am nevoie de un monitor HDR?",
+      "Nu. Pe un ecran obișnuit, playerul adaptează filmele HDR la SDR."
+    ],
+    [
+      "Cum știu dacă HDR-ul este activ?",
+      "Fă clic pe indicatorul din dreapta sus a ferestrei sau apasă I. Panoul arată formatul video, starea ecranului și semnalul de ieșire."
+    ],
+    [
+      "De ce cere playerul acces la dosar?",
+      "Ca să găsească subtitrările, pistele audio și episoadele următoare. În versiunea din App Store poți refuza și poți reda în continuare fișierul deschis."
+    ],
+    [
+      "Pot dezactiva procesarea?",
+      "Poți regla independent scalarea, netezirea mișcării și procesarea sunetului. Pentru HDR poți alege unde are loc maparea tonurilor."
+    ],
+    [
+      "Am nevoie de un cont?",
+      "Nu ai nevoie de cont ca să redai propriile fișiere."
+    ],
+    [
+      "Ce Mac-uri sunt compatibile?",
+      "Necesită un Mac cu cip Apple și macOS 26 sau o versiune ulterioară. Pentru redare HDR, folosește un ecran HDR și activează opțiunea HDR în macOS."
+    ]
+  ],
+  "free": "Gratuit",
+  "music": "BitSpring Music",
+  "support": "Asistență",
+  "privacy": "Confidențialitate",
+  "credits": "Credite",
+  "back": "Înapoi sus",
+  "help": [
+    "Spune-ne ce s-a întâmplat",
+    "Verifică problemele deja raportate pe GitHub sau deschide una nouă. Include versiunea aplicației, versiunea macOS, modelul Mac-ului, formatul fișierului și pașii prin care se reproduce problema. Pentru problemele de imagine, adaugă modelul ecranului și semnalul afișat când apeși I.",
+    "Problemele raportate sunt publice. Elimină căile personale ale fișierelor, numele și informațiile private din capturile de ecran sau din jurnale."
+  ],
+  "policy": [
+    [
+      "Mac-ul tău",
+      "BitSpring Video îți redă fișierele fără cont. Playerul păstrează local setările, istoricul de redare, pozițiile și alegerile de piste. Poate stoca în cache pe Mac amprente audio pentru a găsi genericele care se potrivesc. Nu trimite aceste informații sau fișierele tale media dezvoltatorului."
+    ],
+    [
+      "Fișiere și dosare",
+      "Versiunea din Mac App Store reține alegerile tale privind accesul și păstrează local marcaje pentru dosarele aprobate și pentru cel mult 200 de fișiere recente. Poți refuza accesul la dosar și poți viziona doar fișierul selectat."
+    ],
+    [
+      "Păstrarea și ștergerea datelor",
+      "Istoricul păstrează până la 500 de fișiere și 200 de liste de redare, înlocuind mai întâi cele mai vechi intrări. Configurările, permisiunile și asocierile cu televizoare rămân pe Mac până la modificare sau ștergere. macOS poate goli memoria cache. Pentru a șterge datele locale și a revoca accesul la dosare în versiunea din Mac App Store, închide BitSpring Video. În Finder, alege „Accesare dosar” și mută la Coș containerul aplicației indicat mai jos. Videoclipurile originale și fișierele exportate separat se păstrează. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
+      "Partajare opțională cu televizorul",
+      "Dacă activezi partajarea, un Android TV asociat pe care rulează BitSpring Video poate citi conținutul media din dosarele pe care le selectezi, prin rețeaua ta de acasă de încredere. Aprobi televizorul pe Mac. Poți dezactiva partajarea. Fișierele sunt transferate fără criptare. Folosește o rețea de încredere. În panoul TV poți elimina un dosar sau anula asocierea cu un televizor."
+    ],
+    [
+      "Android TV",
+      "BitSpring Video pentru Android TV redă fișierele tale fără cont. Nu are publicitate, analiză sau urmărire. Playerul păstrează pe televizor setările, istoricul, pozițiile de redare, pistele alese, imaginile de previzualizare și computerele asociate. Pentru a găsi genericele care se potrivesc și a egaliza volumul între fișiere, poate stoca în cache pe televizor amprente audio și măsurători ale volumului. Nu trimite aceste informații sau conținutul tău media dezvoltatorului. Dacă permiți accesul la toate fișierele, citește videoclipurile, precum și subtitrările, pistele audio și fonturile aflate lângă ele. Nu modifică și nu șterge niciodată fișierele tale. Pentru a șterge datele locale, șterge datele aplicației din setările televizorului sau dezinstalează aplicația."
+    ],
+    [
+      "Acest site",
+      "Site-ul stochează în acest browser limba aleasă manual. Nu folosește instrumente de analiză și nici cookie-uri de urmărire. Vercel procesează cererile web, inclusiv adresele IP, pentru a livra și a proteja site-ul. Site-urile externe, precum GitHub, aplică propriile politici de confidențialitate."
+    ]
+  ],
+  "art": "Imagini din film",
+  "edits": "Am decupat, redimensionat, corectat cromatic și comprimat imaginile, am adăugat un efect ușor de particule și am folosit imaginile în capturi de ecran ale playerului. Subtitrările bilingve sunt text de exemplu creat pentru această demonstrație. Filmul nu este inclus.",
+  "code": "Cod și tipografie",
+  "licenses": "BitSpring Video și site-ul sunt disponibile sub licența MIT. Bibliotecile și fonturile terțe își păstrează propriile licențe.",
+  "chapters": "Capitole",
+  "jump": "Derulează la imagine",
+  "indexNames": [
+    "HDR și ecran",
+    "Player",
+    "Scalare neurală",
+    "Rată de reîmprospătare",
+    "Piste audio",
+    "Subtitrări duble",
+    "Modul de noapte",
+    "Accentuarea vocii",
+    "Episoade",
+    "Sari peste generic",
+    "Formate",
+    "Întrebări"
+  ],
+  "scaleTitle": "Mai de aproape",
+  "scaleBody": "Când un film este mai mic decât fereastra, BitSpring poate dubla imaginea cu o rețea neurală înainte de a o potrivi pe ecran.",
+  "compare": "Trage ca să compari același cadru de 480 × 200 la dublul dimensiunii.",
+  "compareLabel": "Compară metodele de scalare",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "În ritmul filmului",
+  "motionBody": "Filmele sunt filmate la 24 de cadre pe secundă. 60 nu se împarte la 24, așa că un ecran de 60 Hz ține un cadru pe durata a trei reîmprospătări și pe următorul pe durata a două, iar panoramările camerei sacadează. Pe ecran complet, BitSpring poate comuta ecranul la o rată precum 120 Hz, la care fiecare cadru rămâne afișat la fel de mult.",
+  "rate": "Rata de reîmprospătare",
+  "hz": "Hz",
+  "fps": "cadre pe secundă",
+  "cadenceEven": "Fiecare cadru rămâne afișat 42 ms",
+  "cadenceOdd": "Cadrele alternează între 50 ms și 33 ms",
+  "tracksTitle": "Vocea pe care o știi",
+  "tracksBody": "Alege o pistă din film sau deschide un fișier audio separat. BitSpring îți reține alegerea pentru când revii.",
+  "trackChoices": [
+    "Original",
+    "Dublaj românesc",
+    "Fișier extern"
+  ],
+  "trackLabel": "Exemplu de pistă audio",
+  "subsTitle": "O scenă, două limbi",
+  "subsBody": "Urmărește dialogul în limba originală și ridică privirea pentru traducere. Pista de sus acceptă subtitrări text, inclusiv SRT și ASS.",
+  "swap": "Inversează limbile",
+  "nightTitle": "După miezul nopții",
+  "nightBody": "Modul de noapte ridică vocile încete și atenuează scenele zgomotoase. Auzi și o șoaptă, fără să cauți volumul când intră muzica.",
+  "night": "Modul de noapte",
+  "speechTitle": "Dialogul în prim-plan",
+  "speechBody": "Când o pistă surround este redată în stereo, accentuarea vocii dă mai multă greutate canalului central, unde este mixat de obicei dialogul, și mai puțină canalelor surround.",
+  "speech": "Accentuarea vocii",
+  "voice": "Centru",
+  "ambience": "Surround",
+  "db": "dB",
+  "soft": "Șoaptă",
+  "loud": "Muzică",
+  "audioExample": "Ilustrație a mixajului",
+  "episodeTitle": "Exact de unde ai rămas",
+  "seriesText": "Redeschide un serial și continuă din aceeași clipă. Când începe episodul următor, BitSpring caută aceeași pistă audio.",
+  "episodeHint": "Exemplu de listă de episoade",
+  "introTitle": "Direct la poveste",
+  "skipBody": "BitSpring caută numele capitolelor sau sunetul care se repetă în episoadele alăturate. Când găsește genericul de început, îl poți sări cu un clic sau îl poți seta să fie sărit automat.",
+  "opening": "Generic de început",
+  "sceneLabel": "Prima scenă",
+  "finalLine": "Filmele tale. Mac-ul tău. Fără cont.",
+  "hintI": "Apasă I în player ca să verifici semnalul.",
+  "frameRow": "Cadrele filmului",
+  "refreshRow": "Reîmprospătările ecranului",
+  "ms": "ms",
+  "slowed": "Încetinit de 12 ori",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Pune filmele pe pauză",
+  "subtitleLine": "Cerul dansează.",
+  "emailSupport": "Scrie echipei de asistență"
+}

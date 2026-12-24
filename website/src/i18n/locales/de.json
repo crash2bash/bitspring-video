@@ -1,0 +1,242 @@
+{
+  "title": "BitSpring Video – kostenloser 4K-Videoplayer für Mac",
+  "description": "Spiel lokale Filme und Serien auf macOS ab. Sieh, was bei deinem Display ankommt, prüfe HDR und behalte deine Wahl von Tonspur und Untertiteln von Folge zu Folge.",
+  "nav": "Abschnitte",
+  "lang": "Sprache",
+  "menu": "Menü",
+  "picture": "Bild",
+  "series": "Serien",
+  "faq": "Fragen",
+  "explore": "Player entdecken",
+  "source": "Quellcode",
+  "store": "Laden im Mac App Store",
+  "requires": "Mac mit Apple Chip · macOS 26+",
+  "hero": "Bild für Bild",
+  "lede": "Ein kostenloser Videoplayer für den Mac. Öffne einen 4K-Film, prüfe, ob HDR aktiv ist, und schau die nächste Folge mit deiner bevorzugten Tonspur.",
+  "prev": "Vorheriges Standbild",
+  "next": "Nächstes Standbild",
+  "stills": "Standbilder aus Tears of Steel",
+  "zoom": "Screenshot vergrößern",
+  "close": "Schließen",
+  "signal": "Was kommt am Display an?",
+  "demo": "Player-Beispiel",
+  "disclaimer": "Diese Beispiele messen nicht dein Display.",
+  "modes": [
+    "HDR an",
+    "HDR aus",
+    "SDR-Film"
+  ],
+  "steps": [
+    "Datei",
+    "BitSpring Video",
+    "Display"
+  ],
+  "data": [
+    [
+      "Spitze 4.000 cd/m²",
+      "Spitzlichter anpassen",
+      "Ziel 1.300 cd/m²",
+      "Der Player bildet helle Spitzlichter auf den Bereich ab, den dein Display darstellen kann."
+    ],
+    [
+      "Spitze 4.000 cd/m²",
+      "In SDR umwandeln",
+      "HDR in macOS aus",
+      "Der Player wandelt das Bild in SDR um und zeigt dir, wo du HDR in den Systemeinstellungen unter „Displays“ einschaltest."
+    ],
+    [
+      "BT.709",
+      "Keine Umwandlung",
+      "BT.709",
+      "Ein SDR-Film bleibt SDR, auch auf einem HDR-Display."
+    ]
+  ],
+  "gallery": "Ein Fenster, alle Details",
+  "tabs": [
+    "Wiedergabe",
+    "Bild",
+    "Spuren"
+  ],
+  "captions": [
+    "Die Bedienelemente blenden sich aus, während der Film läuft.",
+    "Wähle neuronale Hochskalierung für kleinere Videos. Im Vollbild kann der Player die Bildwiederholrate des Displays an den Film anpassen, wenn ein passender Modus verfügbar ist.",
+    "Wähle deine Tonspur und zeig Untertitel in zwei Sprachen gleichzeitig an."
+  ],
+  "alts": [
+    "Heißluftballons über einem Bergtal im Mac-Player, mit eingeblendeten Wiedergabesteuerungen",
+    "Bildeinstellungen neben einer sich drehenden goldenen Skulptur: Rendering, Hochskalierung, Bewegung und Bildwiederholrate",
+    "Zwei Untertitelspuren über und unter dem Polarlicht in BitSpring Video"
+  ],
+  "folder": "Die Version aus dem Mac App Store fragt eventuell nach Ordnerzugriff, wenn sie zum ersten Mal nach Dateien im selben Ordner sucht.",
+  "skip": "Intro überspringen",
+  "undo": "Intro wiederholen",
+  "watched": "Gesehen",
+  "queue": "Beispiel einer Folgenliste",
+  "names": [
+    "Erstes Licht",
+    "Die lange Nacht",
+    "Nach dem Signal"
+  ],
+  "formats": "Was läuft",
+  "specs": [
+    [
+      "Dateien",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Video",
+      "H.264, HEVC, AV1, VP9",
+      "Hardware-Decodierung hängt von deinem Mac und der Datei ab."
+    ],
+    [
+      "Bild",
+      "SDR, HDR10, HLG",
+      "Passe Helligkeit, Kontrast und Sättigung an."
+    ],
+    [
+      "Audio",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "Der Nachtmodus dämpft laute Passagen. Die Sprachverbesserung holt Dialoge nach vorn."
+    ],
+    [
+      "Untertitel",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "Die zweite Spur oben benötigt Textuntertitel."
+    ]
+  ],
+  "questions": [
+    [
+      "Brauche ich einen HDR-Monitor?",
+      "Nein. Auf einem Standarddisplay bildet der Player HDR-Filme auf SDR ab."
+    ],
+    [
+      "Woran erkenne ich, ob HDR aktiv ist?",
+      "Klick auf die Anzeige oben rechts im Fenster oder drück I. Das Feld zeigt Videoformat, Displaystatus und Ausgangssignal."
+    ],
+    [
+      "Warum fragt der Player nach Ordnerzugriff?",
+      "Um Untertitel, Tonspuren und die nächsten Folgen zu finden. In der Store-Version kannst du ablehnen und die geöffnete Datei trotzdem abspielen."
+    ],
+    [
+      "Kann ich die Verarbeitung ausschalten?",
+      "Hochskalierung, Bewegungsglättung und Klangverarbeitung lassen sich unabhängig voneinander einstellen. Bei HDR kannst du wählen, wo das Tone Mapping stattfindet."
+    ],
+    [
+      "Brauche ich ein Konto?",
+      "Zum Abspielen deiner eigenen Dateien ist kein Konto nötig."
+    ],
+    [
+      "Welche Macs werden unterstützt?",
+      "Erfordert einen Mac mit Apple Chip und macOS 26 oder neuer. Für die HDR-Ausgabe muss ein HDR-Display angeschlossen und HDR in macOS aktiviert sein."
+    ]
+  ],
+  "free": "Kostenlos",
+  "music": "BitSpring Music",
+  "support": "Support",
+  "privacy": "Datenschutz",
+  "credits": "Credits",
+  "back": "Nach oben",
+  "help": [
+    "Erzähl uns, was passiert ist",
+    "Sieh dir die bestehenden Issues auf GitHub an oder eröffne ein neues. Gib die App-Version, die macOS-Version, das Mac-Modell, das Dateiformat und die Schritte an, mit denen sich das Problem nachstellen lässt. Bei Bildproblemen ergänze dein Displaymodell und das Signal, das angezeigt wird, wenn du I drückst.",
+    "Issues sind öffentlich. Entferne persönliche Dateipfade, Namen und private Informationen aus Screenshots und Logs."
+  ],
+  "policy": [
+    [
+      "Dein Mac",
+      "BitSpring Video spielt deine Dateien ohne Konto ab. Der Player speichert Einstellungen, Wiedergabeverlauf, Wiedergabepositionen und Spurauswahl lokal. Er kann Audio-Fingerabdrücke auf deinem Mac zwischenspeichern, um passende Intros zu finden. Er sendet weder diese Informationen noch deine Medien an den Entwickler."
+    ],
+    [
+      "Dateien und Ordner",
+      "Die Version aus dem Mac App Store merkt sich deine Zugriffsentscheidungen und speichert lokale Lesezeichen für freigegebene Ordner und bis zu 200 zuletzt verwendete Dateien. Du kannst den Ordnerzugriff ablehnen und nur die ausgewählte Datei ansehen."
+    ],
+    [
+      "Speicherdauer und Löschung",
+      "Der Verlauf umfasst bis zu 500 Dateien und 200 Wiedergabelisten. Die ältesten Einträge werden zuerst ersetzt. Einstellungen, Zugriffsrechte und TV-Kopplungen bleiben bis zur Änderung oder Löschung auf dem Mac. macOS kann den Cache leeren. Um lokale Daten und gespeicherte Ordnerfreigaben in der Mac App Store-Version zu entfernen, beende BitSpring Video. Wähle im Finder „Gehe zum Ordner“ und lege den folgenden App-Container in den Papierkorb. Originalvideos und separat exportierte Dateien bleiben erhalten. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
+      "Optionale TV-Freigabe",
+      "Wenn du die Freigabe aktivierst, kann ein gekoppelter Android TV mit BitSpring Video über dein vertrauenswürdiges Heimnetzwerk Medien in Ordnern lesen, die du auswählst. Du bestätigst den Fernseher auf dem Mac. Du kannst die Freigabe ausschalten. Dateien werden unverschlüsselt übertragen. Verwende ein vertrauenswürdiges Netzwerk. Im TV-Bereich kannst du Ordner entfernen und die Kopplung aufheben."
+    ],
+    [
+      "Android TV",
+      "BitSpring Video für Android TV spielt deine Dateien ohne Konto ab. Es gibt keine Werbung, keine Analyse und kein Tracking. Der Player speichert Einstellungen, Verlauf, Wiedergabepositionen, Spurauswahl, Vorschaubilder und gekoppelte Computer auf dem Fernseher. Um passende Intros zu finden und die Lautstärke zwischen Dateien anzugleichen, kann er Audio-Fingerabdrücke und Lautheitsmessungen auf dem Fernseher zwischenspeichern. Er sendet diese Daten oder deine Medien nicht an den Entwickler. Wenn der Zugriff auf alle Dateien erlaubt ist, liest er Videos sowie die Untertitel, Tonspuren und Schriften, die daneben liegen. Er ändert oder löscht deine Dateien nie. Um die lokalen Daten zu löschen, lösche die App-Daten in den Einstellungen des Fernsehers oder deinstalliere die App."
+    ],
+    [
+      "Diese Website",
+      "Die Website speichert deine manuelle Sprachauswahl in diesem Browser. Sie verwendet keine Webanalyse und keine Tracking-Cookies. Vercel verarbeitet Webanfragen einschließlich IP-Adressen, um die Website bereitzustellen und zu schützen. Für externe Websites wie GitHub gelten deren eigene Datenschutzrichtlinien."
+    ]
+  ],
+  "art": "Filmstandbilder",
+  "edits": "Wir haben Standbilder zugeschnitten, skaliert, farbkorrigiert und komprimiert, einen leichten Partikeleffekt hinzugefügt und Standbilder in Screenshots des Players verwendet. Die zweisprachigen Untertitel sind Beispieltext, der für diese Demonstration erstellt wurde. Der Film ist nicht enthalten.",
+  "code": "Code und Typografie",
+  "licenses": "BitSpring Video und die Website stehen unter der MIT-Lizenz zur Verfügung. Bibliotheken und Schriften von Drittanbietern behalten ihre eigenen Lizenzen.",
+  "chapters": "Kapitel",
+  "jump": "Zum Bild scrollen",
+  "indexNames": [
+    "HDR & Display",
+    "Player",
+    "Neuronale Hochskalierung",
+    "Bildwiederholrate",
+    "Tonspuren",
+    "Zweisprachige Untertitel",
+    "Nachtmodus",
+    "Klare Sprache",
+    "Folgen",
+    "Intro überspringen",
+    "Formate",
+    "Fragen"
+  ],
+  "scaleTitle": "Ganz nah dran",
+  "scaleBody": "Wenn ein Film kleiner ist als sein Fenster, kann BitSpring das Bild mit einem neuronalen Netz verdoppeln, bevor es an den Bildschirm angepasst wird.",
+  "compare": "Zieh, um dasselbe 480 × 200 große Bild in doppelter Größe zu vergleichen.",
+  "compareLabel": "Hochskalierungsmethoden vergleichen",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "Im Takt des Films",
+  "motionBody": "Filme werden mit 24 Bildern pro Sekunde gedreht. 60 ist nicht durch 24 teilbar, also hält ein 60-Hz-Display ein Bild drei Aktualisierungen lang und das nächste zwei, und Kameraschwenks ruckeln. Im Vollbild kann BitSpring dein Display auf eine Rate wie 120 Hz umschalten, bei der jedes Bild gleich lange stehen bleibt.",
+  "rate": "Bildwiederholrate",
+  "hz": "Hz",
+  "fps": "Bilder pro Sekunde",
+  "cadenceEven": "Jedes Bild bleibt 42 ms stehen",
+  "cadenceOdd": "Bilder wechseln zwischen 50 ms und 33 ms",
+  "tracksTitle": "Vertraute Stimmen",
+  "tracksBody": "Wähle eine Tonspur aus dem Film oder öffne eine separate Audiodatei. BitSpring merkt sich deine Wahl, wenn du zurückkommst.",
+  "trackChoices": [
+    "Original",
+    "Deutsch (Synchro)",
+    "Externe Datei"
+  ],
+  "trackLabel": "Beispiel für die Tonspurwahl",
+  "subsTitle": "Eine Szene, zwei Sprachen",
+  "subsBody": "Folge dem Dialog in der Originalsprache und wirf für die Übersetzung einen Blick nach oben. Die obere Spur nimmt Textuntertitel auf, darunter SRT und ASS.",
+  "swap": "Sprachen tauschen",
+  "nightTitle": "Nach Mitternacht",
+  "nightBody": "Der Nachtmodus hebt leise Stimmen an und dämpft laute Szenen. Folge einem Flüstern, ohne zur Lautstärke zu greifen, wenn die Musik einsetzt.",
+  "night": "Nachtmodus",
+  "speechTitle": "Dialoge nach vorn",
+  "speechBody": "Wenn eine Surround-Spur in Stereo läuft, kann der Player für klarere Sprache den Centerkanal stärker gewichten, in dem Dialoge meist abgemischt sind, und die Surround-Kanäle schwächer.",
+  "speech": "Klare Sprache",
+  "voice": "Center",
+  "ambience": "Surround",
+  "db": "dB",
+  "soft": "Flüstern",
+  "loud": "Musik",
+  "audioExample": "Darstellung der Abmischung",
+  "episodeTitle": "Genau da weiter",
+  "seriesText": "Öffne eine Serie wieder und mach im selben Moment weiter. Wenn die nächste Folge beginnt, sucht BitSpring nach derselben Tonspur.",
+  "episodeHint": "Beispiel einer Folgenliste",
+  "introTitle": "Direkt zur Handlung",
+  "skipBody": "BitSpring sucht nach Kapitelnamen oder übereinstimmendem Ton in benachbarten Folgen. Findet es den Vorspann, kannst du ihn mit einem Klick überspringen oder automatisch überspringen lassen.",
+  "opening": "Vorspann",
+  "sceneLabel": "Erste Szene",
+  "finalLine": "Deine Filme. Dein Mac. Kein Konto nötig.",
+  "hintI": "Drück I im Player, um das Signal zu prüfen.",
+  "frameRow": "Filmbilder",
+  "refreshRow": "Display-Aktualisierungen",
+  "ms": "ms",
+  "slowed": "12-fach verlangsamt",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Filme pausieren",
+  "subtitleLine": "Der Himmel tanzt.",
+  "emailSupport": "E-Mail an den Support"
+}

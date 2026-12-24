@@ -1,0 +1,242 @@
+{
+  "title": "BitSpring Video – darmowy odtwarzacz wideo 4K na Maca",
+  "description": "Odtwarzaj filmy i seriale na macOS. Zobacz, co trafia na ekran, sprawdź HDR i zachowaj wybór dźwięku i napisów między odcinkami.",
+  "nav": "Sekcje",
+  "lang": "Język",
+  "menu": "Menu",
+  "picture": "Obraz",
+  "series": "Seriale",
+  "faq": "Pytania",
+  "explore": "Poznaj odtwarzacz",
+  "source": "Kod źródłowy",
+  "store": "Pobierz z Mac App Store",
+  "requires": "Mac z układem Apple · macOS 26+",
+  "hero": "Klatka po klatce",
+  "lede": "Darmowy odtwarzacz wideo na Maca. Otwórz film w 4K, sprawdź, czy HDR jest włączony, i obejrzyj kolejny odcinek z ulubioną ścieżką dźwiękową.",
+  "prev": "Poprzedni kadr",
+  "next": "Następny kadr",
+  "stills": "Kadry z filmu Tears of Steel",
+  "zoom": "Powiększ zrzut ekranu",
+  "close": "Zamknij",
+  "signal": "Co trafia na ekran?",
+  "demo": "Przykład działania odtwarzacza",
+  "disclaimer": "Te przykłady nie mierzą Twojego ekranu.",
+  "modes": [
+    "HDR włączony",
+    "HDR wyłączony",
+    "Film SDR"
+  ],
+  "steps": [
+    "Plik",
+    "BitSpring Video",
+    "Ekran"
+  ],
+  "data": [
+    [
+      "Szczyt 4000 cd/m²",
+      "Mapowanie świateł",
+      "Cel 1300 cd/m²",
+      "Odtwarzacz dopasowuje jasne partie obrazu do zakresu, który może pokazać Twój ekran."
+    ],
+    [
+      "Szczyt 4000 cd/m²",
+      "Konwersja do SDR",
+      "HDR wyłączony w macOS",
+      "Odtwarzacz konwertuje obraz do SDR i pokazuje, gdzie włączyć HDR: w Ustawieniach systemowych, w sekcji Wyświetlacze."
+    ],
+    [
+      "BT.709",
+      "Bez konwersji",
+      "BT.709",
+      "Film SDR pozostaje w SDR, nawet na ekranie HDR."
+    ]
+  ],
+  "gallery": "Jedno okno, wszystkie szczegóły",
+  "tabs": [
+    "Odtwarzanie",
+    "Obraz",
+    "Ścieżki"
+  ],
+  "captions": [
+    "Elementy sterujące znikają, gdy film jest odtwarzany.",
+    "W przypadku mniejszych filmów wybierz skalowanie neuronowe. Na pełnym ekranie odtwarzacz może dopasować częstotliwość odświeżania ekranu do filmu, jeśli dostępny jest zgodny tryb.",
+    "Wybierz ścieżkę dźwiękową i wyświetlaj napisy w dwóch językach jednocześnie."
+  ],
+  "alts": [
+    "Balony nad górską doliną w odtwarzaczu na Macu, z widocznymi elementami sterowania",
+    "Ustawienia obrazu obok obracającej się złotej rzeźby: renderowanie, skalowanie, ruch i częstotliwość ekranu",
+    "Dwie ścieżki napisów nad zorzą polarną i pod nią w BitSpring Video"
+  ],
+  "folder": "Wersja z Mac App Store może poprosić o dostęp do folderu, gdy po raz pierwszy szuka sąsiednich plików.",
+  "skip": "Pomiń czołówkę",
+  "undo": "Odtwórz czołówkę",
+  "watched": "Obejrzane",
+  "queue": "Przykładowa kolejka odcinków",
+  "names": [
+    "Pierwsze światło",
+    "Długa noc",
+    "Po sygnale"
+  ],
+  "formats": "Co odtwarza",
+  "specs": [
+    [
+      "Pliki",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Wideo",
+      "H.264, HEVC, AV1, VP9",
+      "Dekodowanie sprzętowe zależy od Maca i pliku."
+    ],
+    [
+      "Obraz",
+      "SDR, HDR10, HLG",
+      "Dostosuj jasność, kontrast i nasycenie."
+    ],
+    [
+      "Dźwięk",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "Tryb nocny łagodzi głośne fragmenty. Wzmocnienie mowy wysuwa dialogi na pierwszy plan."
+    ],
+    [
+      "Napisy",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "Druga ścieżka u góry wymaga napisów tekstowych."
+    ]
+  ],
+  "questions": [
+    [
+      "Czy potrzebuję monitora HDR?",
+      "Nie. Na zwykłym ekranie odtwarzacz konwertuje filmy HDR do SDR."
+    ],
+    [
+      "Skąd wiem, czy HDR jest włączony?",
+      "Kliknij wskaźnik w prawym górnym rogu okna lub naciśnij I. Panel pokazuje format wideo, stan ekranu i sygnał wyjściowy."
+    ],
+    [
+      "Dlaczego odtwarzacz prosi o dostęp do folderu?",
+      "Aby znaleźć napisy, ścieżki dźwiękowe i kolejne odcinki. W wersji ze sklepu możesz odmówić i nadal odtworzyć otwarty plik."
+    ],
+    [
+      "Czy mogę wyłączyć przetwarzanie?",
+      "Skalowanie, wygładzanie ruchu i przetwarzanie dźwięku możesz regulować niezależnie. W przypadku HDR możesz wybrać, gdzie odbywa się mapowanie tonów."
+    ],
+    [
+      "Czy potrzebuję konta?",
+      "Do odtwarzania własnych plików konto nie jest potrzebne."
+    ],
+    [
+      "Które Maki są obsługiwane?",
+      "Wymagany jest Mac z układem Apple i systemem macOS 26 lub nowszym. Do odtwarzania w HDR potrzebny jest ekran HDR i włączona funkcja HDR w macOS."
+    ]
+  ],
+  "free": "Bezpłatnie",
+  "music": "BitSpring Music",
+  "support": "Pomoc",
+  "privacy": "Prywatność",
+  "credits": "Autorzy",
+  "back": "Na górę",
+  "help": [
+    "Opisz, co się stało",
+    "Sprawdź istniejące zgłoszenia na GitHubie lub utwórz nowe. Podaj wersję aplikacji, wersję macOS, model Maca, format pliku i kroki, które pozwalają odtworzyć problem. Jeśli problem dotyczy obrazu, dodaj model ekranu i sygnał widoczny po naciśnięciu I.",
+    "Zgłoszenia są publiczne. Usuń ze zrzutów ekranu i logów osobiste ścieżki plików, nazwiska i prywatne informacje."
+  ],
+  "policy": [
+    [
+      "Twój Mac",
+      "BitSpring Video odtwarza Twoje pliki bez konta. Odtwarzacz przechowuje ustawienia, historię odtwarzania, pozycje i wybrane ścieżki lokalnie. Może zapisywać na Twoim Macu w pamięci podręcznej odciski dźwiękowe, aby znajdować pasujące czołówki. Nie wysyła tych informacji ani Twoich multimediów do dewelopera."
+    ],
+    [
+      "Pliki i foldery",
+      "Wersja z Mac App Store zapamiętuje Twoje decyzje dotyczące dostępu i przechowuje lokalne zakładki do zatwierdzonych folderów oraz maksymalnie 200 ostatnich plików. Możesz odmówić dostępu do folderu i obejrzeć tylko wybrany plik."
+    ],
+    [
+      "Przechowywanie i usuwanie",
+      "Historia obejmuje do 500 plików i 200 list odtwarzania. Najstarsze wpisy są zastępowane jako pierwsze. Ustawienia, uprawnienia i dane parowania z telewizorem pozostają na Macu do czasu zmiany lub usunięcia. macOS może wyczyścić pamięć podręczną. Aby usunąć dane lokalne i cofnąć dostęp do folderów w wersji z Mac App Store, zamknij BitSpring Video. W Finderze wybierz „Idź do folderu” i przenieś poniższy kontener aplikacji do Kosza. Oryginalne filmy i osobno wyeksportowane pliki pozostaną na miejscu. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
+      "Opcjonalne udostępnianie na telewizor",
+      "Jeśli włączysz udostępnianie, sparowane urządzenie z Android TV, na którym działa BitSpring Video, może odczytywać multimedia z wybranych przez Ciebie folderów przez Twoją zaufaną sieć domową. Telewizor zatwierdzasz na Macu. Udostępnianie możesz wyłączyć. Pliki są przesyłane bez szyfrowania. Korzystaj z zaufanej sieci. W panelu telewizora możesz usunąć folder lub rozłączyć sparowany telewizor."
+    ],
+    [
+      "Android TV",
+      "BitSpring Video na Android TV odtwarza Twoje pliki bez konta. Nie zawiera reklam, analityki ani śledzenia. Odtwarzacz przechowuje na telewizorze ustawienia, historię, pozycje odtwarzania, wybrane ścieżki, kadry podglądu i sparowane komputery. Aby znajdować pasujące czołówki i wyrównywać głośność między plikami, może zapisywać w pamięci podręcznej na telewizorze odciski dźwiękowe i pomiary głośności. Nie wysyła tych informacji ani Twoich multimediów do twórcy aplikacji. Gdy zezwolisz na dostęp do wszystkich plików, odczytuje filmy oraz znajdujące się obok nich napisy, ścieżki dźwiękowe i czcionki. Nigdy nie zmienia ani nie usuwa Twoich plików. Aby usunąć dane lokalne, wyczyść dane aplikacji w ustawieniach telewizora lub odinstaluj aplikację."
+    ],
+    [
+      "Ta witryna",
+      "Witryna zapisuje w tej przeglądarce język wybrany ręcznie. Nie używa narzędzi analitycznych ani śledzących plików cookie. Vercel przetwarza żądania sieciowe, w tym adresy IP, aby udostępniać i chronić witrynę. Zewnętrzne witryny, takie jak GitHub, stosują własne zasady ochrony prywatności."
+    ]
+  ],
+  "art": "Kadry z filmu",
+  "edits": "Przycięliśmy, przeskalowaliśmy, poddaliśmy korekcji barwnej i skompresowaliśmy kadry, dodaliśmy lekki efekt cząsteczek i wykorzystaliśmy kadry na zrzutach ekranu odtwarzacza. Dwujęzyczne napisy to przykładowy tekst przygotowany na potrzeby tej prezentacji. Film nie jest dołączony.",
+  "code": "Kod i typografia",
+  "licenses": "BitSpring Video i ta witryna są dostępne na licencji MIT. Biblioteki i fonty innych firm zachowują własne licencje.",
+  "chapters": "Rozdziały",
+  "jump": "Przewiń do obrazu",
+  "indexNames": [
+    "HDR i ekran",
+    "Odtwarzacz",
+    "Skalowanie neuronowe",
+    "Odświeżanie ekranu",
+    "Ścieżki dźwiękowe",
+    "Podwójne napisy",
+    "Tryb nocny",
+    "Wzmocnienie mowy",
+    "Odcinki",
+    "Pomijanie czołówki",
+    "Formaty",
+    "Pytania"
+  ],
+  "scaleTitle": "Z bliska",
+  "scaleBody": "Gdy film jest mniejszy niż okno, BitSpring może podwoić obraz za pomocą sieci neuronowej, zanim dopasuje go do ekranu.",
+  "compare": "Przeciągnij, aby porównać tę samą klatkę 480 × 200 w podwójnym rozmiarze.",
+  "compareLabel": "Porównaj metody skalowania",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "W rytmie filmu",
+  "motionBody": "Filmy kręci się z prędkością 24 klatek na sekundę. 60 nie dzieli się przez 24, więc ekran 60 Hz wyświetla jedną klatkę przez trzy odświeżenia, a następną przez dwa, i panoramy kamery się zacinają. Na pełnym ekranie BitSpring może przełączyć ekran na częstotliwość taką jak 120 Hz, przy której każda klatka jest widoczna równie długo.",
+  "rate": "Częstotliwość odświeżania",
+  "hz": "Hz",
+  "fps": "klatek na sekundę",
+  "cadenceEven": "Każda klatka jest widoczna przez 42 ms",
+  "cadenceOdd": "Klatki trwają na zmianę 50 ms i 33 ms",
+  "tracksTitle": "Znajomy głos",
+  "tracksBody": "Wybierz ścieżkę z filmu lub otwórz osobny plik dźwiękowy. BitSpring zapamięta Twój wybór, gdy wrócisz.",
+  "trackChoices": [
+    "Oryginał",
+    "Polski dubbing",
+    "Plik zewnętrzny"
+  ],
+  "trackLabel": "Przykładowy wybór ścieżki",
+  "subsTitle": "Jedna scena, dwa języki",
+  "subsBody": "Śledź dialogi w oryginale i zerknij w górę po tłumaczenie. Górna ścieżka obsługuje napisy tekstowe, w tym SRT i ASS.",
+  "swap": "Zamień języki",
+  "nightTitle": "Po północy",
+  "nightBody": "Tryb nocny podnosi ciche głosy i łagodzi głośne sceny. Usłyszysz szept, a gdy wejdzie muzyka, nie musisz sięgać po regulator głośności.",
+  "night": "Tryb nocny",
+  "speechTitle": "Wyraźne dialogi",
+  "speechBody": "Gdy ścieżka przestrzenna jest odtwarzana w stereo, wzmocnienie mowy nadaje większą wagę kanałowi centralnemu, w którym zwykle miksuje się dialogi, a mniejszą kanałom surround.",
+  "speech": "Wzmocnienie mowy",
+  "voice": "Centralny",
+  "ambience": "Surround",
+  "db": "dB",
+  "soft": "Szept",
+  "loud": "Muzyka",
+  "audioExample": "Ilustracja miksu",
+  "episodeTitle": "Od tego samego miejsca",
+  "seriesText": "Otwórz serial ponownie i kontynuuj od tej samej chwili. Gdy zacznie się kolejny odcinek, BitSpring poszuka tej samej ścieżki dźwiękowej.",
+  "episodeHint": "Przykładowa kolejka odcinków",
+  "introTitle": "Prosto do fabuły",
+  "skipBody": "BitSpring szuka nazw rozdziałów lub pasującego dźwięku w sąsiednich odcinkach. Gdy znajdzie czołówkę, możesz pominąć ją jednym kliknięciem albo ustawić automatyczne pomijanie.",
+  "opening": "Czołówka",
+  "sceneLabel": "Pierwsza scena",
+  "finalLine": "Twoje filmy. Twój Mac. Bez konta.",
+  "hintI": "Naciśnij I w odtwarzaczu, aby sprawdzić sygnał.",
+  "frameRow": "Klatki filmu",
+  "refreshRow": "Odświeżenia ekranu",
+  "ms": "ms",
+  "slowed": "Spowolnione 12×",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Wstrzymaj filmy",
+  "subtitleLine": "Niebo tańczy.",
+  "emailSupport": "Napisz do pomocy technicznej"
+}

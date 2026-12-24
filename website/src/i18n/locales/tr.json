@@ -1,0 +1,242 @@
+{
+  "title": "BitSpring Video — Mac için ücretsiz 4K video oynatıcı",
+  "description": "macOS’te kendi film ve dizilerini oynat. Ekranına neyin ulaştığını gör, HDR durumunu kontrol et, ses ve altyazı seçimlerin bölümden bölüme korunsun.",
+  "nav": "Sayfa bölümleri",
+  "lang": "Dil",
+  "menu": "Menü",
+  "picture": "Görüntü",
+  "series": "Diziler",
+  "faq": "Sorular",
+  "explore": "Oynatıcıyı keşfet",
+  "source": "Kaynak kodu",
+  "store": "Mac App Store’dan indirin",
+  "requires": "Apple çipli Mac · macOS 26+",
+  "hero": "Kare kare",
+  "lede": "Mac için ücretsiz bir video oynatıcı. 4K bir film aç, HDR’nin açık olup olmadığına bak ve sonraki bölümü tercih ettiğin ses parçasıyla izle.",
+  "prev": "Önceki kare",
+  "next": "Sonraki kare",
+  "stills": "Tears of Steel’den kareler",
+  "zoom": "Ekran görüntüsünü büyüt",
+  "close": "Kapat",
+  "signal": "Ekranına ne ulaşıyor?",
+  "demo": "Oynatıcı örneği",
+  "disclaimer": "Bu örnekler senin ekranını ölçmez.",
+  "modes": [
+    "HDR açık",
+    "HDR kapalı",
+    "SDR film"
+  ],
+  "steps": [
+    "Dosya",
+    "BitSpring Video",
+    "Ekran"
+  ],
+  "data": [
+    [
+      "Tepe 4.000 cd/m²",
+      "Parlak alan eşleme",
+      "Hedef 1.300 cd/m²",
+      "Oynatıcı parlak vurguları ekranının gösterebildiği aralığa eşler."
+    ],
+    [
+      "Tepe 4.000 cd/m²",
+      "SDR’ye dönüştürme",
+      "macOS’te HDR kapalı",
+      "Oynatıcı görüntüyü SDR’ye dönüştürür ve HDR’yi nereden açacağını gösterir: Sistem Ayarları’nda, Ekranlar bölümünde."
+    ],
+    [
+      "BT.709",
+      "Dönüştürme yok",
+      "BT.709",
+      "SDR bir film, HDR ekranda bile SDR olarak kalır."
+    ]
+  ],
+  "gallery": "Tek pencere, tüm ayrıntılar",
+  "tabs": [
+    "Oynatma",
+    "Görüntü",
+    "Parçalar"
+  ],
+  "captions": [
+    "Film oynarken denetimler gizlenir.",
+    "Küçük videolar için nöral büyütmeyi seç. Tam ekranda, uyumlu bir mod varsa oynatıcı ekran yenileme hızını filme uydurabilir.",
+    "Ses parçanı seç ve altyazıları aynı anda iki dilde göster."
+  ],
+  "alts": [
+    "Mac oynatıcısında bir dağ vadisinin üzerinde sıcak hava balonları, oynatma denetimleri görünür durumda",
+    "Dönen altın bir heykelin yanında görüntü ayarları: işleme, büyütme, hareket ve ekran hızı",
+    "BitSpring Video’da kuzey ışıklarının üstünde ve altında iki altyazı parçası"
+  ],
+  "folder": "Mac App Store sürümü, yanındaki dosyaları ilk kez ararken klasör erişimi isteyebilir.",
+  "skip": "Girişi atla",
+  "undo": "Girişi yeniden oynat",
+  "watched": "İzlendi",
+  "queue": "Bölüm sırası örneği",
+  "names": [
+    "İlk ışık",
+    "Uzun gece",
+    "Sinyalden sonra"
+  ],
+  "formats": "Neler oynar",
+  "specs": [
+    [
+      "Dosyalar",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Video",
+      "H.264, HEVC, AV1, VP9",
+      "Donanımla kod çözme Mac’ine ve dosyaya bağlıdır."
+    ],
+    [
+      "Görüntü",
+      "SDR, HDR10, HLG",
+      "Parlaklığı, kontrastı ve doygunluğu ayarla."
+    ],
+    [
+      "Ses",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "Gece modu yüksek sesli pasajları yumuşatır. Konuşma iyileştirme diyalogları öne çıkarır."
+    ],
+    [
+      "Altyazılar",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "Üstteki ikinci parça için metin altyazı gerekir."
+    ]
+  ],
+  "questions": [
+    [
+      "HDR monitöre ihtiyacım var mı?",
+      "Hayır. Standart bir ekranda oynatıcı HDR filmleri SDR’ye eşler."
+    ],
+    [
+      "HDR’nin açık olduğunu nasıl anlarım?",
+      "Pencerenin sağ üstündeki göstergeye tıkla veya I tuşuna bas. Panel video formatını, ekranın durumunu ve çıkış sinyalini gösterir."
+    ],
+    [
+      "Oynatıcı neden klasör erişimi istiyor?",
+      "Altyazıları, ses parçalarını ve sonraki bölümleri bulmak için. App Store sürümünde bunu reddedebilir, açtığın dosyayı yine de oynatabilirsin."
+    ],
+    [
+      "İşlemeyi kapatabilir miyim?",
+      "Büyütmeyi, hareket yumuşatmayı ve ses işlemeyi birbirinden bağımsız olarak ayarlayabilirsin. HDR için ton eşlemenin nerede yapılacağını seçebilirsin."
+    ],
+    [
+      "Hesap gerekiyor mu?",
+      "Kendi dosyalarını oynatmak için hesap gerekmez."
+    ],
+    [
+      "Hangi Mac’ler destekleniyor?",
+      "Apple çipli bir Mac ve macOS 26 veya daha yeni bir sürüm gerekir. HDR oynatma için HDR ekran kullanın ve macOS’te HDR’yi açın."
+    ]
+  ],
+  "free": "Ücretsiz",
+  "music": "BitSpring Music",
+  "support": "Destek",
+  "privacy": "Gizlilik",
+  "credits": "Emeği geçenler",
+  "back": "Başa dön",
+  "help": [
+    "Ne olduğunu anlat",
+    "GitHub’daki mevcut sorun kayıtlarına bak veya yeni bir kayıt aç. Uygulama sürümünü, macOS sürümünü, Mac modelini, dosya formatını ve sorunu yeniden oluşturma adımlarını ekle. Görüntü sorunlarında ekranının modelini ve I tuşuna bastığında görünen sinyali de ekle.",
+    "Sorun kayıtları herkese açıktır. Ekran görüntülerinden ve günlüklerden kişisel dosya yollarını, adları ve özel bilgileri kaldır."
+  ],
+  "policy": [
+    [
+      "Mac’inde",
+      "BitSpring Video dosyalarını hesap olmadan oynatır. Oynatıcı ayarları, oynatma geçmişini, konumları ve parça seçimlerini yerel olarak saklar. Eşleşen girişleri bulmak için ses parmak izlerini Mac’inde önbelleğe alabilir. Bu bilgileri veya medyanı geliştiriciye göndermez."
+    ],
+    [
+      "Dosyalar ve klasörler",
+      "Mac App Store sürümü erişim tercihlerini hatırlar ve onaylanan klasörler ile en fazla 200 son dosya için yerel yer işaretleri tutar. Klasör erişimini reddedip yalnızca seçtiğin dosyayı izleyebilirsin."
+    ],
+    [
+      "Saklama ve silme",
+      "Geçmişte en fazla 500 dosya ve 200 oynatma listesi tutulur. Önce en eski kayıtlar değiştirilir. Ayarlar, izinler ve TV eşlemeleri değiştirilene veya silinene kadar Mac'inizde kalır. macOS önbelleği temizleyebilir. Mac App Store sürümünde yerel verileri silmek ve klasör izinlerini kaldırmak için BitSpring Video'dan çıkın. Finder'da Klasöre Git'i seçin ve aşağıdaki uygulama kapsayıcısını Çöp Sepeti'ne taşıyın. Orijinal videolar ve ayrı olarak dışa aktarılan dosyalar korunur. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
+      "İsteğe bağlı TV paylaşımı",
+      "Paylaşımı açarsan, BitSpring Video çalıştıran eşleştirilmiş bir Android TV, güvenilir ev ağın üzerinden seçtiğin klasörlerdeki medyayı okuyabilir. TV’yi Mac’te onaylarsın. Paylaşımı kapatabilirsin. Dosyalar şifrelenmeden aktarılır. Güvenilir bir ağ kullanın. TV panelinden klasörleri kaldırabilir veya TV eşlemesini silebilirsiniz."
+    ],
+    [
+      "Android TV",
+      "Android TV için BitSpring Video, dosyalarını hesap olmadan oynatır. Reklam, analiz veya izleme içermez. Oynatıcı ayarları, geçmişi, oynatma konumlarını, parça seçimlerini, önizleme karelerini ve eşleştirilmiş bilgisayarları televizyonda saklar. Eşleşen girişleri bulmak ve dosyalar arasında ses düzeyini eşitlemek için ses parmak izlerini ve ses düzeyi ölçümlerini televizyonda önbelleğe alabilir. Bu bilgileri veya medyanı geliştiriciye göndermez. Tüm dosyalara erişime izin verildiğinde videoları ve yanlarındaki altyazıları, ses parçalarını ve yazı tiplerini okur. Dosyalarını asla değiştirmez veya silmez. Yerel verileri silmek için televizyonun ayarlarından uygulamanın verilerini temizle veya uygulamayı kaldır."
+    ],
+    [
+      "Bu web sitesi",
+      "Site, elle yaptığın dil seçimini bu tarayıcıda saklar. Analiz araçları veya izleme çerezleri kullanmaz. Vercel, siteyi sunmak ve korumak için IP adresleri dahil web isteklerini işler. GitHub gibi harici siteler kendi gizlilik politikalarını uygular."
+    ]
+  ],
+  "art": "Film kareleri",
+  "edits": "Kareleri kırptık, yeniden boyutlandırdık, renklerini düzenledik ve sıkıştırdık, hafif bir parçacık efekti ekledik ve kareleri oynatıcının ekran görüntülerinde kullandık. İki dilli altyazılar bu tanıtım için hazırlanmış örnek metinlerdir. Film dahil değildir.",
+  "code": "Kod ve tipografi",
+  "licenses": "BitSpring Video ve web sitesi MIT lisansıyla sunulur. Üçüncü taraf kitaplıklar ve yazı tipleri kendi lisanslarına tabidir.",
+  "chapters": "İçindekiler",
+  "jump": "Görüntüye kaydır",
+  "indexNames": [
+    "HDR ve ekran",
+    "Oynatıcı",
+    "Nöral büyütme",
+    "Yenileme hızı",
+    "Ses parçaları",
+    "Çift altyazı",
+    "Gece modu",
+    "Konuşma iyileştirme",
+    "Bölümler",
+    "Girişi atlama",
+    "Formatlar",
+    "Sorular"
+  ],
+  "scaleTitle": "Daha yakından",
+  "scaleBody": "Film penceresinden küçükse BitSpring, görüntüyü ekrana sığdırmadan önce bir sinir ağıyla iki katına büyütebilir.",
+  "compare": "Aynı 480 × 200 kareyi iki kat boyutta karşılaştırmak için sürükle.",
+  "compareLabel": "Büyütme yöntemlerini karşılaştır",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "Filmle aynı ritimde",
+  "motionBody": "Filmler saniyede 24 kareyle çekilir. 60, 24’e tam bölünmez; bu yüzden 60 Hz bir ekran bir kareyi üç, sonrakini iki yenileme boyunca tutar ve kamera kaydırmaları takılır. Tam ekranda BitSpring ekranını 120 Hz gibi bir hıza geçirebilir; bu hızda her kare ekranda eşit süre kalır.",
+  "rate": "Ekran yenileme hızı",
+  "hz": "Hz",
+  "fps": "kare/saniye",
+  "cadenceEven": "Her kare ekranda 42 ms kalır",
+  "cadenceOdd": "Kareler sırayla 50 ms ve 33 ms kalır",
+  "tracksTitle": "Tanıdık ses",
+  "tracksBody": "Filmdeki bir parçayı seç veya ayrı bir ses dosyası aç. Geri döndüğünde BitSpring seçimini hatırlar.",
+  "trackChoices": [
+    "Orijinal",
+    "Türkçe dublaj",
+    "Harici dosya"
+  ],
+  "trackLabel": "Ses parçası örneği",
+  "subsTitle": "Tek sahne, iki dil",
+  "subsBody": "Diyalogu orijinal dilinde takip et, çeviri için gözünü yukarı kaldır. Üstteki parça SRT ve ASS dahil metin altyazılarını kabul eder.",
+  "swap": "Dilleri değiştir",
+  "nightTitle": "Herkes uyurken",
+  "nightBody": "Gece modu alçak sesleri yükseltir, gürültülü sahneleri yumuşatır. Müzik girdiğinde ses düğmesine uzanmadan bir fısıltıyı bile takip edebilirsin.",
+  "night": "Gece modu",
+  "speechTitle": "Önce diyalog",
+  "speechBody": "Surround bir parça stereo çalındığında konuşma iyileştirme, diyalogların genellikle miks edildiği merkez kanala daha fazla, surround kanallara daha az ağırlık verir.",
+  "speech": "Konuşma iyileştirme",
+  "voice": "Merkez",
+  "ambience": "Surround",
+  "db": "dB",
+  "soft": "Fısıltı",
+  "loud": "Müzik",
+  "audioExample": "Miksin gösterimi",
+  "episodeTitle": "Kaldığın yerden",
+  "seriesText": "Bir diziyi yeniden aç ve tam aynı andan devam et. Sonraki bölüm başladığında BitSpring aynı ses parçasını arar.",
+  "episodeHint": "Bölüm sırası örneği",
+  "introTitle": "Doğrudan hikâyeye",
+  "skipBody": "BitSpring, açılışı bölüm işaretlerinin adlarında veya yakın bölümlerdeki eşleşen seste arar. Açılışı bulduğunda tek tıkla atlayabilir ya da otomatik olarak atlanacak şekilde ayarlayabilirsin.",
+  "opening": "Açılış jeneriği",
+  "sceneLabel": "İlk sahne",
+  "finalLine": "Senin filmlerin. Senin Mac’in. Hesap gerekmez.",
+  "hintI": "Sinyali kontrol etmek için oynatıcıda I tuşuna bas.",
+  "frameRow": "Film kareleri",
+  "refreshRow": "Ekran yenilemeleri",
+  "ms": "ms",
+  "slowed": "12 kat yavaşlatıldı",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Filmleri duraklat",
+  "subtitleLine": "Gökyüzü dans ediyor.",
+  "emailSupport": "Desteğe e-posta gönder"
+}

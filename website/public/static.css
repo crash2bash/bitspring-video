@@ -1,0 +1,33 @@
+/* Progressive fallback for browsers with JavaScript disabled. */
+.timeline,
+.lang,
+.burger,
+.skip,
+.seg,
+.shot span {
+  display: none !important;
+}
+[role="tabpanel"][hidden] {
+  display: block !important;
+}
+[role="tabpanel"] {
+  margin-block: 44px;
+}
+.shot {
+  pointer-events: none;
+}
+.nav {
+  position: relative;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: var(--slate-950);
+}
+.nav-links {
+  display: flex;
+  position: static;
+  transform: none;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.chapter-open,.scroll-cue,.swap,.switch,.compare input,.rate-controls .seg {display:none}
+.track-list button {pointer-events:none}

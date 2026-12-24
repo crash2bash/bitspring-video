@@ -1,0 +1,242 @@
+{
+  "title": "BitSpring Video — lecteur vidéo 4K gratuit pour Mac",
+  "description": "Regardez vos films et séries sur macOS. Voyez ce qui arrive à votre écran, vérifiez le HDR et retrouvez vos choix de piste audio et de sous-titres d’un épisode à l’autre.",
+  "nav": "Sections",
+  "lang": "Langue",
+  "menu": "Menu",
+  "picture": "Image",
+  "series": "Séries",
+  "faq": "Questions",
+  "explore": "Découvrir le lecteur",
+  "source": "Code source",
+  "store": "Télécharger dans le Mac App Store",
+  "requires": "Mac avec puce Apple · macOS 26+",
+  "hero": "Image par image",
+  "lede": "Un lecteur vidéo gratuit pour Mac. Ouvrez un film en 4K, vérifiez que le HDR est actif et passez à l’épisode suivant avec votre piste audio préférée.",
+  "prev": "Image précédente",
+  "next": "Image suivante",
+  "stills": "Images tirées de Tears of Steel",
+  "zoom": "Agrandir la capture d’écran",
+  "close": "Fermer",
+  "signal": "Que reçoit votre écran ?",
+  "demo": "Exemple dans le lecteur",
+  "disclaimer": "Ces exemples ne mesurent pas votre écran.",
+  "modes": [
+    "Avec HDR",
+    "Sans HDR",
+    "Film SDR"
+  ],
+  "steps": [
+    "Fichier",
+    "BitSpring Video",
+    "Écran"
+  ],
+  "data": [
+    [
+      "Pic 4 000 cd/m²",
+      "Mappage des hautes lumières",
+      "Cible 1 300 cd/m²",
+      "Le lecteur ramène les hautes lumières dans la plage que votre écran peut afficher."
+    ],
+    [
+      "Pic 4 000 cd/m²",
+      "Conversion en SDR",
+      "HDR désactivé dans macOS",
+      "Le lecteur convertit l’image en SDR et vous indique où activer le HDR : dans Réglages Système, rubrique Moniteurs."
+    ],
+    [
+      "BT.709",
+      "Sans conversion",
+      "BT.709",
+      "Un film SDR reste en SDR, même sur un écran HDR."
+    ]
+  ],
+  "gallery": "Une fenêtre, tous les détails",
+  "tabs": [
+    "Lecture",
+    "Image",
+    "Pistes"
+  ],
+  "captions": [
+    "Les commandes s’effacent pendant la lecture du film.",
+    "Choisissez la mise à l’échelle neuronale pour les vidéos de petite taille. En plein écran, le lecteur peut caler la fréquence de rafraîchissement de l’écran sur celle du film lorsqu’un mode compatible est disponible.",
+    "Choisissez votre piste audio et affichez des sous-titres en deux langues à la fois."
+  ],
+  "alts": [
+    "Montgolfières au-dessus d’une vallée de montagne dans le lecteur sur Mac, commandes de lecture affichées",
+    "Réglages de l’image à côté d’une sculpture dorée qui tourne : rendu, mise à l’échelle, mouvement et fréquence d’affichage",
+    "Deux pistes de sous-titres au-dessus et au-dessous d’une aurore boréale dans BitSpring Video"
+  ],
+  "folder": "La version du Mac App Store peut demander l’accès à un dossier la première fois qu’elle cherche des fichiers voisins.",
+  "skip": "Passer l’intro",
+  "undo": "Revoir l’intro",
+  "watched": "Vu",
+  "queue": "Exemple de file d’épisodes",
+  "names": [
+    "Première lueur",
+    "La nuit la plus longue",
+    "Après le signal"
+  ],
+  "formats": "Formats lus",
+  "specs": [
+    [
+      "Fichiers",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Vidéo",
+      "H.264, HEVC, AV1, VP9",
+      "Le décodage matériel dépend de votre Mac et du fichier."
+    ],
+    [
+      "Image",
+      "SDR, HDR10, HLG",
+      "Réglez la luminosité, le contraste et la saturation."
+    ],
+    [
+      "Audio",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "Le mode nuit adoucit les passages forts. L’accentuation de la voix met les dialogues en avant."
+    ],
+    [
+      "Sous-titres",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "La seconde piste, en haut, nécessite des sous-titres au format texte."
+    ]
+  ],
+  "questions": [
+    [
+      "Faut-il un moniteur HDR ?",
+      "Non. Sur un écran standard, le lecteur convertit les films HDR en SDR."
+    ],
+    [
+      "Comment savoir si le HDR est actif ?",
+      "Cliquez sur l’indicateur en haut à droite de la fenêtre ou appuyez sur I. Le panneau affiche le format vidéo, l’état de l’écran et le signal de sortie."
+    ],
+    [
+      "Pourquoi le lecteur demande-t-il l’accès à un dossier ?",
+      "Pour trouver les sous-titres, les pistes audio et les épisodes suivants. Dans la version du Mac App Store, vous pouvez refuser et lire quand même le fichier que vous avez ouvert."
+    ],
+    [
+      "Peut-on désactiver les traitements ?",
+      "Vous pouvez régler séparément la mise à l’échelle, le lissage du mouvement et le traitement du son. Pour le HDR, vous pouvez choisir où s’effectue le mappage tonal."
+    ],
+    [
+      "Faut-il un compte ?",
+      "Aucun compte n’est nécessaire pour lire vos propres fichiers."
+    ],
+    [
+      "Quels Mac sont compatibles ?",
+      "Nécessite un Mac avec puce Apple et macOS 26 ou version ultérieure. La sortie HDR nécessite un écran HDR et l’activation du HDR dans macOS."
+    ]
+  ],
+  "free": "Gratuit",
+  "music": "BitSpring Music",
+  "support": "Assistance",
+  "privacy": "Confidentialité",
+  "credits": "Crédits",
+  "back": "Retour en haut",
+  "help": [
+    "Dites-nous ce qui s’est passé",
+    "Consultez les tickets GitHub existants ou ouvrez-en un nouveau. Indiquez la version de l’app, la version de macOS, le modèle de Mac, le format du fichier et les étapes pour reproduire le problème. Pour un problème d’image, ajoutez le modèle de votre écran et le signal affiché lorsque vous appuyez sur I.",
+    "Les tickets sont publics. Retirez de vos captures d’écran et de vos journaux les chemins de fichiers personnels, les noms et toute information privée."
+  ],
+  "policy": [
+    [
+      "Votre Mac",
+      "BitSpring Video lit vos fichiers sans compte. Le lecteur conserve localement les réglages, l’historique de lecture, les positions et les choix de pistes. Il peut mettre en cache sur votre Mac des empreintes audio pour repérer les intros identiques. Il n’envoie ni ces informations ni vos médias au développeur."
+    ],
+    [
+      "Fichiers et dossiers",
+      "La version du Mac App Store mémorise vos choix d’accès et conserve localement des signets pour les dossiers autorisés et jusqu’à 200 fichiers récents. Vous pouvez refuser l’accès au dossier et regarder uniquement le fichier sélectionné."
+    ],
+    [
+      "Conservation et suppression",
+      "L’historique conserve jusqu’à 500 fichiers et 200 listes de lecture en remplaçant les entrées les plus anciennes. Réglages, autorisations et jumelages restent sur le Mac jusqu’à modification ou suppression. macOS peut vider le cache. Pour effacer les données locales et révoquer les accès aux dossiers dans la version du Mac App Store, quittez BitSpring Video. Dans le Finder, choisissez « Aller au dossier » et placez le conteneur ci-dessous dans la corbeille. Les vidéos originales et les fichiers exportés séparément sont conservés. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
+      "Partage facultatif avec un téléviseur",
+      "Si vous activez le partage, un Android TV associé sur lequel tourne BitSpring Video peut lire les médias des dossiers que vous sélectionnez, via votre réseau domestique de confiance. Vous approuvez le téléviseur sur le Mac. Vous pouvez désactiver le partage. Les transferts ne sont pas chiffrés. Utilisez un réseau de confiance. Le panneau TV permet de retirer un dossier ou d’oublier un téléviseur."
+    ],
+    [
+      "Android TV",
+      "BitSpring Video pour Android TV lit vos fichiers sans compte. Il ne contient ni publicité, ni outil d’analyse, ni suivi. Le lecteur conserve sur le téléviseur les réglages, l’historique, les positions de lecture, le choix des pistes, les images d’aperçu et les ordinateurs associés. Pour repérer les intros identiques et égaliser le volume entre les fichiers, il peut mettre en cache sur le téléviseur des empreintes audio et des mesures de volume sonore. Il n’envoie ni ces informations ni vos médias au développeur. Lorsque l’accès à tous les fichiers est autorisé, il lit les vidéos ainsi que les sous-titres, les pistes audio et les polices placés à côté. Il ne modifie ni ne supprime jamais vos fichiers. Pour supprimer les données locales, effacez les données de l’app dans les réglages du téléviseur ou désinstallez l’app."
+    ],
+    [
+      "Ce site",
+      "Le site enregistre dans ce navigateur la langue que vous avez choisie manuellement. Il n’utilise aucun outil d’analyse ni cookie de suivi. Vercel traite les requêtes web, y compris les adresses IP, pour servir et protéger le site. Les sites externes comme GitHub appliquent leurs propres règles de confidentialité."
+    ]
+  ],
+  "art": "Images du film",
+  "edits": "Nous avons recadré, redimensionné, étalonné et compressé des images du film, ajouté un léger effet de particules et utilisé ces images dans des captures d’écran du lecteur. Les sous-titres bilingues sont un texte d’exemple créé pour cette démonstration. Le film n’est pas inclus.",
+  "code": "Code et typographie",
+  "licenses": "BitSpring Video et le site web sont disponibles sous licence MIT. Les bibliothèques et polices tierces conservent leurs propres licences.",
+  "chapters": "Chapitres",
+  "jump": "Défiler jusqu’à l’image",
+  "indexNames": [
+    "HDR et écran",
+    "Lecteur",
+    "Mise à l’échelle neuronale",
+    "Fréquence d’affichage",
+    "Pistes audio",
+    "Double sous-titrage",
+    "Mode nuit",
+    "Voix claire",
+    "Épisodes",
+    "Passer l’intro",
+    "Formats",
+    "Questions"
+  ],
+  "scaleTitle": "De plus près",
+  "scaleBody": "Quand un film est plus petit que sa fenêtre, BitSpring peut doubler l’image à l’aide d’un réseau neuronal avant de l’ajuster à l’écran.",
+  "compare": "Faites glisser pour comparer la même image de 480 × 200 agrandie deux fois.",
+  "compareLabel": "Comparer les méthodes de mise à l’échelle",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "Au rythme du film",
+  "motionBody": "Les films sont tournés à 24 images par seconde. Comme 60 n’est pas divisible par 24, un écran à 60 Hz affiche une image pendant trois rafraîchissements et la suivante pendant deux, et les panoramiques saccadent. En plein écran, BitSpring peut passer votre écran à une fréquence comme 120 Hz, où chaque image reste affichée aussi longtemps que les autres.",
+  "rate": "Fréquence de rafraîchissement",
+  "hz": "Hz",
+  "fps": "images par seconde",
+  "cadenceEven": "Chaque image reste affichée 42 ms",
+  "cadenceOdd": "Les images alternent entre 50 ms et 33 ms",
+  "tracksTitle": "Les voix familières",
+  "tracksBody": "Choisissez une piste du film ou ouvrez un fichier audio séparé. BitSpring se souvient de votre choix quand vous revenez.",
+  "trackChoices": [
+    "VO",
+    "VF (doublage)",
+    "Fichier externe"
+  ],
+  "trackLabel": "Exemple de choix de piste audio",
+  "subsTitle": "Une scène, deux langues",
+  "subsBody": "Suivez les dialogues en version originale et levez les yeux pour la traduction. La piste du haut accepte les sous-titres au format texte, dont SRT et ASS.",
+  "swap": "Inverser les langues",
+  "nightTitle": "Après minuit",
+  "nightBody": "Le mode nuit relève les voix faibles et adoucit les scènes bruyantes. Suivez un murmure sans toucher au volume quand la musique arrive.",
+  "night": "Mode nuit",
+  "speechTitle": "Dialogues en avant",
+  "speechBody": "Quand une piste surround est lue en stéréo, le réglage de voix claire donne plus de poids au canal central, où les dialogues sont généralement mixés, et moins aux canaux surround.",
+  "speech": "Voix claire",
+  "voice": "Centre",
+  "ambience": "Surround",
+  "db": "dB",
+  "soft": "Murmure",
+  "loud": "Musique",
+  "audioExample": "Illustration du mixage",
+  "episodeTitle": "Là où vous en étiez",
+  "seriesText": "Rouvrez une série et reprenez au même instant. Quand l’épisode suivant commence, BitSpring cherche la même piste audio.",
+  "episodeHint": "Exemple de file d’épisodes",
+  "introTitle": "Droit à l’histoire",
+  "skipBody": "BitSpring cherche des noms de chapitres ou un son identique dans les épisodes voisins. Quand il trouve le générique de début, vous pouvez le passer d’un clic ou le faire passer automatiquement.",
+  "opening": "Générique de début",
+  "sceneLabel": "Première scène",
+  "finalLine": "Vos films. Votre Mac. Sans compte.",
+  "hintI": "Appuyez sur I dans le lecteur pour vérifier le signal.",
+  "frameRow": "Images du film",
+  "refreshRow": "Rafraîchissements de l’écran",
+  "ms": "ms",
+  "slowed": "Ralenti 12 fois",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Mettre les films en pause",
+  "subtitleLine": "Le ciel danse.",
+  "emailSupport": "Contacter l’assistance par e-mail"
+}

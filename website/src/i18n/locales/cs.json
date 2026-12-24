@@ -1,0 +1,242 @@
+{
+  "title": "BitSpring Video – bezplatný 4K videopřehrávač pro Mac",
+  "description": "Přehrávejte filmy a seriály v macOS. Podívejte se, co dorazí na displej, zkontrolujte HDR a zachovejte si volbu zvuku a titulků mezi díly.",
+  "nav": "Sekce",
+  "lang": "Jazyk",
+  "menu": "Nabídka",
+  "picture": "Obraz",
+  "series": "Seriály",
+  "faq": "Otázky",
+  "explore": "Prozkoumat přehrávač",
+  "source": "Zdrojový kód",
+  "store": "Stáhnout v Mac App Store",
+  "requires": "Mac s čipem Apple · macOS 26+",
+  "hero": "Snímek po snímku",
+  "lede": "Bezplatný videopřehrávač pro Mac. Otevřete film ve 4K, zkontrolujte, jestli je zapnuté HDR, a pusťte si další díl s oblíbenou zvukovou stopou.",
+  "prev": "Předchozí záběr",
+  "next": "Další záběr",
+  "stills": "Záběry z filmu Tears of Steel",
+  "zoom": "Zvětšit snímek obrazovky",
+  "close": "Zavřít",
+  "signal": "Co dorazí na displej?",
+  "demo": "Ukázka přehrávače",
+  "disclaimer": "Tyto ukázky váš displej neměří.",
+  "modes": [
+    "HDR zapnuté",
+    "HDR vypnuté",
+    "Film v SDR"
+  ],
+  "steps": [
+    "Soubor",
+    "BitSpring Video",
+    "Displej"
+  ],
+  "data": [
+    [
+      "Špička 4 000 cd/m²",
+      "Mapování světel",
+      "Cíl 1 300 cd/m²",
+      "Přehrávač přizpůsobí jasná místa rozsahu, který váš displej dokáže zobrazit."
+    ],
+    [
+      "Špička 4 000 cd/m²",
+      "Převod do SDR",
+      "HDR vypnuté v macOS",
+      "Přehrávač převede obraz do SDR a ukáže vám, kde HDR zapnout: v Nastavení systému v části Monitory."
+    ],
+    [
+      "BT.709",
+      "Bez převodu",
+      "BT.709",
+      "Film v SDR zůstane v SDR i na displeji s HDR."
+    ]
+  ],
+  "gallery": "Jedno okno, všechny detaily",
+  "tabs": [
+    "Přehrávání",
+    "Obraz",
+    "Stopy"
+  ],
+  "captions": [
+    "Ovládací prvky se během přehrávání skryjí.",
+    "U menších videí zvolte neuronové zvětšení. Na celé obrazovce umí přehrávač přizpůsobit obnovovací frekvenci displeje filmu, pokud je k dispozici kompatibilní režim.",
+    "Vyberte zvukovou stopu a zobrazte titulky ve dvou jazycích najednou."
+  ],
+  "alts": [
+    "Horkovzdušné balony nad horským údolím v přehrávači na Macu se zobrazeným ovládáním",
+    "Nastavení obrazu vedle otáčející se zlaté sochy: vykreslování, zvětšení, pohyb a frekvence displeje",
+    "Dvě stopy titulků nad polární září a pod ní v BitSpring Video"
+  ],
+  "folder": "Verze z Mac App Store může při prvním hledání souborů poblíž požádat o přístup ke složce.",
+  "skip": "Přeskočit úvod",
+  "undo": "Přehrát úvod znovu",
+  "watched": "Zhlédnuto",
+  "queue": "Ukázka fronty dílů",
+  "names": [
+    "První světlo",
+    "Dlouhá noc",
+    "Po signálu"
+  ],
+  "formats": "Co přehraje",
+  "specs": [
+    [
+      "Soubory",
+      "MKV, MP4, MOV, WebM, AVI, TS, M2TS"
+    ],
+    [
+      "Video",
+      "H.264, HEVC, AV1, VP9",
+      "Hardwarové dekódování závisí na Macu a souboru."
+    ],
+    [
+      "Obraz",
+      "SDR, HDR10, HLG",
+      "Upravte jas, kontrast a sytost."
+    ],
+    [
+      "Zvuk",
+      "AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, Opus",
+      "Noční režim ztlumí hlasité pasáže. Zvýraznění řeči posune dialogy dopředu."
+    ],
+    [
+      "Titulky",
+      "SRT, ASS/SSA, WebVTT, PGS",
+      "Druhá stopa nahoře vyžaduje textové titulky."
+    ]
+  ],
+  "questions": [
+    [
+      "Potřebuji monitor s HDR?",
+      "Ne. Na běžném displeji přehrávač převede HDR filmy do SDR."
+    ],
+    [
+      "Jak poznám, že je HDR zapnuté?",
+      "Klikněte na indikátor vpravo nahoře v okně nebo stiskněte I. Panel ukazuje formát videa, stav displeje a výstupní signál."
+    ],
+    [
+      "Proč přehrávač žádá o přístup ke složce?",
+      "Aby našel titulky, zvukové stopy a další díly. Ve verzi z App Store můžete přístup odmítnout a otevřený soubor přesto přehrát."
+    ],
+    [
+      "Dá se zpracování vypnout?",
+      "Zvětšení, vyhlazování pohybu a zpracování zvuku můžete nastavit nezávisle. U HDR můžete zvolit, kde proběhne mapování tónů."
+    ],
+    [
+      "Potřebuji účet?",
+      "K přehrávání vlastních souborů účet nepotřebujete."
+    ],
+    [
+      "Které Macy jsou podporované?",
+      "Vyžaduje Mac s čipem Apple a macOS 26 nebo novější. Pro zobrazení HDR potřebujete HDR displej a zapnuté HDR v macOS."
+    ]
+  ],
+  "free": "Zdarma",
+  "music": "BitSpring Music",
+  "support": "Podpora",
+  "privacy": "Soukromí",
+  "credits": "Autoři",
+  "back": "Zpět nahoru",
+  "help": [
+    "Napište nám, co se stalo",
+    "Projděte existující hlášení na GitHubu nebo založte nové. Uveďte verzi aplikace, verzi macOS, model Macu, formát souboru a kroky, které problém vyvolají. U potíží s obrazem přidejte model displeje a signál, který se zobrazí po stisknutí I.",
+    "Hlášení jsou veřejná. Ze snímků obrazovky a protokolů odstraňte osobní cesty k souborům, jména a soukromé údaje."
+  ],
+  "policy": [
+    [
+      "Váš Mac",
+      "BitSpring Video přehrává vaše soubory bez účtu. Přehrávač ukládá nastavení, historii přehrávání, pozice a volbu stop místně. Na vašem Macu může ukládat do mezipaměti zvukové otisky, aby našel shodné úvody. Tyto informace ani vaše média vývojáři neposílá."
+    ],
+    [
+      "Soubory a složky",
+      "Verze z Mac App Store si pamatuje vaše rozhodnutí o přístupu a uchovává místní záložky pro schválené složky a až 200 nedávných souborů. Přístup ke složce můžete odmítnout a sledovat jen vybraný soubor."
+    ],
+    [
+      "Uchování a odstranění dat",
+      "Historie obsahuje až 500 souborů a 200 seznamů stop. Nejstarší záznamy se přepisují jako první. Nastavení, oprávnění a párování s televizorem zůstávají na Macu do změny nebo odstranění. macOS může vymazat mezipaměť. Chcete-li vymazat místní data a zrušit přístup ke složkám ve verzi z Mac App Storu, ukončete BitSpring Video. Ve Finderu zvolte Přejít do složky a přesuňte níže uvedený kontejner aplikace do koše. Původní videa a samostatně exportované soubory zůstanou zachovány. ~/Library/Containers/app.bitspring.video"
+    ],
+    [
+      "Volitelné sdílení s televizí",
+      "Pokud sdílení zapnete, spárovaná televize s Android TV, na které běží BitSpring Video, může přes vaši důvěryhodnou domácí síť číst média ve vybraných složkách. Televizi schválíte na Macu. Sdílení můžete vypnout. Přenos souborů není šifrovaný. Používejte důvěryhodnou síť. Na panelu televizoru můžete odebrat složku nebo zrušit párování."
+    ],
+    [
+      "Android TV",
+      "BitSpring Video pro Android TV přehrává vaše soubory bez účtu. Neobsahuje reklamu, analytiku ani sledování. Přehrávač uchovává v televizi nastavení, historii, pozice přehrávání, zvolené stopy, náhledové snímky a spárované počítače. Aby našel shodné úvody a vyrovnal hlasitost mezi soubory, může v televizi ukládat do mezipaměti zvukové otisky a naměřenou hlasitost. Tyto informace ani vaše média neodesílá vývojáři. Pokud povolíte přístup ke všem souborům, čte videa a také titulky, zvukové stopy a písma uložené vedle nich. Vaše soubory nikdy nemění ani nemaže. Chcete-li místní data smazat, vymažte data aplikace v nastavení televize nebo aplikaci odinstalujte."
+    ],
+    [
+      "Tento web",
+      "Web ukládá jazyk, který jste ručně zvolili, v tomto prohlížeči. Nepoužívá analytiku ani sledovací cookies. Vercel zpracovává webové požadavky včetně IP adres, aby mohl web poskytovat a chránit. Na externí weby, jako je GitHub, se vztahují jejich vlastní zásady ochrany soukromí."
+    ]
+  ],
+  "art": "Záběry z filmu",
+  "edits": "Záběry jsme ořízli, změnili jejich velikost, barevně upravili a zkomprimovali, přidali jemný částicový efekt a použili je na snímcích obrazovky přehrávače. Dvojjazyčné titulky jsou ukázkový text vytvořený pro tuto prezentaci. Film není součástí.",
+  "code": "Kód a typografie",
+  "licenses": "BitSpring Video i tento web jsou k dispozici pod licencí MIT. Knihovny a písma třetích stran si ponechávají vlastní licence.",
+  "chapters": "Kapitoly",
+  "jump": "Posunout k obrazu",
+  "indexNames": [
+    "HDR a displej",
+    "Přehrávač",
+    "Neuronové zvětšení",
+    "Obnovovací frekvence",
+    "Zvukové stopy",
+    "Dvojité titulky",
+    "Noční režim",
+    "Zvýraznění řeči",
+    "Díly",
+    "Přeskočení úvodu",
+    "Formáty",
+    "Otázky"
+  ],
+  "scaleTitle": "Zblízka",
+  "scaleBody": "Když je film menší než okno, BitSpring umí obraz nejdřív zdvojnásobit neuronovou sítí a pak ho přizpůsobit obrazovce.",
+  "compare": "Tažením porovnejte stejný snímek 480 × 200 ve dvojnásobné velikosti.",
+  "compareLabel": "Porovnat metody zvětšení",
+  "neural": "BitSpring · Faithful",
+  "motionTitle": "V rytmu filmu",
+  "motionBody": "Filmy se natáčejí rychlostí 24 snímků za sekundu. 60 není dělitelné 24, takže displej s 60 Hz drží jeden snímek po tři obnovení a další po dvě a švenky kamery trhají. Na celé obrazovce umí BitSpring přepnout displej na frekvenci jako 120 Hz, při které zůstane každý snímek vidět stejně dlouho.",
+  "rate": "Obnovovací frekvence displeje",
+  "hz": "Hz",
+  "fps": "snímků za sekundu",
+  "cadenceEven": "Každý snímek svítí 42 ms",
+  "cadenceOdd": "Snímky se střídají po 50 ms a 33 ms",
+  "tracksTitle": "Hlas, který znáte",
+  "tracksBody": "Vyberte stopu ve filmu nebo otevřete samostatný zvukový soubor. BitSpring si vaši volbu zapamatuje, až se vrátíte.",
+  "trackChoices": [
+    "Originál",
+    "Český dabing",
+    "Externí soubor"
+  ],
+  "trackLabel": "Ukázka zvukové stopy",
+  "subsTitle": "Jedna scéna, dva jazyky",
+  "subsBody": "Sledujte dialog v původním znění a pro překlad stačí pohled nahoru. Horní stopa přijímá textové titulky, včetně SRT a ASS.",
+  "swap": "Prohodit jazyky",
+  "nightTitle": "Po půlnoci",
+  "nightBody": "Noční režim zesílí tiché hlasy a ztlumí hlasité scény. Uslyšíte i šepot a nemusíte sahat po hlasitosti, když nastoupí hudba.",
+  "night": "Noční režim",
+  "speechTitle": "Dialogy vpředu",
+  "speechBody": "Když se prostorová stopa přehrává ve stereu, zvýraznění řeči dá větší váhu středovému kanálu, kde se obvykle míchají dialogy, a menší prostorovým kanálům.",
+  "speech": "Zvýraznění řeči",
+  "voice": "Střed",
+  "ambience": "Prostor",
+  "db": "dB",
+  "soft": "Šepot",
+  "loud": "Hudba",
+  "audioExample": "Ilustrace mixu",
+  "episodeTitle": "Tam, kde jste skončili",
+  "seriesText": "Otevřete seriál znovu a pokračujte ve stejném okamžiku. Když začne další díl, BitSpring vyhledá stejnou zvukovou stopu.",
+  "episodeHint": "Ukázka fronty dílů",
+  "introTitle": "Rovnou k příběhu",
+  "skipBody": "BitSpring hledá názvy kapitol nebo shodný zvuk v sousedních dílech. Když úvod najde, můžete ho přeskočit jedním kliknutím nebo nastavit automatické přeskakování.",
+  "opening": "Úvodní titulky",
+  "sceneLabel": "První scéna",
+  "finalLine": "Vaše filmy. Váš Mac. Bez účtu.",
+  "hintI": "Stiskněte v přehrávači I a zkontrolujte signál.",
+  "frameRow": "Snímky filmu",
+  "refreshRow": "Obnovení displeje",
+  "ms": "ms",
+  "slowed": "Zpomaleno 12×",
+  "nitsUnit": "cd/m²",
+  "pauseFilms": "Pozastavit filmy",
+  "subtitleLine": "Nebe tančí.",
+  "emailSupport": "Napsat podpoře"
+}
