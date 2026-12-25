@@ -110,7 +110,8 @@ bsv_source *bsv_source_open(const char *url, char *error, int error_len);
 typedef int (*bsv_stop_fn)(void *user);
 bsv_source *bsv_source_open_stream(const char *url, bsv_stop_fn stop, void *user, char *error, int error_len);
 // A subtitle file kept next to the video: only its subtitle stream is read.
-bsv_source *bsv_source_open_sidecar(const char *url, char *error, int error_len);
+// `text`, unless NULL, is what the file says in UTF-8, and is read in place of the file.
+bsv_source *bsv_source_open_sidecar(const char *url, const char *text, int64_t text_len, char *error, int error_len);
 // A sound file kept next to the video: only its sound is read, and no picture is looked for.
 bsv_source *bsv_source_open_sound(const char *url, char *error, int error_len);
 bsv_source *bsv_source_open_listening(const char *url, double *duration, char *error, int error_len);
