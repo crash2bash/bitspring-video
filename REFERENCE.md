@@ -143,6 +143,11 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   `film.ru.ass`, `film [Group].ass`), beside it or up to three folders below it (`Subs/`,
   `RUS Subs/[Group]/`), with the fonts from a `Fonts` folder near them; and any subtitle
   file dropped on a video that is playing
+- Subtitle files older than UTF-8 (Windows-1251, KOI8-R, Shift JIS, GBK and the other sets a
+  system once had by its language) are read: such a file does not say what it is in, so the set
+  is guessed from its letters, as a browser does for an old page
+  (`crates/engine/src/charset.rs`). A UTF-8 file with a few bytes damaged loses those letters
+  and not the lines they stand in. There is no choosing the set by hand where the guess is wrong
 - Sound files outside the video (a dubbing kept beside it: `film.mka`, `film.rus.ac3`,
   `RUS Sound/[Studio]/film.mka`), found by the same rule and listed with the video's own
   tracks; and any sound file dropped on a video that is playing. The file is read in step

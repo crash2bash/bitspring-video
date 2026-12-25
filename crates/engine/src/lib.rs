@@ -11,6 +11,7 @@ use std::ptr::NonNull;
 pub use bsv_display::expand::Light;
 use bsv_display::policy::{self, Output, Primaries, Signal, SourceTransfer};
 
+mod charset;
 mod ffi;
 mod home;
 mod loopback;
@@ -54,6 +55,25 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// What a subtitle file says, when it is in a character set FFmpeg cannot read by itself. A file
+/// that cannot be read here is left to FFmpeg, which says what is wrong with it.
+fn old_text(path: &str) -> Option<String> {
+    use std::io::Read;
+    // Looked at before it is opened: a pipe would keep the opening waiting.
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    let mut file = std::fs::File::open(path).ok()?.take(charset::LARGEST + 1);
+    file.read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > charset::LARGEST {
+        return None;
+    }
+    let (text, charset) = charset::to_utf8(&bytes)?;
+    eprintln!("[info] subtitles: a file that is not UTF-8 throughout, read as {charset}");
+    Some(text)
+}
 
 fn text(buf: &[c_char]) -> String {
     // SAFETY: the C side always NUL-terminates these fixed buffers.
@@ -615,14 +635,22 @@ impl Source {
             .ok_or_else(|| Error(text(&error)))
     }
 
-    /// Open a subtitle file kept next to the video. Only its subtitles are read.
+    /// Open a subtitle file kept next to the video. Only its subtitles are read. One in a
+    /// character set older than UTF-8 is read as what its letters show it to be in.
     pub fn open_sidecar(path: &str) -> Result<Source, Error> {
         let c_path =
             CString::new(path).map_err(|_| Error("the path contains a NUL byte".into()))?;
+        let old = old_text(path);
         let mut error = [0 as c_char; 256];
-        // SAFETY: both buffers outlive the call.
+        // SAFETY: the buffers outlive the call; the text is copied by it.
         let ptr = unsafe {
-            ffi::bsv_source_open_sidecar(c_path.as_ptr(), error.as_mut_ptr(), error.len() as c_int)
+            ffi::bsv_source_open_sidecar(
+                c_path.as_ptr(),
+                old.as_ref().map_or(std::ptr::null(), |t| t.as_ptr().cast()),
+                old.as_ref().map_or(0, |t| t.len() as i64),
+                error.as_mut_ptr(),
+                error.len() as c_int,
+            )
         };
         NonNull::new(ptr)
             .map(|ptr| Source { ptr, _stop: None })
@@ -2129,6 +2157,38 @@ mod seek_tests {
                 pts <= target && target < pts + duration,
                 "a seek to {target:.4} s brought the picture of {pts:.4} s"
             );
+        }
+    }
+
+    /// FFmpeg refuses a line that is not UTF-8, so a file in an older character set was listed
+    /// and showed nothing. Every line of one comes out, whatever format the file is in.
+    #[test]
+    fn a_subtitle_file_older_than_utf8_is_shown() {
+        const SRT: &str = "1\n00:00:01,000 --> 00:00:02,000\nПривет, как дела?\n\n\
+                           2\n00:00:03,000 --> 00:00:04,000\nМы давно не виделись.\n";
+        const VTT: &str = "WEBVTT\n\n00:01.000 --> 00:02.000\nПривет, как дела?\n\n\
+                           00:03.000 --> 00:04.000\nМы давно не виделись.\n";
+        const ASS: &str = "[Script Info]\nScriptType: v4.00+\n\n[Events]\n\
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
+            Dialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Привет, как дела?\n\
+            Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,Мы давно не виделись.\n";
+        for (ending, text) in [("srt", SRT), ("vtt", VTT), ("ass", ASS)] {
+            let (old, _, _) = encoding_rs::WINDOWS_1251.encode(text);
+            let path =
+                std::env::temp_dir().join(format!("bsv-old-{}.{ending}", std::process::id()));
+            std::fs::write(&path, &old).unwrap();
+            let read = || {
+                let mut source = Source::open_sidecar(path.to_str().unwrap())?;
+                let mut decoder = super::SubtitleDecoder::open(&source)?;
+                let mut lines = 0;
+                while let Read::Subtitle(packet) = source.read()? {
+                    lines += usize::from(decoder.decode(packet).is_some());
+                }
+                Ok::<_, crate::Error>(lines)
+            };
+            let lines = read();
+            std::fs::remove_file(&path).unwrap();
+            assert_eq!(lines.unwrap(), 2, "{ending}");
         }
     }
 

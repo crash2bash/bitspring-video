@@ -208,6 +208,11 @@ struct bsv_source {
     // What the packets dropped told the decoders and now cannot (see keep_config).
     struct bsv_config config[BSV_CONFIG_MOST];
     int config_len;
+    // A subtitle file whose text was made into UTF-8 before it came here is read from memory
+    // (see open_text): the text, how far it has been read, and what libavformat reads it by.
+    uint8_t *text;
+    int64_t text_len, text_at;
+    AVIOContext *text_io;
 };
 
 // Formats that are lists of other files are not played, whatever the file is called.
@@ -245,6 +250,66 @@ static int open_local(AVFormatContext **fmt, const char *path, const char *forma
     if (ret < 0)
         return ret;
     return refuse_lists(fmt);
+}
+
+static int text_read(void *opaque, uint8_t *buf, int len)
+{
+    bsv_source *s = opaque;
+    int64_t left = s->text_len - s->text_at;
+    if (left <= 0)
+        return AVERROR_EOF;
+    if (len > left)
+        len = (int) left;
+    memcpy(buf, s->text + s->text_at, len);
+    s->text_at += len;
+    return len;
+}
+
+static int64_t text_seek(void *opaque, int64_t offset, int whence)
+{
+    bsv_source *s = opaque;
+    switch (whence & ~AVSEEK_FORCE) {
+    case AVSEEK_SIZE:
+        return s->text_len;
+    case SEEK_SET:
+        break;
+    case SEEK_CUR:
+        offset += s->text_at;
+        break;
+    case SEEK_END:
+        offset += s->text_len;
+        break;
+    default:
+        return AVERROR(EINVAL);
+    }
+    if (offset < 0 || offset > s->text_len)
+        return AVERROR(EINVAL);
+    return s->text_at = offset;
+}
+
+// Open text that is already in memory as the file `path` would be: its name still helps to
+// tell the format. Nothing is opened, neither the file nor anything named in the text. The
+// source keeps a copy of the text, and lets go of it in bsv_source_close.
+static int open_text(bsv_source *s, const char *path, const char *text, int64_t len, const char *formats)
+{
+    const int buffer_len = 32768;
+    s->text = av_memdup(text, len);
+    uint8_t *buffer = av_malloc(buffer_len);
+    s->text_io = s->text && buffer ? avio_alloc_context(buffer, buffer_len, 0, s, text_read, NULL, text_seek) : NULL;
+    if (!s->text_io) {
+        av_free(buffer);
+        return AVERROR(ENOMEM);
+    }
+    s->text_len = len;
+    if (!(s->fmt = avformat_alloc_context()))
+        return AVERROR(ENOMEM);
+    s->fmt->pb = s->text_io;
+    AVDictionary *options = NULL;
+    av_dict_set(&options, "protocol_whitelist", "", 0);
+    av_dict_set(&options, "format_whitelist", formats, 0);
+    int ret = avformat_open_input(&s->fmt, path, NULL, &options);
+    av_dict_free(&options);
+    return ret;
 }
 
 // Asked by FFmpeg wherever a read may have to wait for the network.
@@ -416,6 +481,10 @@ void bsv_source_close(bsv_source *s)
     for (int i = 0; i < s->config_len; i++)
         av_free(s->config[i].data);
     avformat_close_input(&s->fmt);
+    if (s->text_io)
+        av_freep(&s->text_io->buffer);
+    avio_context_free(&s->text_io);
+    av_free(s->text);
     av_free(s);
 }
 
@@ -483,12 +552,13 @@ bsv_source *bsv_source_open_stream(const char *url, bsv_stop_fn stop, void *user
 }
 
 // A subtitle file that sits next to the video. Its times already count from the video's start.
-bsv_source *bsv_source_open_sidecar(const char *url, char *error, int error_len)
+bsv_source *bsv_source_open_sidecar(const char *url, const char *text, int64_t text_len, char *error, int error_len)
 {
+    static const char formats[] = "srt,ass,webvtt";
     bsv_source *s = av_mallocz(sizeof(*s));
     if (!s)
         return NULL;
-    int ret = open_local(&s->fmt, url, "srt,ass,webvtt");
+    int ret = text ? open_text(s, url, text, text_len, formats) : open_local(&s->fmt, url, formats);
     if (ret < 0) {
         set_error(error, error_len, "cannot open the subtitle file", ret);
         goto fail;
