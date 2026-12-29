@@ -110,15 +110,22 @@ fn main() {
     // without its GPL parts, all of them for the oldest macOS the app runs on) are in a folder
     // of their own, named by BSV_MAC_LIBS; their .pc files are found before any others.
     // Without it, whatever pkg-config finds is taken: Homebrew's, for development.
-    println!("cargo:rerun-if-env-changed=BSV_MAC_LIBS");
-    if let Some(prefix) = std::env::var_os("BSV_MAC_LIBS").filter(|_| !android) {
+    // The Windows player's are the same (scripts/build-libraries-windows.sh), named by
+    // BSV_WINDOWS_LIBS; without it, MSYS2's.
+    let (named_by, made_by) = if windows {
+        ("BSV_WINDOWS_LIBS", "scripts/build-libraries-windows.sh")
+    } else {
+        ("BSV_MAC_LIBS", "scripts/build-libraries-macos.sh")
+    };
+    println!("cargo:rerun-if-env-changed={named_by}");
+    if let Some(prefix) = std::env::var_os(named_by).filter(|_| !android) {
         let found = std::path::Path::new(&prefix).join("lib/pkgconfig");
         // Built again in the same place (a new version of FFmpeg, say), the player is linked
         // again with what is there now.
         println!("cargo:rerun-if-changed={}", found.display());
         assert!(
             found.join("libavcodec.pc").is_file(),
-            "BSV_MAC_LIBS names {}, which has no lib/pkgconfig/libavcodec.pc: run scripts/build-libraries-macos.sh",
+            "{named_by} names {}, which has no lib/pkgconfig/libavcodec.pc: run {made_by}",
             found.display()
         );
         // The pkg-config crate reads the first of these that is set (see its targeted_env_var),
@@ -141,7 +148,7 @@ fn main() {
             .unwrap_or(&names[3]);
         let mut path = std::ffi::OsString::from(&found);
         if let Some(rest) = std::env::var_os(read).filter(|p| !p.is_empty()) {
-            path.push(":");
+            path.push(if cfg!(windows) { ";" } else { ":" });
             path.push(rest);
         }
         for name in &names {

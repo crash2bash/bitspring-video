@@ -753,20 +753,43 @@ For frames in between by the neural network the core also needs ncnn, which MSYS
 package: `.github/workflows/windows.yml` shows how it is built and put under `/ucrt64`
 beforehand. Without it the core builds and runs without that choice.
 
-And the application, with the [.NET 8 SDK](https://dotnet.microsoft.com/download):
+And the application, with the [.NET 10 SDK](https://dotnet.microsoft.com/download):
 
 ```
 dotnet build windows/BitSpringVideo/BitSpringVideo.csproj -c Release -p:Platform=x64
 ```
 
-That leaves the application in `windows/BitSpringVideo/bin/x64/Release/net8.0-windows10.0.19041.0/win-x64`.
+That leaves the application in `windows/BitSpringVideo/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64`.
 Copy the contents of `target/bundle/BitSpring-Video-windows` into it: `BitSpringVideo.exe` there
 is the player. Beside it, `bitspring-video.exe` is the same player in a bare window, for
 `--displays`, `--info` and scripted runs. (Do not send the build elsewhere with `-o`: some
 versions of the SDK then lose the windows' compiled markup, and the application stops at start.)
 
-`.github/workflows/windows.yml` does all of this on matching pushes to main, starts the application on a clip,
-photographs it, and keeps the folder as a download.
+MSYS2's libraries are for your own machine: its FFmpeg includes GPL parts (x264, x265 and
+other encoders), and it brings about a hundred libraries the player has no use for. The player
+to give to others is made, as on the Mac, with libraries of our own, from each project's source
+archive (see [Building (Mac)](#building-mac) for what is left out of FFmpeg and why):
+
+```
+pacman -S --needed make diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,nasm,meson,python-jinja}
+scripts/build-libraries-windows.sh       # into target/windows-libs/prefix ($BSV_WINDOWS_LIBS_HOME)
+scripts/release-windows.sh --sources     # into target/release-windows
+```
+
+The second script builds both halves of the player and puts them in one folder with
+`Licenses.txt`: the licence of every library and Rust crate in it and of Microsoft's
+components, with where each one's source is. It stops at a file it cannot account for, at a
+library that is not one of those built, and at an FFmpeg that says it is not under the LGPL.
+It leaves the folder, the same as a zip and, with `--sources`, one file with the source of all
+of it, the player's own as it is in the working tree included: the LGPL and the GPL ask for it
+to be published beside each copy given out. `$DOTNET` names `dotnet.exe` where it is not on
+the PATH. The player is not signed, so Windows warns of an unknown publisher, and there is no
+installer. `cargo build` takes these libraries when told where they are,
+`BSV_WINDOWS_LIBS="$(cygpath -m "$PWD")/target/windows-libs/prefix"`, and MSYS2's otherwise.
+
+`.github/workflows/windows.yml` builds the player with MSYS2's libraries on matching pushes to
+main, starts the application on a clip, photographs it, and keeps the folder as a download, to
+try and not to hand on.
 
 ## Building (Android TV)
 

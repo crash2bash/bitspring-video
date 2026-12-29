@@ -94,5 +94,5 @@ Libraries
 
 The libraries each build is made with keep their own licences. They are listed, with
 their texts and where their source is, in the file of licences each build carries:
-Contents/Resources/Licenses.txt in the Mac application, About the player in the
-Android TV one.
+Contents/Resources/Licenses.txt in the Mac application, Licenses.txt beside the program
+in the Windows one, About the player in the Android TV one.

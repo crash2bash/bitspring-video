@@ -175,13 +175,13 @@ jobs:
     env:
       # Where `dotnet build` puts the application when left to itself. Asking for another
       # folder with -o makes some versions of the SDK lose the windows' compiled markup.
-      APP: windows/BitSpringVideo/bin/x64/Release/net8.0-windows10.0.19041.0/win-x64
+      APP: windows/BitSpringVideo/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - name: Build
         run: dotnet build windows/BitSpringVideo/BitSpringVideo.csproj -c Release -p:Platform=x64
