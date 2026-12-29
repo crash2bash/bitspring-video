@@ -183,6 +183,14 @@ public sealed partial class MainWindow
                 return L(
                     "An SDR video is shown as SDR. Nothing is stretched to look like HDR.",
                     "SDR-видео показывается как SDR. Ничего не растягивается под HDR.");
+            case TreatmentKind.Raised:
+                return L(
+                    "An SDR video on an HDR display: its highlights are raised, everything else keeps its brightness.",
+                    "SDR-видео на HDR-экране: яркие места подняты, остальное сохраняет свою яркость.");
+            case TreatmentKind.MadeHdr:
+                return L(
+                    "An SDR video made HDR by a neural network in the NVIDIA driver. This is its guess, not what the film's makers set.",
+                    "SDR-видео переведено в HDR нейросетью из драйвера NVIDIA. Это её догадка, а не замысел авторов.");
             case TreatmentKind.AsMastered:
                 return peak != null
                     ? L($"The video goes up to {peak} {NitsUnit}, this display to {Nits(d.Peak)}. Every level is shown as it was graded.",
@@ -209,6 +217,11 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>The driver gives RTX Video to one video at a time, of all the programs there are.</summary>
+    private static string RtxRefused => L(
+        "RTX is not available now: a video is playing in another program, or it is off in the NVIDIA app. The player's own way is used",
+        "RTX сейчас недоступен: видео играет в другой программе или он выключен в приложении NVIDIA. Работает обычная обработка плеера");
+
     private static IEnumerable<(string, string)> SignalRows(PlayerState s)
     {
         if (s.Video is VideoInfo v)
@@ -229,7 +242,12 @@ public sealed partial class MainWindow
             yield return (L("Colour", "Цвет"), colour);
             yield return (L("Decoding", "Декодер"),
                 v.Hardware ? L("The graphics card's video decoder", "Аппаратный декодер видеокарты") : L("Software", "Программный"));
-            if (s.Signal?.Upscaled == true)
+            if (s.Signal?.RtxUpscaling == "on")
+                yield return (L("Scaling", "Масштаб"),
+                    L("Enlarged by RTX Video Super Resolution", "Увеличено через RTX Video Super Resolution"));
+            else if (s.Signal?.RtxUpscaling == "refused")
+                yield return (L("Scaling", "Масштаб"), RtxRefused);
+            else if (s.Signal?.Upscaled == true)
             {
                 var size = $"{v.Width * 2} × {v.Height * 2}";
                 yield return (L("Scaling", "Масштаб"),
@@ -241,6 +259,10 @@ public sealed partial class MainWindow
                     L("Without the neural network for this video: the graphics card did not keep up with it",
                       "Без нейросети для этого видео: видеокарта за ней не успевала"));
             }
+            if (s.Signal?.RtxHdr == "on")
+                yield return ("HDR", L("Made by RTX Video HDR", "Сделан через RTX Video HDR"));
+            else if (s.Signal?.RtxHdr == "refused")
+                yield return ("HDR", RtxRefused);
             var neural = s.Settings.Interpolation == "neural";
             var motion = s.Signal?.InBetween switch
             {
@@ -615,7 +637,8 @@ public sealed partial class MainWindow
                 settings.Quality, value => Set("quality", value)),
             Text(L("Upscaling", "Апскейлинг"), quiet: true),
             Choices(
-                new[] { ("off", L("Off", "Выкл")), ("faithful", L("Faithful", "Точный")), ("restoring", L("Restoring", "С очисткой")) },
+                WithRtx(settings.RtxUpscalingOffered || settings.Upscaling == "rtx",
+                    ("off", L("Off", "Выкл")), ("faithful", L("Faithful", "Точный")), ("restoring", L("Restoring", "С очисткой"))),
                 settings.Upscaling, value =>
                 {
                     Set("upscaling", value);
@@ -623,6 +646,18 @@ public sealed partial class MainWindow
                 }),
             upscalingNote,
         };
+        var hdrNote = Text(AutoHdrNote(settings.AutoHdr), 11, quiet: true);
+        picture.Add(Text(L("SDR on an HDR screen", "SDR на HDR-экране"), quiet: true));
+        picture.Add(Choices(
+            WithRtx(settings.RtxHdrOffered || settings.AutoHdr == "rtx",
+                ("off", L("As is", "Как есть")), ("subtle", L("Subtle", "Слегка")),
+                ("standard", L("Standard", "Средне")), ("vivid", L("Vivid", "Ярко"))),
+            settings.AutoHdr, value =>
+            {
+                Set("autoHdr", value);
+                hdrNote.Text = AutoHdrNote(value);
+            }));
+        picture.Add(hdrNote);
         // Only the ways of making frames in between that this build has; none, no row.
         if (settings.Interpolations.Count > 0)
         {
@@ -958,6 +993,24 @@ public sealed partial class MainWindow
         };
     }
 
+    /// <summary>These choices, and "RTX" after them where the graphics card has it.</summary>
+    private static (string, string)[] WithRtx(bool offered, params (string, string)[] choices) =>
+        offered ? choices.Append(("rtx", "RTX")).ToArray() : choices;
+
+    /// <summary>The same for how SDR is shown on a display that is in HDR.</summary>
+    private static string AutoHdrNote(string preset) => preset switch
+    {
+        "rtx" => L(
+            "RTX Video HDR: a neural network in the NVIDIA driver makes HDR of an SDR video. It works for one video at a time: while another program plays one, highlights are raised as in Standard.",
+            "RTX Video HDR: нейросеть из драйвера NVIDIA делает из SDR-видео HDR. Работает только с одним видео сразу: пока видео играет в другой программе, света поднимаются как в «Средне»."),
+        "off" => L(
+            "An SDR video is shown as it was made. Its highlights can be raised when Windows has HDR switched on.",
+            "SDR-видео показывается как сделано. Если в Windows включён HDR, яркие места можно поднять."),
+        _ => L(
+            "Only the highlights are raised; faces, shadows and everything else keep their brightness. Needs HDR switched on in Windows.",
+            "Поднимаются только яркие места; лица, тени и всё остальное сохраняют яркость. Нужен включённый HDR в Windows."),
+    };
+
     /// <summary>One or two sentences for the upscaling preset that is on: what it does and what it is for.</summary>
     private static string UpscalingNote(string preset) => preset switch
     {
@@ -967,6 +1020,9 @@ public sealed partial class MainWindow
         "restoring" => L(
             "Restoring: doubles the picture and takes away noise and what compression left. For weak sources.",
             "С очисткой: удваивает картинку и заодно убирает шум и следы сжатия. Для слабых источников."),
+        "rtx" => L(
+            "RTX Video Super Resolution: a neural network in the NVIDIA driver enlarges the picture to the window and cleans up compression. It works for one video at a time: while another program plays one, the picture is scaled the usual way.",
+            "RTX Video Super Resolution: нейросеть из драйвера NVIDIA увеличивает картинку до размера окна и убирает следы сжатия. Работает только с одним видео сразу: пока видео играет в другой программе, масштаб обычный."),
         _ => L(
             "A neural network can double a picture before it is fitted to the screen. It works when the window is at least 1.3 times the picture's size.",
             "Нейросеть может удваивать картинку перед подгонкой под экран. Работает, когда окно больше картинки хотя бы в 1,3 раза."),

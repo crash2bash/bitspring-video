@@ -16,10 +16,14 @@ fn main() {
     println!("cargo:rerun-if-changed=c/bsv.h");
     println!("cargo:rerun-if-changed=c/expand.c");
     println!("cargo:rerun-if-changed=c/expand.h");
+    println!("cargo:rerun-if-changed=c/sub_text.c");
+    println!("cargo:rerun-if-changed=c/sub_text.h");
     println!("cargo:rerun-if-changed=c/between.h");
     println!("cargo:rerun-if-changed=c/between_vt.m");
     println!("cargo:rerun-if-changed=c/vt_frames.m");
     println!("cargo:rerun-if-changed=c/vt_frames.h");
+    println!("cargo:rerun-if-changed=c/d3d_frames.c");
+    println!("cargo:rerun-if-changed=c/d3d_frames.h");
     println!("cargo:rerun-if-changed=c/between_rife.cpp");
     println!("cargo:rerun-if-changed=c/motion.h");
     println!("cargo:rerun-if-changed=c/motion_vt.m");
@@ -165,10 +169,15 @@ fn main() {
     build
         .file("c/bsv.c")
         .file("c/expand.c")
+        .file("c/sub_text.c")
         .include("c")
         .std("c11")
         .warnings(true)
         .flag_if_supported("-Wno-unused-parameter");
+    if windows {
+        // The video decoder's pictures drawn from the graphics card's memory, and RTX Video.
+        build.file("c/d3d_frames.c");
+    }
     // libplacebo's FFmpeg helpers are a header we compile into the bridge; its own code is not ours to lint.
     build.flag_if_supported("-Wno-deprecated-declarations");
 

@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <vector>
 
 #include <allocator.h>
@@ -151,6 +152,49 @@ void from_rgb(const ncnn::Mat &rgb, AVFrame *out, const AVFrame *like, int w, in
     }
 }
 
+#if defined(_WIN32)
+// ncnn's hold on the graphics card, let go of with the last maker. ncnn itself would do that
+// as the program ends, which on Windows is too late: its library is taken down after every
+// other thread has been stopped, the graphics driver's own among them, and the driver then
+// falls over. Seen on an RTX 5080 on 2026-12-29: every run that had made a frame in between
+// ended in an access violation, after all its work was done.
+std::mutex g_card;
+int g_makers = 0;
+
+void hold_card()
+{
+    std::lock_guard<std::mutex> lock(g_card);
+    if (g_makers++ == 0)
+        ncnn::create_gpu_instance();
+}
+
+void let_card_go()
+{
+    std::lock_guard<std::mutex> lock(g_card);
+    if (--g_makers == 0)
+        ncnn::destroy_gpu_instance();
+}
+#else
+// Once for the whole program, and left standing: other makers may be using it.
+void hold_card()
+{
+    ncnn::create_gpu_instance();
+}
+
+void let_card_go()
+{
+}
+#endif
+
+// Everything a maker has, given back in the order it was taken.
+void put_away(Maker *m)
+{
+    m->net.clear();
+    ncnn::fastFree(m->model);
+    delete m;
+    let_card_go();
+}
+
 } // namespace
 
 extern "C" void *bsv_between_rife_open(int width, int height, const char *param, const void *model, size_t model_len,
@@ -160,15 +204,16 @@ extern "C" void *bsv_between_rife_open(int width, int height, const char *param,
         say(error, error_len, "the neural network's model is not in this build");
         return nullptr;
     }
-    // Once for the whole program, and left standing: other makers may be using it.
-    ncnn::create_gpu_instance();
+    hold_card();
     if (ncnn::get_gpu_count() <= 0) {
         say(error, error_len, "no graphics card here runs the neural network (Vulkan is needed)");
+        let_card_go();
         return nullptr;
     }
     ncnn::VulkanDevice *device = ncnn::get_gpu_device(ncnn::get_default_gpu_index());
     if (!device) {
         say(error, error_len, "the graphics card did not open for the neural network");
+        let_card_go();
         return nullptr;
     }
 
@@ -196,8 +241,7 @@ extern "C" void *bsv_between_rife_open(int width, int height, const char *param,
     }
     if (!ok) {
         say(error, error_len, "the neural network's model could not be read");
-        ncnn::fastFree(m->model);
-        delete m;
+        put_away(m);
         return nullptr;
     }
 
@@ -210,8 +254,7 @@ extern "C" void *bsv_between_rife_open(int width, int height, const char *param,
     m->moment.fill(0.5f);
     if (m->pictures[0].empty() || m->pictures[1].empty() || m->moment.empty()) {
         say(error, error_len, "no memory for the pictures");
-        ncnn::fastFree(m->model);
-        delete m;
+        put_away(m);
         return nullptr;
     }
     return m;
@@ -222,9 +265,7 @@ extern "C" void bsv_between_rife_close(void *maker)
     Maker *m = (Maker *) maker;
     if (!m)
         return;
-    m->net.clear();
-    ncnn::fastFree(m->model);
-    delete m;
+    put_away(m);
 }
 
 extern "C" int bsv_between_rife_make(void *maker, const AVFrame *a, const AVFrame *b, AVFrame *out)

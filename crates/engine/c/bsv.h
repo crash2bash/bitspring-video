@@ -162,11 +162,16 @@ const char *bsv_subdec_header(const bsv_subdec *d, int *len);
 // Consumes the packet. Returns an event owned by the caller, or NULL when the packet held none.
 bsv_sub_event *bsv_subdec_decode(bsv_subdec *d, void *avpacket);
 void bsv_sub_event_free(bsv_sub_event *e);
+// The event's n-th line of text (0-based), as an ASS event; NULL when there is none.
+const char *bsv_sub_event_text(const bsv_sub_event *e, int n);
 
 // Both decoders copy what they need from the source: create them before the threads start.
 // hardware: 1 to use the platform's video decoder when the codec allows. If it later refuses part
 // of the stream, decoding goes on in software from the same picture.
-bsv_video *bsv_video_open(const bsv_source *s, int hardware, char *error, int error_len);
+// shown_by: the gpu the pictures are for, or NULL. On Windows the decoder then works on the same
+// graphics device and its pictures stay in that card's memory; elsewhere it makes no difference.
+// It is only looked at during the call.
+bsv_video *bsv_video_open(const bsv_source *s, int hardware, const bsv_gpu *shown_by, char *error, int error_len);
 void bsv_video_close(bsv_video *v);
 void bsv_video_info(const bsv_video *v, struct bsv_media_info *out);
 // Whether the platform's video decoder is doing the decoding now: it can stop part-way through.
@@ -286,6 +291,10 @@ struct bsv_target {
     // since a start or a seek; answers the peak its white is raised to, cd/m². NULL: not raised.
     float (*expand_judge)(void *user, const struct bsv_light *light, double seconds, int fresh);
     void *expand_judge_user;
+    // Windows, with an SDR picture on a PQ target: RTX Video HDR is to make it HDR, for a
+    // display of this many cd/m²; 0: it is not. While the driver does not do it (see
+    // bsv_render_stats.rtx_hdr) the picture is drawn as the fields above say.
+    float rtx_nits;
 };
 
 enum bsv_pull { BSV_PULL_FRAME = 1, BSV_PULL_EOF = 0, BSV_PULL_NONE = 2 };
@@ -324,6 +333,10 @@ struct bsv_render_stats {
     int new_picture;        // this call drew a picture, not only showed one drawn before
     int between;            // the picture drawn is of a moment between two of the video's
     float gpu_ms;           // what this call's work took on the GPU, as last measured
+
+    // Windows, RTX Video on the picture on screen: 0 not asked for or nothing for it to do,
+    // 1 done, 2 asked for and not done by the driver.
+    int rtx_upscaled, rtx_hdr;
 
     double fps;             // estimated from the frames' timestamps
 
@@ -374,6 +387,10 @@ int bsv_gpu_set_options(bsv_gpu *g, int preset, const char *options);
 // file, `len` bytes) that enlarges the picture before it is fitted to the window; such a shader
 // says itself when it has anything to do. NULL: none. Returns -1 when the text is not a shader.
 int bsv_gpu_set_upscaler(bsv_gpu *g, const char *shader, size_t len);
+
+// Windows, on NVIDIA's cards: upscaling by the driver's own network (RTX Video Super Resolution)
+// in place of a shader. -1 when this card or its driver has none.
+int bsv_gpu_set_rtx_upscaling(bsv_gpu *g, int on);
 
 // Shaders compiled in an earlier run, as bsv_gpu_cache_save gave them: with these the renderer
 // does not compile them again. Give them before the first picture. Returns how many were

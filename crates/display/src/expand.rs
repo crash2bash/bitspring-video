@@ -15,6 +15,10 @@ pub enum AutoHdr {
     Subtle,
     Standard,
     Vivid,
+    /// Made HDR by NVIDIA's driver (RTX Video HDR), where the graphics card has it: a network
+    /// that looks at the whole picture, for all the display has. While the driver does not do
+    /// it, the picture is raised as by [`AutoHdr::Standard`].
+    Rtx,
 }
 
 impl AutoHdr {
@@ -25,7 +29,7 @@ impl AutoHdr {
         match self {
             AutoHdr::Off => 1.0,
             AutoHdr::Subtle => 2.0,
-            AutoHdr::Standard => 3.0,
+            AutoHdr::Standard | AutoHdr::Rtx => 3.0,
             AutoHdr::Vivid => 5.0,
         }
     }
@@ -36,6 +40,7 @@ impl AutoHdr {
             AutoHdr::Subtle => "subtle",
             AutoHdr::Standard => "standard",
             AutoHdr::Vivid => "vivid",
+            AutoHdr::Rtx => "rtx",
         }
     }
 
@@ -45,6 +50,7 @@ impl AutoHdr {
             "subtle" => AutoHdr::Subtle,
             "standard" => AutoHdr::Standard,
             "vivid" => AutoHdr::Vivid,
+            "rtx" => AutoHdr::Rtx,
             _ => return None,
         })
     }

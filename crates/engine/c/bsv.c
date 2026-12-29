@@ -57,8 +57,12 @@
 #include "between.h"
 #include "expand.h"
 #include "motion.h"
+#include "sub_text.h"
 #if defined(__APPLE__)
 #include "vt_frames.h"
+#endif
+#if defined(_WIN32)
+#include "d3d_frames.h"
 #endif
 
 // ---- Logging --------------------------------------------------------------------------------
@@ -182,6 +186,7 @@ struct bsv_source {
     const AVCodec *audio_codec;
     AVStream *subtitle;
     AVStream *subtitle2; // a second subtitle track, shown at the same time
+    AVIOContext *text; // a subtitle file made UTF-8, when it is something else (see open_text)
     // Time zero for every stream, so picture and sound share one timeline.
     double origin;
     double video_frame_time;
@@ -416,6 +421,9 @@ void bsv_source_close(bsv_source *s)
     for (int i = 0; i < s->config_len; i++)
         av_free(s->config[i].data);
     avformat_close_input(&s->fmt);
+    if (s->text)
+        av_freep(&s->text->buffer);
+    avio_context_free(&s->text);
     av_free(s);
 }
 
@@ -482,13 +490,88 @@ bsv_source *bsv_source_open_stream(const char *url, bsv_stop_fn stop, void *user
     return source_ready(s, error, error_len);
 }
 
+static const char *charset_name(enum bsv_charset set)
+{
+    return set == BSV_CHARSET_CP1251    ? "Windows-1251"
+           : set == BSV_CHARSET_CP1252  ? "Windows-1252"
+           : set == BSV_CHARSET_UTF16LE ? "UTF-16, little-endian"
+           : set == BSV_CHARSET_UTF16BE ? "UTF-16, big-endian"
+                                        : "UTF-8";
+}
+
+// The most that is read of a subtitle file to see what it is written in: far above any, those
+// with fonts inside them included.
+#define BSV_TEXT_MOST (64 << 20)
+
+// All that is in a file on this machine, to be freed with av_free.
+static int read_text(const char *path, uint8_t **text, int *len)
+{
+    char *url = strncmp(path, "file:", 5) == 0 ? av_strdup(path) : av_asprintf("file:%s", path);
+    if (!url)
+        return AVERROR(ENOMEM);
+    AVIOContext *file = NULL;
+    AVDictionary *options = NULL;
+    av_dict_set(&options, "protocol_whitelist", "file", 0);
+    int ret = avio_open2(&file, url, AVIO_FLAG_READ, NULL, &options);
+    av_dict_free(&options);
+    av_free(url);
+    if (ret < 0)
+        return ret;
+    int64_t size = avio_size(file);
+    if (size <= 0 || size > BSV_TEXT_MOST)
+        ret = AVERROR(EFBIG);
+    else if (!(*text = av_malloc((size_t) size)))
+        ret = AVERROR(ENOMEM);
+    else if ((ret = avio_read(file, *text, (int) size)) < 0)
+        av_freep(text);
+    avio_closep(&file);
+    *len = ret;
+    return FFMIN(ret, 0);
+}
+
+// Open a file of text on this machine as open_local does. When it is written in something
+// other than UTF-8 it is made UTF-8 first, whole, and read from memory. UTF-8 with a letter
+// broken in places is left to the decoder, which looks at each line (see charset_of).
+static int open_text(bsv_source *s, const char *path, const char *formats)
+{
+    uint8_t *text = NULL;
+    int len = 0;
+    if (read_text(path, &text, &len) < 0)
+        return open_local(&s->fmt, path, formats);
+    enum bsv_charset set = bsv_text_file_charset(text, len);
+    if (set == BSV_CHARSET_UTF8 || set == BSV_CHARSET_UTF8_DAMAGED) {
+        av_free(text);
+        return open_local(&s->fmt, path, formats);
+    }
+    uint8_t *utf8 = av_malloc((size_t) len * 3);
+    if (utf8)
+        len = bsv_text_to_utf8(text, len, set, utf8);
+    av_free(text);
+    if (!utf8 || !(s->text = avio_alloc_context(utf8, len, 0, NULL, NULL, NULL, NULL))) {
+        av_free(utf8);
+        return AVERROR(ENOMEM);
+    }
+    // All of it is in the buffer already, and there is nothing to read more of it from.
+    s->text->buf_end = s->text->buffer + len;
+    if (!(s->fmt = avformat_alloc_context()))
+        return AVERROR(ENOMEM);
+    s->fmt->pb = s->text;
+    av_log(NULL, AV_LOG_INFO, "the subtitle file is not UTF-8: read as %s\n", charset_name(set));
+    AVDictionary *options = NULL;
+    av_dict_set(&options, "protocol_whitelist", "file", 0);
+    av_dict_set(&options, "format_whitelist", formats, 0);
+    int ret = avformat_open_input(&s->fmt, path, NULL, &options);
+    av_dict_free(&options);
+    return ret < 0 ? ret : refuse_lists(&s->fmt);
+}
+
 // A subtitle file that sits next to the video. Its times already count from the video's start.
 bsv_source *bsv_source_open_sidecar(const char *url, char *error, int error_len)
 {
     bsv_source *s = av_mallocz(sizeof(*s));
     if (!s)
         return NULL;
-    int ret = open_local(&s->fmt, url, "srt,ass,webvtt");
+    int ret = open_text(s, url, "srt,ass,webvtt");
     if (ret < 0) {
         set_error(error, error_len, "cannot open the subtitle file", ret);
         goto fail;
@@ -1178,6 +1261,11 @@ void bsv_sub_event_free(bsv_sub_event *e)
     av_free(e);
 }
 
+const char *bsv_sub_event_text(const bsv_sub_event *e, int n)
+{
+    return n >= 0 && n < e->text_count ? e->texts[n] : NULL;
+}
+
 struct bsv_subdec {
     AVCodecContext *dec;
     double time_base;
@@ -1185,6 +1273,9 @@ struct bsv_subdec {
     int bitmap;
     int styled; // the stream is ASS/SSA: it brings its own styles
     int video_w, video_h;
+    bool bare_text;            // its packets are lines of text and nothing else
+    struct bsv_text_look look; // of what came in an 8-bit character set so far
+    bool charset_said;
 };
 
 void bsv_subdec_close(bsv_subdec *d)
@@ -1193,6 +1284,72 @@ void bsv_subdec_close(bsv_subdec *d)
         return;
     avcodec_free_context(&d->dec);
     av_free(d);
+}
+
+// Subtitles whose packets are lines of text and nothing else, with no word of what character
+// set they are in. (An MP4's text has its length and its styling in the packet, and says when
+// it is not UTF-8.)
+static bool is_bare_text(enum AVCodecID id)
+{
+    return id == AV_CODEC_ID_SUBRIP || id == AV_CODEC_ID_ASS || id == AV_CODEC_ID_SSA ||
+           id == AV_CODEC_ID_WEBVTT || id == AV_CODEC_ID_TEXT;
+}
+
+// What a piece of a track's text is written in. A line of its own may be too short to tell one
+// 8-bit set from another by: those that came before it help.
+static enum bsv_charset charset_of(bsv_subdec *d, const uint8_t *text, int len)
+{
+    struct bsv_text_look look = bsv_text_look(text, len);
+    if (!look.strays)
+        return BSV_CHARSET_UTF8;
+    if (!bsv_text_is_8bit(&look))
+        return BSV_CHARSET_UTF8_DAMAGED;
+    d->look.cyrillic += look.cyrillic;
+    d->look.latin += look.latin;
+    enum bsv_charset set = bsv_text_8bit_set(&d->look);
+    if (!d->charset_said) {
+        d->charset_said = true;
+        av_log(NULL, AV_LOG_INFO, "the subtitles are not UTF-8: read as %s\n", charset_name(set));
+    }
+    return set;
+}
+
+// The header of a styled track names its styles and fonts, in the set its lines are in.
+static int header_to_utf8(bsv_subdec *d)
+{
+    uint8_t *text = d->dec->extradata;
+    int len = d->dec->extradata_size;
+    if (!d->styled || !text || len <= 0)
+        return 0;
+    enum bsv_charset set = charset_of(d, text, len);
+    if (set == BSV_CHARSET_UTF8)
+        return 0;
+    uint8_t *utf8 = av_mallocz((size_t) len * 3 + AV_INPUT_BUFFER_PADDING_SIZE);
+    if (!utf8)
+        return AVERROR(ENOMEM);
+    d->dec->extradata_size = bsv_text_to_utf8(text, len, set, utf8);
+    d->dec->extradata = utf8;
+    av_free(text);
+    return 0;
+}
+
+// The packet with its text in UTF-8: itself when it is that already, or when there is no
+// memory for another.
+static AVPacket *packet_to_utf8(bsv_subdec *d, AVPacket *pkt)
+{
+    if (!d->bare_text || !pkt->data || pkt->size <= 0 || pkt->size > INT_MAX / 4)
+        return pkt;
+    enum bsv_charset set = charset_of(d, pkt->data, pkt->size);
+    if (set == BSV_CHARSET_UTF8)
+        return pkt;
+    AVPacket *utf8 = av_packet_alloc();
+    if (!utf8 || av_new_packet(utf8, pkt->size * 3) < 0 || av_packet_copy_props(utf8, pkt) < 0) {
+        av_packet_free(&utf8);
+        return pkt;
+    }
+    av_shrink_packet(utf8, bsv_text_to_utf8(pkt->data, pkt->size, set, utf8->data));
+    av_packet_free(&pkt);
+    return utf8;
 }
 
 // A decoder for one of the source's subtitle tracks.
@@ -1212,6 +1369,7 @@ static bsv_subdec *subdec_open(const bsv_source *s, const AVStream *track, char 
     d->origin = s->origin;
     d->bitmap = desc && (desc->props & AV_CODEC_PROP_BITMAP_SUB);
     d->styled = par->codec_id == AV_CODEC_ID_ASS || par->codec_id == AV_CODEC_ID_SSA;
+    d->bare_text = is_bare_text(par->codec_id);
     if (s->video) {
         d->video_w = s->video->codecpar->width;
         d->video_h = s->video->codecpar->height;
@@ -1224,7 +1382,7 @@ static bsv_subdec *subdec_open(const bsv_source *s, const AVStream *track, char 
         goto fail;
     }
     d->dec->pkt_timebase = track->time_base;
-    if ((ret = avcodec_open2(d->dec, codec, NULL)) < 0) {
+    if ((ret = header_to_utf8(d)) < 0 || (ret = avcodec_open2(d->dec, codec, NULL)) < 0) {
         set_error(error, error_len, "cannot start the subtitle decoder", ret);
         goto fail;
     }
@@ -1286,7 +1444,7 @@ static uint8_t *picture_rgba(const AVSubtitleRect *rect)
 
 bsv_sub_event *bsv_subdec_decode(bsv_subdec *d, void *avpacket)
 {
-    AVPacket *pkt = avpacket;
+    AVPacket *pkt = packet_to_utf8(d, avpacket);
     AVSubtitle sub = { 0 };
     int got = 0;
     int ret = avcodec_decode_subtitle2(d->dec, &sub, &got, pkt);
@@ -1360,6 +1518,12 @@ struct bsv_video {
     double handed_out; // the time of the last frame handed out
     double not_again;  // frames up to this time were handed out by the hardware already
     int64_t fell_at;   // when the hardware gave up, on the system's clock
+#if defined(_WIN32)
+    // The renderer's own device, when the pictures are for it: they then stay on the card.
+    AVBufferRef *shared;
+    struct bsv_d3d_shelf shelf;
+    bool shelf_said; // which way they go was said in the log
+#endif
 #if defined(__ANDROID__)
     // The device's own decoder, drawing straight into the window: when there is one, it does
     // the work and `dec` stays empty.
@@ -1407,7 +1571,11 @@ static void enable_hardware(bsv_video *v, const AVCodec *codec)
             return;
         if (!(config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) || config->device_type != BSV_HW_TYPE)
             continue;
-        if (av_hwdevice_ctx_create(&v->hw_device, BSV_HW_TYPE, NULL, NULL, 0) < 0)
+#if defined(_WIN32)
+        if (v->shared && !(v->hw_device = av_buffer_ref(v->shared)))
+            return;
+#endif
+        if (!v->hw_device && av_hwdevice_ctx_create(&v->hw_device, BSV_HW_TYPE, NULL, NULL, 0) < 0)
             return;
         v->dec->hw_device_ctx = av_buffer_ref(v->hw_device);
         v->dec->get_format = pick_format;
@@ -1510,6 +1678,10 @@ void bsv_video_close(bsv_video *v)
     avcodec_free_context(&v->dec);
     avcodec_parameters_free(&v->par);
     av_buffer_unref(&v->hw_device);
+#if defined(_WIN32)
+    bsv_d3d_shelf_clear(&v->shelf);
+    av_buffer_unref(&v->shared);
+#endif
     av_free(v);
 }
 
@@ -1572,7 +1744,11 @@ static const char *start_decoder(bsv_video *v, int hardware, int *code)
     return NULL;
 }
 
-bsv_video *bsv_video_open(const bsv_source *s, int hardware, char *error, int error_len)
+#if defined(_WIN32)
+static AVBufferRef *gpu_device(const bsv_gpu *g);
+#endif
+
+bsv_video *bsv_video_open(const bsv_source *s, int hardware, const bsv_gpu *shown_by, char *error, int error_len)
 {
     if (!s->video) {
         set_error(error, error_len, "the file has no video", 0);
@@ -1587,6 +1763,11 @@ bsv_video *bsv_video_open(const bsv_source *s, int hardware, char *error, int er
     v->origin = s->origin;
     v->replay = -1;
     v->handed_out = v->not_again = -DBL_MAX;
+#if defined(_WIN32)
+    AVBufferRef *device = shown_by ? gpu_device(shown_by) : NULL;
+    if (device)
+        v->shared = av_buffer_ref(device);
+#endif
 
     if (!(v->par = avcodec_parameters_alloc()) || avcodec_parameters_copy(v->par, s->video->codecpar) < 0) {
         set_error(error, error_len, "cannot set up the video decoder", 0);
@@ -1669,21 +1850,30 @@ static AVFrame *copied_out(AVFrame *hw)
 }
 
 // A picture whose points can be read here: the frame itself or, for one that still lies with
-// the video decoder, a view of that memory. Nothing is copied. To be freed like any frame.
+// the video decoder, a view of that memory. Nothing is copied, except on Windows, where the
+// graphics card's memory cannot be looked into. To be freed like any frame.
 static AVFrame *readable(const AVFrame *frame)
 {
     AVFrame *view = av_frame_alloc();
     if (!view)
         return NULL;
     int ret = frame->hw_frames_ctx ? av_hwframe_map(view, frame, AV_HWFRAME_MAP_READ) : av_frame_ref(view, frame);
+#if defined(_WIN32)
+    if (ret < 0 && frame->hw_frames_ctx) {
+        av_frame_unref(view);
+        if ((ret = av_hwframe_transfer_data(view, frame, 0)) >= 0)
+            ret = av_frame_copy_props(view, frame);
+    }
+#endif
     if (ret < 0)
         av_frame_free(&view);
     return view;
 }
 
 // Hand the decoded frame to the caller. On the Mac a picture from the video decoder is handed
-// on where it lies, for the renderer to draw from (see vt_frames.h); elsewhere it is copied
-// out of the decoder's memory first.
+// on where it lies, for the renderer to draw from (see vt_frames.h); on Windows it is moved
+// aside within the graphics card's memory (see d3d_frames.h) when it is the renderer's own card
+// that decodes; elsewhere it is copied out of the decoder's memory first.
 // Returns 1, or 3 when the frame lies before the seek target and was dropped without copying.
 static int produce(bsv_video *v, struct bsv_frame *out)
 {
@@ -1702,7 +1892,24 @@ static int produce(bsv_video *v, struct bsv_frame *out)
     if (!frame)
         return AVERROR(ENOMEM);
     av_frame_move_ref(frame, v->frame);
-#if !defined(__APPLE__)
+#if defined(_WIN32)
+    bool aside = false;
+    if (v->shared && frame->format == AV_PIX_FMT_D3D11) {
+        int trc = frame->color_trc != AVCOL_TRC_UNSPECIFIED ? (int) frame->color_trc : v->info.transfer;
+        AVFrame *ours = bsv_d3d_put_aside(&v->shelf, frame, trc != AVCOL_TRC_SMPTE2084 && trc != AVCOL_TRC_ARIB_STD_B67);
+        if ((aside = ours != NULL)) {
+            av_frame_free(&frame);
+            frame = ours;
+        }
+        if (!v->shelf_said) {
+            v->shelf_said = true;
+            av_log(NULL, AV_LOG_INFO, "%s\n", aside ? "pictures stay in the graphics card's memory from decoder to screen"
+                                                    : "pictures are copied out of the video decoder's memory to be drawn");
+        }
+    }
+    if (!aside && frame->hw_frames_ctx && !(frame = copied_out(frame)))
+        return AVERROR(EIO);
+#elif !defined(__APPLE__)
     if (frame->hw_frames_ctx && !(frame = copied_out(frame)))
         return AVERROR(EIO);
 #endif
@@ -2850,6 +3057,9 @@ struct bsv_gpu {
 #if defined(_WIN32)
     pl_d3d11 d3d;
     IDXGISwapChain1 *composition; // our own swapchain, when drawing into an application's panel
+    bsv_d3d *pictures; // pictures in this device's memory, and RTX Video; NULL: copied to it
+    bool rtx_upscaling;        // RTX Video Super Resolution is asked for
+    float window_w, window_h;  // the surface drawn to last
 #else
     pl_vk_inst inst;
     VkSurfaceKHR surface;
@@ -3632,6 +3842,7 @@ void bsv_gpu_destroy(bsv_gpu *g)
 #if defined(_WIN32)
     if (g->composition)
         IDXGISwapChain1_Release(g->composition);
+    bsv_d3d_close(g->pictures);
     pl_d3d11_destroy(&g->d3d);
 #else
     pl_vulkan_destroy(&g->vk);
@@ -3770,6 +3981,7 @@ bsv_gpu *bsv_gpu_create_win32(void *hwnd, char *error, int error_len)
         return NULL;
     }
     g->gpu = g->d3d->gpu;
+    g->pictures = bsv_d3d_open(g->gpu, g->d3d, emit);
     g->sw = pl_d3d11_create_swapchain(g->d3d, pl_d3d11_swapchain_params(
         .window = (HWND) hwnd,
     ));
@@ -3794,6 +4006,7 @@ bsv_gpu *bsv_gpu_create_composition(int width, int height, void **swapchain, cha
         return NULL;
     }
     g->gpu = g->d3d->gpu;
+    g->pictures = bsv_d3d_open(g->gpu, g->d3d, emit);
 
     IDXGIDevice *device = NULL;
     IDXGIAdapter *adapter = NULL;
@@ -3844,6 +4057,17 @@ bsv_gpu *bsv_gpu_create_composition(int width, int height, void **swapchain, cha
     ));
     *swapchain = g->composition;
     return finish_gpu(g, g->d3d->software ? "Direct3D 11 (software)" : "Direct3D 11", error, error_len);
+}
+
+static AVBufferRef *gpu_device(const bsv_gpu *g)
+{
+    return bsv_d3d_device(g->pictures);
+}
+
+int bsv_gpu_set_rtx_upscaling(bsv_gpu *g, int on)
+{
+    g->rtx_upscaling = on != 0;
+    return !on || (bsv_rtx_has(g->pictures) & BSV_RTX_SUPER_RESOLUTION) ? 0 : -1;
 }
 
 // A panel lays its swapchain out in its own units; tell it how many pixels one unit is, so a
@@ -4018,6 +4242,12 @@ struct queued {
     struct vt_mapped *vt; // a picture drawn from where the video decoder left it
     struct bsv_vt_plane held[2]; // what keeps the fields' textures
 #endif
+#if defined(_WIN32)
+    AVFrame *picture; // in the graphics card's memory; one in the processor's until it is needed there
+    pl_tex planes[2]; // the renderer's view of it, when it was decoded there
+    struct pl_dovi_metadata dovi;
+    struct bsv_rtx_made made; // what the driver made of it last
+#endif
     // While mapped: the movement found from the picture before to this one (motion.h), its
     // two fields as textures, and the texture of the picture's first plane, by which the
     // renderer's frame is known for this one.
@@ -4165,6 +4395,36 @@ fail:
 }
 #endif
 
+#if defined(_WIN32)
+// Describe a picture in the graphics card's memory to the renderer. Takes the frame when it
+// succeeds; it is kept until the picture is unmapped.
+static bool d3d_map(struct queued *q, AVFrame *frame, struct pl_frame *out)
+{
+    const AVHWFramesContext *frames = (const AVHWFramesContext *) frame->hw_frames_ctx->data;
+    struct pl_plane_data data[4] = { 0 };
+    struct pl_bit_encoding bits = { 0 };
+    if (pl_plane_data_from_pixfmt(data, &bits, frames->sw_format) != 2 || !bits.sample_depth)
+        return false;
+    // Colour, HDR metadata, the part shown, film grain: as for a picture in the processor's
+    // memory.
+    pl_frame_from_avframe(out, frame);
+    if (out->num_planes != 2 || !bsv_d3d_planes(q->g->pictures, frame, q->planes)) {
+        memset(out, 0, sizeof(*out));
+        return false;
+    }
+    out->repr.bits = bits;
+    for (int p = 0; p < 2; p++)
+        out->planes[p].texture = q->planes[p];
+#ifdef PL_HAVE_LAV_DOLBY_VISION
+    const AVFrameSideData *sd = av_frame_get_side_data(frame, AV_FRAME_DATA_DOVI_METADATA);
+    if (sd)
+        pl_map_avdovi_metadata(&out->color, &out->repr, &q->dovi, (const AVDOVIMetadata *) sd->data);
+#endif
+    q->picture = frame;
+    return true;
+}
+#endif
+
 // The frame carries how far its own highlights go to the curve (see expand_table), and the
 // curve is made for the display as it is given when the frame is drawn. It has that with it
 // whether or not SDR is being raised just now: nothing reads it otherwise, and a picture
@@ -4200,6 +4460,20 @@ static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src
         frame = copied_out(frame);
     }
 #endif
+#if defined(_WIN32)
+    if (frame->format == AV_PIX_FMT_D3D11) {
+        if (d3d_map(q, frame, out)) {
+            carry_expand_share(q, out);
+            mapped_add(q, tag, out);
+            return true;
+        }
+        frame = copied_out(frame);
+    }
+    // One made by the processor (a frame in between, a video decoded in software) is held on
+    // to for RTX Video, which wants it in the graphics card's memory in another form.
+    if (frame && q->g->pictures && bsv_rtx_has(q->g->pictures) && bsv_d3d_uploads(frame))
+        q->picture = av_frame_clone(frame);
+#endif
     // Dolby Vision, HDR10+ and mastering metadata on the frame all become part of `out` here.
     bool ok = frame && pl_map_avframe_ex(gpu, out, pl_avframe_params(
         .frame = frame,
@@ -4211,6 +4485,9 @@ static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src
     if (!ok) {
         emit(1, "cannot upload a video frame to the GPU");
         av_buffer_unref(&tag);
+#if defined(_WIN32)
+        av_frame_free(&q->picture);
+#endif
         av_free(q); // a frame that could not be mapped is not asked about again
     } else {
         mapped_add(q, tag, out);
@@ -4225,6 +4502,19 @@ static void unmap_frame(pl_gpu gpu, struct pl_frame *frame, const struct pl_sour
 #if defined(__APPLE__)
     if (q->vt) {
         vt_retire(q->g, q->vt);
+        memset(frame, 0, sizeof(*frame));
+        av_free(q);
+        return;
+    }
+#endif
+#if defined(_WIN32)
+    bsv_rtx_unmake(q->g->pictures, &q->made);
+    av_frame_free(&q->picture);
+    if (q->planes[0]) {
+        // The card finishes what it was asked to draw before anything is written over the
+        // picture: Direct3D keeps the order, and keeps the texture until then.
+        pl_tex_destroy(gpu, &q->planes[0]);
+        pl_tex_destroy(gpu, &q->planes[1]);
         memset(frame, 0, sizeof(*frame));
         av_free(q);
         return;
@@ -4460,6 +4750,144 @@ static bool shown_whole(const struct pl_render_params *params, double refreshes)
     return whole >= 1 && fabs(refreshes - whole) <= whole * WHOLE_WITHIN;
 }
 
+#if defined(_WIN32)
+// The frames of one drawing with what NVIDIA's driver made of them in place of their own planes.
+#define RTX_FRAMES 16
+struct rtx_drawing {
+    struct pl_frame frames[RTX_FRAMES];
+    const struct pl_frame *refs[RTX_FRAMES];
+    uint64_t signatures[RTX_FRAMES];
+};
+
+// The brightest RTX Video HDR makes anything, cd/m². The picture does not say; measured on an
+// RTX 5080 on 2026-12-29, white came out at 999.
+#define RTX_HDR_NITS 1000.0f
+
+// How many times larger than it is a picture is shown in the window: the larger of the two
+// directions, for a video whose pixels are not square.
+static double shown_larger(const bsv_gpu *g, const struct pl_frame *frame)
+{
+    struct pl_rect2df src, dst = { 0, 0, g->window_w, g->window_h };
+    place_picture(g, frame, &src, &dst);
+    double sw = fabsf(pl_rect_w(src)), sh = fabsf(pl_rect_h(src));
+    double dw = fabsf(pl_rect_w(dst)), dh = fabsf(pl_rect_h(dst));
+    if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0)
+        return 1;
+    if (pl_rotation_normalize(frame->rotation) % PL_ROTATION_180) {
+        double t = dw;
+        dw = dh;
+        dh = t;
+    }
+    return fmax(dw / sw, dh / sh);
+}
+
+// How the video processor is to read a picture; false for one it cannot (Dolby Vision's own
+// colours, RGB), or that has more to it than its points (film grain to add, two fields).
+static bool rtx_kind(const struct pl_frame *frame, struct bsv_rtx_kind *kind)
+{
+    if (frame->first_field != PL_FIELD_NONE || frame->film_grain.type != PL_FILM_GRAIN_NONE || frame->repr.dovi)
+        return false;
+    enum pl_color_system sys = frame->repr.sys;
+    if (sys == PL_COLOR_SYSTEM_UNKNOWN)
+        sys = pl_color_system_guess_ycbcr((int) fabsf(pl_rect_w(frame->crop)), (int) fabsf(pl_rect_h(frame->crop)));
+    switch (sys) {
+    case PL_COLOR_SYSTEM_BT_601: kind->matrix = 601; break;
+    case PL_COLOR_SYSTEM_BT_709: kind->matrix = 709; break;
+    case PL_COLOR_SYSTEM_BT_2020_NC: kind->matrix = 2020; break;
+    default: return false;
+    }
+    kind->full = frame->repr.levels == PL_COLOR_LEVELS_FULL;
+    kind->light = frame->color.transfer == PL_COLOR_TRC_PQ    ? BSV_RTX_FROM_PQ
+                  : frame->color.transfer == PL_COLOR_TRC_HLG ? BSV_RTX_FROM_HLG
+                                                              : BSV_RTX_FROM_SDR;
+    return true;
+}
+
+// Have the driver make what is asked of it (`asked`, bits of BSV_RTX_*) of each frame about to
+// be drawn, and put that in the frame's place. Done as a frame is drawn and not as it is taken
+// in: a window made larger, or a setting changed, shows at once, on a paused film as well. What
+// was made is kept with the frame, for all the refreshes it is on screen.
+// Returns what was done to the frame on screen; `refused` is what it was meant to get and the
+// driver does not do.
+static int rtx_draw(bsv_gpu *g, int asked, struct pl_frame_mix *mix, struct rtx_drawing *as, int *refused)
+{
+    *refused = 0;
+    if (!g->pictures || !(asked & bsv_rtx_has(g->pictures)) || mix->num_frames > RTX_FRAMES)
+        return 0;
+    const struct pl_frame *on_screen = pl_frame_mix_current(mix);
+    int did = 0;
+    for (int i = 0; i < mix->num_frames; i++) {
+        const struct pl_frame *frame = mix->frames[i];
+        as->refs[i] = frame;
+        as->signatures[i] = mix->signatures[i];
+        struct queued *q = motion_mapped(g, frame);
+        struct bsv_rtx_kind kind;
+        if (!q || !q->picture || !rtx_kind(frame, &kind))
+            continue;
+        int wanted = asked & bsv_rtx_has(g->pictures);
+        double larger = g->window_w > 0 ? shown_larger(g, frame) : 1;
+        if (larger < 1.02)
+            wanted &= ~BSV_RTX_SUPER_RESOLUTION;
+        // The driver takes all SDR for BT.709: of BT.2020's it would make paler colours.
+        if (kind.light != BSV_RTX_FROM_SDR || kind.matrix == 2020)
+            wanted &= ~BSV_RTX_HDR;
+        if (!wanted)
+            continue;
+        if (q->picture->format != AV_PIX_FMT_D3D11) {
+            AVFrame *up = bsv_d3d_upload(g->pictures, q->picture);
+            av_frame_free(&q->picture);
+            if (!(q->picture = up))
+                continue;
+        }
+        // Four times is as far as it is taken; the renderer does the rest.
+        int own_w = (q->picture->width + 1) & ~1, own_h = (q->picture->height + 1) & ~1;
+        larger = fmin(larger, 4);
+        int w = ((int) lrint(own_w * larger) + 1) & ~1, h = ((int) lrint(own_h * larger) + 1) & ~1;
+        bool made = bsv_rtx_make(g->pictures, q->picture, &kind, wanted, w, h, frame == on_screen, &q->made);
+        int now = q->made.did;
+        if (frame == on_screen)
+            *refused = wanted & ~now;
+        if (!made)
+            continue;
+        struct pl_frame *f = &as->frames[i];
+        *f = *frame;
+        w = q->made.made_width, h = q->made.made_height;
+        float x = (float) w / own_w, y = (float) h / own_h;
+        f->crop = (pl_rect2df) { frame->crop.x0 * x, frame->crop.y0 * y, frame->crop.x1 * x, frame->crop.y1 * y };
+        if (now & BSV_RTX_HDR) {
+            memset(f->planes, 0, sizeof(f->planes));
+            f->num_planes = 1;
+            f->planes[0] = (struct pl_plane) {
+                .texture = q->made.planes[0],
+                .components = 3,
+                .component_mapping = { 0, 1, 2 },
+            };
+            f->repr = (struct pl_color_repr) {
+                .sys = PL_COLOR_SYSTEM_RGB,
+                .levels = PL_COLOR_LEVELS_FULL,
+                .bits = { .sample_depth = 10, .color_depth = 10 },
+            };
+            f->color = (struct pl_color_space) {
+                .primaries = PL_COLOR_PRIM_BT_2020,
+                .transfer = PL_COLOR_TRC_PQ,
+                .hdr = { .max_luma = RTX_HDR_NITS },
+            };
+        } else {
+            f->planes[0].texture = q->made.planes[0];
+            f->planes[1].texture = q->made.planes[1];
+        }
+        as->refs[i] = f;
+        // Another picture to the renderer, which knows them by these numbers.
+        as->signatures[i] = (mix->signatures[i] ^ (uint64_t) now) * 0x9E3779B97F4A7C15ull + ((uint64_t) w << 20) + h;
+        if (frame == on_screen)
+            did = now;
+    }
+    mix->frames = as->refs;
+    mix->signatures = as->signatures;
+    return did;
+}
+#endif
+
 int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target *target,
                    bsv_pull_fn pull, void *user, struct bsv_render_stats *stats)
 {
@@ -4653,6 +5081,31 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     describe_source(ref, stats);
     stats->fps = pl_queue_estimate_fps(g->queue);
 
+#if defined(_WIN32)
+    // From here on the pictures are what the driver made of them, where it was asked to and did.
+    struct rtx_drawing rtx;
+    struct bsv_target brighter;
+    int rtx_asked = (g->rtx_upscaling ? BSV_RTX_SUPER_RESOLUTION : 0)
+                    | (target->transfer == BSV_TRC_PQ && target->rtx_nits > 0 ? BSV_RTX_HDR : 0);
+    int rtx_refused = 0;
+    int rtx_did = rtx_asked ? rtx_draw(g, rtx_asked, &mix, &rtx, &rtx_refused) : 0;
+    if (rtx_did) {
+        ref = pl_frame_mix_current(&mix);
+        if (!ref)
+            ref = mix.frames[0];
+    }
+    if (rtx_did & BSV_RTX_HDR) {
+        // An HDR picture now, for all the display has.
+        brighter = *target;
+        brighter.max_nits = target->rtx_nits;
+        target = &brighter;
+        stats->expanded = 1;
+        stats->expand_nits = fminf(RTX_HDR_NITS, target->max_nits);
+    }
+    stats->rtx_upscaled = rtx_did & BSV_RTX_SUPER_RESOLUTION ? 1 : rtx_refused & BSV_RTX_SUPER_RESOLUTION ? 2 : 0;
+    stats->rtx_hdr = rtx_did & BSV_RTX_HDR ? 1 : rtx_refused & BSV_RTX_HDR ? 2 : 0;
+#endif
+
 #if defined(__APPLE__)
     // Only an identical, whole progressive picture without subtitle tracks
     // can be reused. Blends and timed overlays still run at display rate.
@@ -4715,6 +5168,10 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
 
     struct pl_frame out;
     pl_frame_from_swapchain(&out, &surface);
+#if defined(_WIN32)
+    g->window_w = fabsf(pl_rect_w(out.crop));
+    g->window_h = fabsf(pl_rect_h(out.crop));
+#endif
     // Asked to be raised and drawn as it is: such a drawing is not the one to stand for the
     // refreshes that follow. Not for ever: a system that goes on refusing has the plain
     // picture stand like any other.
@@ -4863,7 +5320,7 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     bool ok = pl_render_image_mix(g->rr, &mix, &out, params);
     if (g->frame_begun)
         g->upscaled = g->frame_upscaled;
-    stats->upscaled = g->upscaler && g->upscaled;
+    stats->upscaled = (g->upscaler && g->upscaled) || stats->rtx_upscaled == 1;
     stats->new_picture = g->frame_begun;
     stats->gpu_ms = (g->pass_ns + g->motion.ns) / 1e6f;
     if (!pl_swapchain_submit_frame(g->sw))

@@ -107,6 +107,9 @@ pub struct Output {
     /// An SDR picture sent as HDR, its highlights raised: `peak_nits` is then the most any
     /// of them is raised to.
     pub expand: Option<Expand>,
+    /// SDR to be made HDR by NVIDIA's driver, for a display of this many cd/m². What the
+    /// other fields say holds while the driver does not do it.
+    pub rtx_nits: Option<f32>,
     pub advice: Vec<Advice>,
 }
 
@@ -136,6 +139,7 @@ pub fn plan(display: &Display, source: &Source, mode: HdrMode) -> Output {
         .then_some(1e-6),
         passthrough: false,
         expand: None,
+        rtx_nits: None,
         advice,
     };
 
@@ -187,6 +191,7 @@ pub fn plan(display: &Display, source: &Source, mode: HdrMode) -> Output {
         min_nits: lum.min_nits,
         passthrough,
         expand: None,
+        rtx_nits: None,
         advice,
     }
 }
@@ -214,6 +219,7 @@ pub fn plan_with(display: &Display, source: &Source, mode: HdrMode, auto_hdr: Au
             white_nits: white,
             knee: expand::KNEE,
         }),
+        rtx_nits: (auto_hdr == AutoHdr::Rtx).then_some(lum.peak_nits),
         advice: output.advice,
     }
 }
@@ -311,6 +317,29 @@ mod tests {
             d.luminance.min_nits = min;
             assert_eq!(black(&d), None);
         }
+    }
+
+    #[test]
+    fn rtx_has_the_whole_display_and_falls_back_to_the_standard_raising() {
+        let d = display(HdrStatus::Active, true, 1316.0, LuminanceSource::Edid);
+        let rtx = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Rtx);
+        assert_eq!(rtx.signal, Signal::Hdr10);
+        assert_eq!(rtx.rtx_nits, Some(1316.0));
+        let standard = plan_with(&d, &BLURAY, HdrMode::Auto, AutoHdr::Standard);
+        assert_eq!(standard.rtx_nits, None);
+        assert_eq!(
+            Output {
+                rtx_nits: None,
+                ..rtx
+            },
+            standard
+        );
+        // HDR is HDR already, and an SDR display has no room for any.
+        let hdr = plan_with(&d, &UHD_BLURAY, HdrMode::Auto, AutoHdr::Rtx);
+        assert_eq!(hdr.rtx_nits, None);
+        let off = display(HdrStatus::Disabled, true, 1316.0, LuminanceSource::Edid);
+        let out = plan_with(&off, &BLURAY, HdrMode::Auto, AutoHdr::Rtx);
+        assert_eq!((out.rtx_nits, out.expand), (None, None));
     }
 
     #[test]

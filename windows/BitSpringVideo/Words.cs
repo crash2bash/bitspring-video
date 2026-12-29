@@ -115,6 +115,8 @@ internal static class Words
         TreatmentKind.AsIs => L("as is", "как есть"),
         TreatmentKind.AsMastered => L("as mastered", "как задумано"),
         TreatmentKind.PassedThrough => L("passed through", "без обработки"),
+        TreatmentKind.Raised => L("highlights raised", "света подняты"),
+        TreatmentKind.MadeHdr => L("made HDR by RTX", "переведено в HDR через RTX"),
         TreatmentKind.Mapped => L($"mapped to {Nits(t.To)} {NitsUnit}", $"сведено к {Nits(t.To)} {NitsUnit}"),
         _ => L("mapped down to SDR", "сведено в SDR"),
     };

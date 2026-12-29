@@ -230,7 +230,10 @@ internal sealed class PlayerState
         get
         {
             if (Video == null || Signal == null) return null;
-            if (Video.Transfer == "SDR") return new Treatment(TreatmentKind.AsIs);
+            if (Video.Transfer == "SDR")
+                return Signal.OutputTransfer == "SDR" ? new Treatment(TreatmentKind.AsIs)
+                    : Signal.RtxHdr == "on" ? new Treatment(TreatmentKind.MadeHdr)
+                    : new Treatment(TreatmentKind.Raised);
             if (Signal.OutputTransfer == "SDR") return new Treatment(TreatmentKind.ToSdr);
             if (Signal.Passthrough) return new Treatment(TreatmentKind.PassedThrough);
             if (ContentPeak is double peak && peak > Signal.OutputPeak * 1.05)
@@ -240,7 +243,7 @@ internal sealed class PlayerState
     }
 }
 
-internal enum TreatmentKind { AsIs, AsMastered, PassedThrough, Mapped, ToSdr }
+internal enum TreatmentKind { AsIs, AsMastered, PassedThrough, Mapped, ToSdr, Raised, MadeHdr }
 
 internal readonly record struct Treatment(TreatmentKind Kind, double To = 0)
 {
@@ -280,8 +283,13 @@ internal sealed class SignalInfo
     public int OutputBits;
     public double OutputPeak;
     public bool Passthrough;
-    /// <summary>The picture on screen was doubled by the neural network before being fitted to the window.</summary>
+    /// <summary>The picture on screen was doubled by the neural network before being fitted to the
+    /// window, or enlarged by NVIDIA's (then RtxUpscaling is "on").</summary>
     public bool Upscaled;
+    /// <summary>What NVIDIA's driver does to the picture: "off" (not asked for, or nothing for it to
+    /// do), "on", "refused" (asked for, and the driver leaves pictures as they are).</summary>
+    public string RtxUpscaling = "off";
+    public string RtxHdr = "off";
     /// <summary>The network was switched off for this video: the graphics card did not keep up with it.</summary>
     public bool UpscalingSlow;
     /// <summary>Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
@@ -411,8 +419,15 @@ internal sealed class SettingsInfo
     public double? DisplayPeak;
     public double ReportedPeak;
     public string Quality = "high";
-    /// <summary>"off", "faithful", "restoring": a neural network doubles pictures smaller than the window.</summary>
+    /// <summary>"off", "faithful", "restoring": a neural network doubles pictures smaller than the
+    /// window; "rtx": NVIDIA's driver enlarges them.</summary>
     public string Upscaling = "off";
+    /// <summary>SDR on a display that is in HDR: "off", its highlights raised ("subtle", "standard",
+    /// "vivid"), or "rtx", made HDR by NVIDIA's driver.</summary>
+    public string AutoHdr = "off";
+    /// <summary>Which of the two "rtx" this graphics card and its driver have.</summary>
+    public bool RtxUpscalingOffered;
+    public bool RtxHdrOffered;
     /// <summary>"off", "fast", "neural": a frame is made between every two; and which this build can do.</summary>
     public string Interpolation = "off";
     public List<string> Interpolations = new();

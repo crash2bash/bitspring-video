@@ -68,7 +68,7 @@ Play MKV, MP4, MOV and WebM files without an account. VideoToolbox handles suppo
 | Build | What has been tested |
 | --- | --- |
 | [macOS](REFERENCE.md#building-mac) | Primary platform. Native SwiftUI interface in 24 languages, 10-bit HDR output and HDR-to-SDR tone mapping. |
-| [Windows](REFERENCE.md#building-windows) | WinUI 3 and Direct3D 11 playback in CI. HDR, hardware decoding and audio still need testing on physical hardware. |
+| [Windows](REFERENCE.md#building-windows) | WinUI 3 and Direct3D 11. HDR, hardware decoding and RTX Video tried on one machine (RTX 5080, HDR10 display). Audio still needs testing on physical hardware. |
 | [Android TV](REFERENCE.md#building-android-tv) | Experimental. Dolby Vision profile 8.1 tested on Shield TV Pro. The device handles video output and tone mapping. |
 
 ## Contributing

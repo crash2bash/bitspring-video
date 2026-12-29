@@ -14,7 +14,8 @@ pub struct Preferences {
     /// Who fits HDR to the screen: "auto" (the player), "passthrough" (the display), "sdr".
     pub hdr_mode: String,
     /// SDR shown as HDR on a display that is in HDR, its highlights raised and nothing else
-    /// changed: "off", or how far they are taken, "subtle", "standard", "vivid".
+    /// changed: "off", or how far they are taken, "subtle", "standard", "vivid". On Windows
+    /// also "rtx": made HDR by NVIDIA's driver.
     pub auto_hdr: String,
     /// The display's peak in cd/m² as the user set it; `None` to believe the display.
     pub display_peak: Option<f32>,
@@ -22,6 +23,7 @@ pub struct Preferences {
     pub quality: String,
     /// "off", "faithful", "restoring": a neural network doubles a picture smaller than the
     /// window before it is fitted there; the second also takes away what compression left.
+    /// On Windows also "rtx": enlarged by the network in NVIDIA's driver.
     /// See [`Preferences::UPSCALING`] for what it is until chosen.
     pub upscaling: String,
     /// "off", "smooth", "fast", "neural". "smooth": every refresh of the display between two
@@ -188,10 +190,16 @@ impl Preferences {
         if AutoHdr::named(&self.auto_hdr).is_none() {
             self.auto_hdr = "off".into();
         }
+        // NVIDIA's driver does this on Windows only.
+        if !cfg!(windows) && self.auto_hdr == "rtx" {
+            self.auto_hdr = "standard".into();
+        }
         if !["high", "balanced", "fast"].contains(&self.quality.as_str()) {
             self.quality = "high".into();
         }
-        if !["off", "faithful", "restoring"].contains(&self.upscaling.as_str()) {
+        let known = ["off", "faithful", "restoring"].contains(&self.upscaling.as_str())
+            || (cfg!(windows) && self.upscaling == "rtx");
+        if !known {
             self.upscaling = Preferences::UPSCALING.into();
         }
         // A file written by hand may hold any number: one the interface cannot read back
@@ -379,6 +387,7 @@ impl Preferences {
         match self.upscaling.as_str() {
             "faithful" => Some(Upscaler::Faithful),
             "restoring" => Some(Upscaler::Restoring),
+            "rtx" => Some(Upscaler::Rtx),
             _ => None,
         }
     }
@@ -540,6 +549,11 @@ mod tests {
         assert_eq!(p.upscaler(), Some(Upscaler::Faithful));
         p.set("upscaling", "off");
         assert_eq!(p.upscaler(), None);
+        // The driver's own, where there can be such a driver.
+        p.set("upscaling", "rtx");
+        assert_eq!(p.upscaler(), cfg!(windows).then_some(Upscaler::Rtx));
+        p.set("autoHdr", "rtx");
+        assert_eq!(p.auto_hdr() == AutoHdr::Rtx, cfg!(windows));
         p.set("hdrMode", "");
         assert_eq!(p.hdr_mode, "auto");
         assert!(!p.set("noSuchThing", "1"));

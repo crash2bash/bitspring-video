@@ -20,7 +20,7 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   clears the Metal layer’s EDR tone-mapping metadata before acquiring an encoded drawable.
   This also clears stale metadata when switching back to SDR.
 - HDR mapped down to SDR when the display is SDR or has HDR switched off, with a note saying so
-- SDR stays SDR. On a Mac with HDR active and a reported black level at or below 0.001 cd/m²,
+- SDR stays SDR unless its highlights are switched to be raised. On a Mac with HDR active and a reported black level at or below 0.001 cd/m²,
   BT.1886 uses a near-zero target black. Other displays keep libplacebo’s default contrast.
 - Display detection: HDR on/off, peak and black level, gamut; rechecked every second while playing
 
@@ -143,6 +143,16 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   `film.ru.ass`, `film [Group].ass`), beside it or up to three folders below it (`Subs/`,
   `RUS Subs/[Group]/`), with the fonts from a `Fonts` folder near them; and any subtitle
   file dropped on a video that is playing
+- Subtitle files that are not UTF-8 are read as well (`crates/engine/c/sub_text.c`). UTF-16 is
+  known by its byte order mark. A file without one that is not valid UTF-8 is taken for
+  Windows-1251 when its letters beyond ASCII mostly stand side by side, as in Cyrillic words,
+  and for Windows-1252 (Western Europe) when they stand among ASCII letters; the log says
+  which. Other 8-bit and Asian character sets (Windows-1250 and 1253, KOI8-R, Shift JIS, GBK)
+  and UTF-16 without a mark are not recognised, and come out as wrong letters or not at all.
+  A UTF-8 file with a few broken bytes stays UTF-8, those bytes shown as �. A text track
+  inside a film (SRT, ASS/SSA, WebVTT in Matroska) is looked at line by line, and only a line
+  that is not valid UTF-8 is changed. None of this needs FFmpeg's iconv, which the Android
+  libraries are built without
 - Sound files outside the video (a dubbing kept beside it: `film.mka`, `film.rus.ac3`,
   `RUS Sound/[Studio]/film.mka`), found by the same rule and listed with the video's own
   tracks; and any sound file dropped on a video that is playing. The file is read in step
@@ -365,6 +375,28 @@ build machine, which has neither a graphics card nor an HDR screen: HDR output, 
 decoding and sound on Windows have not yet been judged on a real machine. It has no installer:
 each time it starts it tells Windows, for the person using it only, which files it opens and
 where it is now.
+
+It has since been run on a machine with an RTX 5080 and an HDR10 display (December 2026):
+hardware decoding, HDR output, frames in between by the neural network. Sound has still not
+been judged there. A picture decoded by the graphics card stays in its memory all the way to
+the screen; `BSV_COPY_PICTURES=1` brings back the way through the computer's own, to compare.
+
+### RTX Video
+
+Where NVIDIA's driver has them, two more choices appear in the settings, both off until
+chosen: upscaling by RTX Video Super Resolution (`set upscaling rtx`), which enlarges a
+picture to the window and cleans up what compression left, and SDR made HDR by RTX Video HDR
+(`set autoHdr rtx`), on a display that is in HDR. They are reached through Direct3D's video
+processor, as Chromium and mpv do it, without NVIDIA's closed SDK. On the RTX 5080 a 540p
+picture is enlarged to 4K in about half a millisecond.
+
+The driver gives them to one video at a time, of all the programs there are, and says nothing
+when it does not: it takes the request and leaves the picture as it was. So the player
+compares, every two seconds, a few rows of the picture with and without. While they are the
+same it shows its own (the usual scaling; highlights raised as in "standard"), the signal
+panel says so, and RTX is taken up again when it works. Neither is used for Dolby Vision's own
+colours, for a picture with film grain to add, or for interlaced video, and SDR in BT.2020 is
+not made HDR.
 
 ## Android TV
 

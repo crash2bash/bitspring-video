@@ -875,12 +875,29 @@ unsafe impl Send for VideoDecoder {}
 impl VideoDecoder {
     /// A decoder for the source's video. It keeps no reference to the source.
     pub fn open(source: &Source, hardware: bool) -> Result<VideoDecoder, Error> {
+        Self::open_with(source, hardware, std::ptr::null())
+    }
+
+    /// The same for pictures that `gpu` is to show. On Windows they are then decoded on the
+    /// renderer's own graphics device and stay in its memory; elsewhere it is all the same.
+    /// Neither keeps a reference to the other.
+    pub fn open_for(source: &Source, hardware: bool, gpu: &Gpu) -> Result<VideoDecoder, Error> {
+        Self::open_with(source, hardware, gpu.ptr.as_ptr())
+    }
+
+    fn open_with(
+        source: &Source,
+        hardware: bool,
+        shown_by: *const ffi::bsv_gpu,
+    ) -> Result<VideoDecoder, Error> {
         let mut error = [0 as c_char; 256];
-        // SAFETY: the source is alive for the call; the error buffer outlives it.
+        // SAFETY: the source and the gpu, if any, are alive for the call; the error buffer
+        // outlives it.
         let ptr = unsafe {
             ffi::bsv_video_open(
                 source.ptr.as_ptr(),
                 hardware as c_int,
+                shown_by,
                 error.as_mut_ptr(),
                 error.len() as c_int,
             )
@@ -1267,6 +1284,20 @@ pub struct SubtitleEvent {
 // SAFETY: an event is plain owned data with no thread affinity.
 unsafe impl Send for SubtitleEvent {}
 
+#[cfg(test)]
+impl SubtitleEvent {
+    /// What the lines say, without the fields of an ASS event before the text.
+    fn texts(&self) -> Vec<String> {
+        // SAFETY: the event is alive for the calls, and each line is copied out of it.
+        (0..)
+            .map(|n| unsafe { ffi::bsv_sub_event_text(self.ptr.as_ptr(), n) })
+            .take_while(|line| !line.is_null())
+            .map(|line| unsafe { std::ffi::CStr::from_ptr(line) }.to_str().unwrap())
+            .map(|line| line.splitn(9, ',').last().unwrap().to_owned())
+            .collect()
+    }
+}
+
 impl Drop for SubtitleEvent {
     fn drop(&mut self) {
         // SAFETY: we own the event until it is handed to a Gpu, which forgets this wrapper.
@@ -1369,6 +1400,64 @@ pub enum Upscaler {
     /// Trained on the same frames after x264, x265 and SVT-AV1 went over them: also takes
     /// what an encoder left away.
     Restoring,
+    /// NVIDIA's own network, in the driver of its cards (RTX Video Super Resolution): made for
+    /// compressed video, and enlarges a picture to the window's size, not to twice its own.
+    /// Not a shader of the renderer's. See [`rtx_offered`].
+    Rtx,
+}
+
+/// What the driver did to the picture on screen of what it was asked to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Rtx {
+    /// Not asked for, or nothing there for it to do.
+    #[default]
+    Idle,
+    Done,
+    /// The driver takes the request and leaves the picture as it was: another program's video
+    /// has it, or it is switched off in NVIDIA's own settings. The player's own way is used.
+    Refused,
+}
+
+impl Rtx {
+    fn from_c(v: c_int) -> Rtx {
+        match v {
+            1 => Rtx::Done,
+            2 => Rtx::Refused,
+            _ => Rtx::Idle,
+        }
+    }
+}
+
+/// Which parts of RTX Video the graphics card and its driver have.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RtxOffered {
+    pub super_resolution: bool,
+    pub hdr: bool,
+}
+
+/// See [`RtxOffered`]. Finding out takes a graphics device of its own, so it is done once, away
+/// from the caller: until it is known, a moment after the first call, the answer is "none".
+pub fn rtx_offered() -> RtxOffered {
+    #[cfg(windows)]
+    {
+        static FOUND: std::sync::OnceLock<RtxOffered> = std::sync::OnceLock::new();
+        static ASKED: std::sync::Once = std::sync::Once::new();
+        ASKED.call_once(|| {
+            let _ = std::thread::Builder::new()
+                .name("rtx".into())
+                .spawn(|| {
+                    // SAFETY: a call of its own, that leaves nothing behind.
+                    let has = unsafe { ffi::bsv_rtx_offered() };
+                    let _ = FOUND.set(RtxOffered {
+                        super_resolution: has & 1 != 0,
+                        hdr: has & 2 != 0,
+                    });
+                });
+        });
+        FOUND.get().copied().unwrap_or_default()
+    }
+    #[cfg(not(windows))]
+    RtxOffered::default()
 }
 
 /// Shaders given in place of the two built in ([`Upscaler::replace`]), and whether the
@@ -1381,11 +1470,13 @@ static OWN_REFUSED: [std::sync::atomic::AtomicBool; 2] = [
 ];
 
 impl Upscaler {
-    /// The name a shader of one's own is kept under (`scripts/upscale-train` writes them).
+    /// The name a shader of one's own is kept under (`scripts/upscale-train` writes them);
+    /// empty for the one that is no shader.
     pub const fn file(self) -> &'static str {
         match self {
             Upscaler::Faithful => "Film_C4F16.glsl",
             Upscaler::Restoring => "Film_C4F16_Restoring.glsl",
+            Upscaler::Rtx => "",
         }
     }
 
@@ -1394,7 +1485,7 @@ impl Upscaler {
     /// called before a renderer is made. `false`, and nothing changed, if one was given
     /// before or this is not such a shader's text.
     pub fn replace(self, shader: String) -> bool {
-        if shader.contains('\0') || !shader.contains("//!HOOK LUMA") {
+        if self == Upscaler::Rtx || shader.contains('\0') || !shader.contains("//!HOOK LUMA") {
             return false;
         }
         // Kept for the whole program, as the renderer is told its text is; with a zero after
@@ -1404,6 +1495,9 @@ impl Upscaler {
 
     /// The shader given in place of the built-in one, unless the renderer refused it.
     fn own(self) -> Option<&'static str> {
+        if self == Upscaler::Rtx {
+            return None;
+        }
         let refused = OWN_REFUSED[self as usize].load(std::sync::atomic::Ordering::Relaxed);
         OWN_UPSCALERS[self as usize]
             .get()
@@ -1411,8 +1505,9 @@ impl Upscaler {
             .filter(|_| !refused)
     }
 
-    fn built_in(self) -> &'static str {
-        match self {
+    fn built_in(self) -> Option<&'static str> {
+        Some(match self {
+            Upscaler::Rtx => return None,
             // A zero after each: with messages at their fullest the renderer prints the text it
             // was given as far as the next zero, which without this lay well past its end.
             Upscaler::Faithful => {
@@ -1424,7 +1519,7 @@ impl Upscaler {
                     "\0"
                 )
             }
-        }
+        })
     }
 }
 
@@ -1473,9 +1568,12 @@ pub struct RenderStats {
     /// that was left as it is).
     pub expanded: bool,
     pub expand_nits: f32,
-    /// The picture on screen was doubled by the upscaler: it was on, and the picture is
+    /// The picture on screen was enlarged by the upscaler: it was on, and the picture is
     /// enough smaller than the window for it to have something to do.
     pub upscaled: bool,
+    /// What NVIDIA's driver made of the picture on screen: larger, and HDR.
+    pub rtx_upscaled: Rtx,
+    pub rtx_hdr: Rtx,
     /// The picture is made of two fields, and was made whole before it was shown.
     pub interlaced: bool,
     /// This call drew a picture, rather than showing again one drawn before.
@@ -1530,6 +1628,7 @@ fn target_to_c(output: &Output) -> ffi::bsv_target {
             expand_white: 0.0,
             expand_judge: None,
             expand_judge_user: std::ptr::null_mut(),
+            rtx_nits: 0.0,
         },
         Signal::Hdr10 => ffi::bsv_target {
             primaries: 3,
@@ -1541,6 +1640,7 @@ fn target_to_c(output: &Output) -> ffi::bsv_target {
             expand_white: output.expand.map_or(0.0, |e| e.white_nits),
             expand_judge: None,
             expand_judge_user: std::ptr::null_mut(),
+            rtx_nits: output.rtx_nits.unwrap_or(0.0),
         },
     }
 }
@@ -1713,15 +1813,28 @@ impl Gpu {
     /// when a picture is drawn, and ends as any shader does that fails there: the renderer
     /// says so once and scales with its own filter.
     pub fn set_upscaler(&mut self, upscaler: Option<Upscaler>) -> Result<(), Error> {
+        let rtx = upscaler == Some(Upscaler::Rtx);
+        #[cfg(windows)]
+        // SAFETY: plain call on an owned gpu.
+        let rtx_there =
+            unsafe { ffi::bsv_gpu_set_rtx_upscaling(self.ptr.as_ptr(), rtx as c_int) } == 0;
+        #[cfg(not(windows))]
+        let rtx_there = !rtx;
         let own = upscaler.and_then(Upscaler::own);
-        if self.put_upscaler(own.or(upscaler.map(Upscaler::built_in))) {
-            return Ok(());
+        if self.put_upscaler(own.or(upscaler.and_then(Upscaler::built_in))) {
+            return match rtx_there {
+                true => Ok(()),
+                false => Err(Error(
+                    "this graphics card or its driver has no RTX Video Super Resolution: pictures are scaled the usual way"
+                        .into(),
+                )),
+            };
         }
         let Some(upscaler) = upscaler.filter(|_| own.is_some()) else {
             return Err(Error("the upscaling shader cannot be read".into()));
         };
         OWN_REFUSED[upscaler as usize].store(true, std::sync::atomic::Ordering::Relaxed);
-        if self.put_upscaler(Some(upscaler.built_in())) {
+        if self.put_upscaler(upscaler.built_in()) {
             return Err(Error(format!(
                 "the renderer cannot read the upscaling shader given in place of {}: the one built in is used",
                 upscaler.file()
@@ -2022,6 +2135,8 @@ impl Gpu {
             expanded: c.expanded != 0,
             expand_nits: c.expand_nits,
             upscaled: c.upscaled != 0,
+            rtx_upscaled: Rtx::from_c(c.rtx_upscaled),
+            rtx_hdr: Rtx::from_c(c.rtx_hdr),
             interlaced: c.interlaced != 0,
             new_picture: c.new_picture != 0,
             between: c.between != 0,
@@ -2335,6 +2450,230 @@ mod seek_tests {
             matches!(first, Ok(Read::Video(_))),
             "the first read after the seek was not a picture"
         );
+    }
+}
+
+#[cfg(test)]
+#[cfg(not(target_os = "android"))]
+mod charset_tests {
+    use super::{Read, Source, SubtitleDecoder, SubtitleKind, TrackKind};
+
+    const RUSSIAN: [&str; 4] = ["Привет, мир! Ёжик №5", "«Да» — нет", "Я…", "OK, поехали"];
+
+    /// Text in Windows-1251: what the tests write in it.
+    fn cp1251(text: &str) -> Vec<u8> {
+        text.chars()
+            .map(|c| match c {
+                '\0'..='\x7f' => c as u8,
+                'А'..='я' => (c as u32 - 'А' as u32 + 0xC0) as u8,
+                'Ё' => 0xA8,
+                'ё' => 0xB8,
+                'І' => 0xB2,
+                'і' => 0xB3,
+                'ї' => 0xBF,
+                'Ї' => 0xAF,
+                'є' => 0xBA,
+                '№' => 0xB9,
+                '«' => 0xAB,
+                '»' => 0xBB,
+                '…' => 0x85,
+                '—' => 0x97,
+                _ => panic!("{c} is not in the table"),
+            })
+            .collect()
+    }
+
+    /// Text in Windows-1252: what the tests write in it.
+    fn cp1252(text: &str) -> Vec<u8> {
+        text.chars()
+            .map(|c| match c {
+                '\0'..='\x7f' | '\u{a0}'..='\u{ff}' => c as u32 as u8,
+                '€' => 0x80,
+                '…' => 0x85,
+                '’' => 0x92,
+                'œ' => 0x9C,
+                _ => panic!("{c} is not in the table"),
+            })
+            .collect()
+    }
+
+    /// An `.srt` with these lines, a second apart.
+    fn srt(lines: &[&str]) -> String {
+        let mut file = String::new();
+        for (n, line) in lines.iter().enumerate() {
+            let at = n + 1;
+            file += &format!("{at}\n00:00:{at:02},000 --> 00:00:{at:02},900\n{line}\n\n");
+        }
+        file
+    }
+
+    /// Everything read from a subtitle file made of these bytes: when each packet lies, what
+    /// it says, and the styling the file brings.
+    fn read(ending: &str, bytes: &[u8]) -> (Vec<(f64, String)>, Option<String>) {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static FILES: AtomicU32 = AtomicU32::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "bsv-charset-{}-{}.{ending}",
+            std::process::id(),
+            FILES.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::write(&path, bytes).unwrap();
+        let source = Source::open_sidecar(path.to_str().unwrap());
+        let _ = std::fs::remove_file(&path);
+        let mut source = source.unwrap();
+        let mut decoder = SubtitleDecoder::open(&source).unwrap();
+        let SubtitleKind::Text { header } = decoder.kind() else {
+            panic!("a subtitle file is text");
+        };
+        let mut lines = Vec::new();
+        while let Read::Subtitle(packet) = source.read().unwrap() {
+            let at = packet.pts.unwrap();
+            if let Some(event) = decoder.decode(packet) {
+                lines.push((at, event.texts().join("|")));
+            }
+        }
+        (lines, header.map(|h| String::from_utf8(h).unwrap()))
+    }
+
+    fn texts(ending: &str, bytes: &[u8]) -> Vec<String> {
+        read(ending, bytes).0.into_iter().map(|l| l.1).collect()
+    }
+
+    #[test]
+    fn utf8_is_read_as_it_is() {
+        let lines = [RUSSIAN.as_slice(), &["naïve café", "日本語", "plain"]].concat();
+        let file = srt(&lines);
+        let (read_back, header) = read("srt", file.as_bytes());
+        let expected: Vec<(f64, String)> = lines
+            .iter()
+            .enumerate()
+            .map(|(n, l)| ((n + 1) as f64, l.to_string()))
+            .collect();
+        assert_eq!(read_back, expected, "every line, once, in order");
+        assert_eq!(header, None);
+        let marked = [b"\xEF\xBB\xBF", file.as_bytes()].concat();
+        assert_eq!(texts("srt", &marked), lines, "with a byte order mark");
+    }
+
+    #[test]
+    fn utf16_is_known_by_its_mark() {
+        let file = format!("\u{feff}{}", srt(&RUSSIAN));
+        let little: Vec<u8> = file.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let big: Vec<u8> = file.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        assert_eq!(texts("srt", &little), RUSSIAN);
+        assert_eq!(texts("srt", &big), RUSSIAN);
+        // With the line ends of Windows, and a character that takes a pair.
+        let lines = ["日本語 🎬", "Ёлка"];
+        let file = format!("\u{feff}{}", srt(&lines)).replace('\n', "\r\n");
+        let little: Vec<u8> = file.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(texts("srt", &little), lines);
+    }
+
+    /// "Я…" is among the lines because its two bytes happen to be a character of UTF-8 as
+    /// well: it is the rest of the file that says what they are.
+    #[test]
+    fn cyrillic_in_windows_1251() {
+        assert_eq!(texts("srt", &cp1251(&srt(&RUSSIAN))), RUSSIAN);
+        let ukrainian = ["Її ім'я", "і є", "Добрий день"];
+        assert_eq!(texts("srt", &cp1251(&srt(&ukrainian))), ukrainian);
+        // Mostly English, as signs and names are, with a little Russian.
+        let mixed = ["Breaking News", "Hello there, John", "Стой!"];
+        assert_eq!(texts("srt", &cp1251(&srt(&mixed))), mixed);
+        let vtt = "WEBVTT\n\n00:01.000 --> 00:02.000\nПривет\n";
+        assert_eq!(texts("vtt", &cp1251(vtt)), ["Привет"]);
+    }
+
+    #[test]
+    fn western_european_in_windows_1252() {
+        for lines in [
+            ["Où étais-tu ? À l’œuvre…", "Une idée créée", "Ça va, 5 €"],
+            ["Größe", "Schöne Grüße", "Ja, über Öl"],
+            ["¿Él? ¡Sí!", "Mañana", "Adiós"],
+            ["Não", "As ações são más", "Coração"],
+        ] {
+            assert_eq!(texts("srt", &cp1252(&srt(&lines))), lines);
+        }
+    }
+
+    /// A styled file's header names styles, which its lines then ask for.
+    #[test]
+    fn a_styled_file_in_windows_1251_keeps_its_styles() {
+        let file = "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\n\
+            Format: Name, Fontname, Fontsize\nStyle: Надпись,Arial,40\n\n[Events]\n\
+            Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n\
+            Dialogue: 0,0:00:01.00,0:00:02.00,Надпись,,0,0,0,,Он\\NЯ\\Nи снова он\n";
+        let (lines, header) = read("ass", &cp1251(file));
+        assert_eq!(lines, [(1.0, "Он\\NЯ\\Nи снова он".to_owned())]);
+        assert!(header.unwrap().contains("Style: Надпись,Arial"));
+    }
+
+    /// A file in UTF-8 with a letter cut in half is not one in an 8-bit set: the line shows
+    /// what is whole of it.
+    #[test]
+    fn damaged_utf8_stays_utf8() {
+        let mut file = srt(&["Привет", "Пока", "До завтра"]).into_bytes();
+        let at = file
+            .windows(8)
+            .position(|w| w == "Пока".as_bytes())
+            .unwrap();
+        file.remove(at + 7);
+        assert_eq!(texts("srt", &file), ["Привет", "Пок\u{fffd}", "До завтра"]);
+    }
+
+    /// Inside a film nothing is read beforehand: only a line that is not UTF-8 is touched.
+    #[test]
+    fn a_track_inside_a_film_is_put_right_line_by_line() {
+        const FILM: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/long-line.mkv");
+        fn lines(path: &str) -> Vec<String> {
+            let mut source = Source::open(path).unwrap();
+            let track = source
+                .tracks()
+                .iter()
+                .find(|t| t.kind == TrackKind::Subtitle)
+                .unwrap()
+                .index;
+            source.select_subtitle(Some(track)).unwrap();
+            let mut decoder = SubtitleDecoder::open(&source).unwrap();
+            let mut lines = Vec::new();
+            loop {
+                match source.read().unwrap() {
+                    Read::Subtitle(p) => lines.extend(decoder.decode(p).unwrap().texts()),
+                    Read::End => return lines,
+                    _ => {}
+                }
+            }
+        }
+        let before = lines(FILM);
+        let mut film = std::fs::read(FILM).unwrap();
+        // As long as the lines they take the place of, so that nothing else in the file moves.
+        for (was, is) in [
+            ("A line begun with it", cp1251("Строка в кодировке 1")),
+            (
+                "A late line",
+                "Поздн".as_bytes().iter().copied().chain(*b"!").collect(),
+            ),
+        ] {
+            let at = film
+                .windows(was.len())
+                .position(|w| w == was.as_bytes())
+                .unwrap();
+            assert_eq!(is.len(), was.len());
+            film[at..at + is.len()].copy_from_slice(&is);
+        }
+        let path = std::env::temp_dir().join(format!("bsv-charset-{}.mkv", std::process::id()));
+        std::fs::write(&path, film).unwrap();
+        let after = lines(path.to_str().unwrap());
+        let _ = std::fs::remove_file(&path);
+        let expected: Vec<String> = before
+            .iter()
+            .map(|line| match line.as_str() {
+                "A line begun with it" => "Строка в кодировке 1".to_owned(),
+                "A late line" => "Поздн!".to_owned(),
+                other => other.to_owned(),
+            })
+            .collect();
+        assert_ne!(before, expected);
+        assert_eq!(after, expected);
     }
 }
 

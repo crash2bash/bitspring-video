@@ -3041,7 +3041,7 @@ fn render_loop(
     if !source.has_video() {
         return Err(bsv_engine::Error("the file has no video".into()));
     }
-    let decoder = VideoDecoder::open(&source, options.hardware)?;
+    let decoder = VideoDecoder::open_for(&source, options.hardware, &gpu)?;
     let mut info = decoder.info();
     let duration = info.duration;
 
@@ -4030,7 +4030,7 @@ fn render_loop(
                             == Interpolation::Motion as u8
                             && shared.not_drawn.load(Ordering::Relaxed) == 0
                             && betweens.0 > 0;
-                        let lower = if strain.hasten(s.upscaled) {
+                        let lower = if strain.hasten(s.upscaled && upscaler != Some(Upscaler::Rtx)) {
                             hastened = true;
                             verdict = Verdict::Off;
                             None
@@ -4113,9 +4113,12 @@ fn render_loop(
                     // A GPU that does not keep up with the upscaling network goes on without
                     // it: the film scaled the usual way, and smooth. Unless that is no
                     // smoother, and the network gets its place back. Only whole seconds of
-                    // playing say anything.
+                    // playing say anything. NVIDIA's own network is not suspected: it takes
+                    // half a millisecond, and what is missed with it (as the window is made
+                    // larger, say) is something else's doing.
                     if !std::mem::take(&mut held) {
-                        verdict = strain.second(late - late_before, s.upscaled);
+                        let ours = s.upscaled && upscaler != Some(Upscaler::Rtx);
+                        verdict = strain.second(late - late_before, ours);
                     }
                     late_before = late;
                     // Not left for the end of the file: Direct3D takes twenty seconds over
