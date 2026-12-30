@@ -14,6 +14,7 @@ public partial class App : Application
         // The command line as Windows gives it to any program: a file to open, and a few
         // options for trying things out (see Launch).
         launch = Launch.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
+        if (StorePackage.Opened() is List<string> opened) launch = launch with { Files = opened };
         InitializeComponent();
         UnhandledException += (_, e) => Note(e.Exception);
         // A resource that the markup names and cannot find is otherwise reported only as

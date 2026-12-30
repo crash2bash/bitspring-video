@@ -8,11 +8,13 @@ namespace BitSpringVideo;
 /// Tells Windows which files this player opens (videos, and playlists of them), so that it is offered under "Open with" and in
 /// Settings, Default apps, and so that a video file it has been chosen for wears its picture.
 ///
-/// The program has no installer to do this, so it does it itself each time it starts, for the
-/// person using it only (nothing here needs an administrator), and only where what Windows has
-/// written down differs from where the program is now: a folder that has been moved is put
-/// right the next time the program runs. It never makes itself the program a file opens with:
-/// Windows leaves that choice to the person, and so does this.
+/// Unpacked from the zip, the program has no installer to do this, so it does it itself each time
+/// it starts, for the person using it only (nothing here needs an administrator), and only where
+/// what Windows has written down differs from where the program is now: a folder that has been
+/// moved is put right the next time the program runs. It never makes itself the program a file
+/// opens with: Windows leaves that choice to the person, and so does this. The Store's package
+/// says it all in its manifest instead (packaging/msstore/AppxManifest.xml): an ending added
+/// here is added there.
 /// </summary>
 internal static class FileTypes
 {
@@ -40,6 +42,8 @@ internal static class FileTypes
 
     public static void Register()
     {
+        // What a package writes to the registry only the package itself sees.
+        if (StorePackage.Inside) return;
         try
         {
             var program = Environment.ProcessPath;

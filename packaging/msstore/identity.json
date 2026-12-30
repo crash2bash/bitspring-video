@@ -1,0 +1,8 @@
+{
+  "_comment": "name, publisher and publisherDisplayName are Partner Center's (the product, Product management, Product identity). The publisher is the account's, the same as BitSpring's. The name is a stand-in until BitSpring Video is reserved there: then put Partner Center's here and set reserved to true. The version is the Store's own count and never starts with 0.",
+  "reserved": false,
+  "name": "BitSpring.BitSpringVideo",
+  "publisher": "CN=35D6AEDE-C6FC-4C44-9EF3-67BAA17F4042",
+  "publisherDisplayName": "BitSpring",
+  "version": "1.1.0"
+}
