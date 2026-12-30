@@ -154,7 +154,7 @@ export function renderPage(template: string, locale: Locale, { site, page }: { s
     actions: `<div class="actions"><div class="cta-row">
       <a class="btn btn-primary" href="{{primary}}">${RELEASED ? "" : play}{{primaryLabel}}</a>
       ${RELEASED ? `<a class="btn" href="#player">${play}{{explore}}</a>` : `<a class="btn" href="{{github}}">${git}{{source}}</a>`}
-    </div><p class="note">{{requires}}</p></div>`,
+    </div><p class="note">{{requires}}<br><bdi>Android TV 9+</bdi> · <a href="{{playURL}}">{{googlePlay}}</a></p></div>`,
     tabs: tabs("shot", t.gallery, t.tabs),
     modes: tabs("mode", t.demo, t.modes),
     paths: t.modes.map((_, i) => signalPath(t, i)).join(""),

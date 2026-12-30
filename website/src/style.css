@@ -278,6 +278,12 @@ output {
   flex-wrap: wrap;
   gap: 10px;
 }
+.actions .note {
+  line-height: 1.75;
+}
+.actions .note a {
+  color: var(--fg);
+}
 
 /* Header */
 .nav {
@@ -605,6 +611,7 @@ output {
 }
 .hero-body .actions {
   justify-items: end;
+  text-align: end;
 }
 .timeline {
   grid-column: 1 / -1;
@@ -1006,6 +1013,7 @@ output {
 #free .actions {
   justify-self: end;
   justify-items: end;
+  text-align: end;
 }
 
 /* Footer */
@@ -1148,6 +1156,7 @@ body:has(.prose) .nav {
   }
   .hero-body .actions {
     justify-items: start;
+    text-align: start;
   }
   .prologue,
   .split {
@@ -1164,8 +1173,16 @@ body:has(.prose) .nav {
   :root {
     --t-body: 16px;
   }
+  /* The words decide the height where the screen is shorter than they are. */
   .stage {
-    min-height: 600px;
+    display: grid;
+    align-items: end;
+    height: auto;
+    min-height: max(600px, 100svh);
+  }
+  .hero-copy {
+    position: relative;
+    padding-top: calc(var(--nav) + 20px);
   }
   .stage::after {
     inset: 18% 0 0;
@@ -1211,6 +1228,7 @@ body:has(.prose) .nav {
   #free .actions {
     justify-self: start;
     justify-items: start;
+    text-align: start;
   }
   .footer {
     flex-direction: column;
