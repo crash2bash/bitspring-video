@@ -788,7 +788,7 @@ to give to others is made, as on the Mac, with libraries of our own, from each p
 archive (see [Building (Mac)](#building-mac) for what is left out of FFmpeg and why):
 
 ```
-pacman -S --needed make diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,nasm,meson,python-jinja,vulkan-headers}
+pacman -S --needed make diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,nasm,meson,python-jinja,vulkan-headers,libgomp}
 scripts/build-libraries-windows.sh       # into target/windows-libs/prefix ($BSV_WINDOWS_LIBS_HOME)
 scripts/release-windows.sh --sources     # into target/release-windows
 ```

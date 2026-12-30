@@ -53,6 +53,7 @@ jobs:
             mingw-w64-ucrt-x86_64-meson
             mingw-w64-ucrt-x86_64-python-jinja
             mingw-w64-ucrt-x86_64-vulkan-headers
+            mingw-w64-ucrt-x86_64-libgomp
             mingw-w64-ucrt-x86_64-rust
 
       - uses: actions/setup-dotnet@v4
@@ -69,14 +70,15 @@ jobs:
           echo "versions=$(sha256sum runtime.txt | cut -c1-16)" >> "$(cygpath -u "$GITHUB_OUTPUT")"
           rm runtime.txt
 
-      # Built once for each version of the script that builds them, and of those. A build that
-      # stopped half way is gone on with: the script builds what is not built yet.
+      # Built once for each version of the script that builds them, and of those. Without just
+      # that set, the script goes on from whatever it built before, a build that stopped half way
+      # included: it builds what is not built yet, and copies the compiler's libraries every time.
       - uses: actions/cache/restore@v4
         id: libraries
         with:
           path: target/windows-libs
           key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}
-          restore-keys: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}-part-
+          restore-keys: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-
 
       - name: Build the libraries
         id: build
