@@ -1,7 +1,9 @@
-// The bar under the picture: what it puts away in its "…" menu when the window is too narrow for
-// all of it. The rules are the Mac's (Transport in crates/player/macos/Overlay.swift).
+// What gives way when the window is too narrow for all of it. The bar under the picture puts
+// things away in its "…" menu, by the Mac's rules (Transport in crates/player/macos/Overlay.swift);
+// in the row along the top the name of the file is cut shorter.
 
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using static BitSpringVideo.Words;
 using MenuItems = System.Collections.Generic.IList<Microsoft.UI.Xaml.Controls.MenuFlyoutItemBase>;
@@ -105,6 +107,51 @@ public sealed partial class MainWindow
             foreach (var piece in Pieces(extra)) piece.Visibility = shown;
         }
         MoreButton.Visibility = InMenu().Any() ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>The most of a file's name that is shown, and the least that still says something.</summary>
+    private const double NameMost = 380, NameLeast = 90;
+
+    private string toppedFor = "";
+
+    /// <summary>
+    /// The name of the file and its place among the others start at the left, the signal at the
+    /// right, and they must not meet. First the name is cut shorter; when little of it is left the
+    /// signal says its format alone, then is a dot; last the name goes, and its key stays.
+    /// </summary>
+    private void FitTop()
+    {
+        if (Root.ActualWidth <= 0 || Chrome.Visibility != Visibility.Visible) return;
+        var key = $"{Root.ActualWidth:0}|{TitleText.Text}|{QueueText.Text}|{SignalPill.Visibility}|{SignalFormat.Text}|{SignalTreatment.Text}";
+        if (key == toppedFor) return;
+        toppedFor = key;
+        // What is cut away is still said by a screen reader.
+        AutomationProperties.SetName(TitleButton, TitleText.Text);
+        AutomationProperties.SetName(SignalButton, $"{SignalFormat.Text} {SignalTreatment.Text}".Trim());
+
+        foreach (var text in new[] { TitleText, SignalFormat, SignalTreatment }) text.Visibility = Visibility.Visible;
+        TitleText.MaxWidth = NameMost;
+        var name = Across(TitleText);
+        // All that is not the name itself: its key, the list's, and the space between and around.
+        var rest = Across(TitlePill) - name + NameRow.Spacing + Across(QueuePill)
+            + NameRow.Margin.Left + NameRow.Spacing + SignalPill.Margin.Right;
+        // Before it has been drawn once nothing has a width: looked at again then.
+        if (name <= 0 && TitleText.Text.Length > 0) toppedFor = "";
+
+        double Left() => Root.ActualWidth - rest - Across(SignalPill);
+        var enough = Math.Min(name, NameLeast);
+        if (Left() < enough) SignalTreatment.Visibility = Visibility.Collapsed;
+        if (Left() < enough) SignalFormat.Visibility = Visibility.Collapsed;
+        var left = Left();
+        if (left < Math.Min(name, NameLeast / 3)) TitleText.Visibility = Visibility.Collapsed;
+        else TitleText.MaxWidth = Math.Min(NameMost, left);
+    }
+
+    /// <summary>The width something would take as it is now, without the space around it.</summary>
+    private static double Across(FrameworkElement piece)
+    {
+        piece.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        return Math.Max(0, piece.DesiredSize.Width - piece.Margin.Left - piece.Margin.Right);
     }
 
     /// <summary>What is put away and has a place in the menu, in the menu's order.</summary>

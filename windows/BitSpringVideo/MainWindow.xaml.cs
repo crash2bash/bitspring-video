@@ -135,7 +135,11 @@ public sealed partial class MainWindow : Window
             Seek.Resources[key] = live;
         Seek.ThumbToolTipValueConverter = new ClockConverter(() => state);
         ChapterMarks.SizeChanged += (_, _) => DrawChapterMarks(state);
-        Root.SizeChanged += (_, _) => FoldBar(state);
+        Root.SizeChanged += (_, _) =>
+        {
+            FoldBar(state);
+            FitTop();
+        };
         // A slider keeps pointer events to itself; ask for them anyway to know when a drag ends.
         Seek.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => seeking = true), true);
         Seek.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndSeek()), true);
@@ -468,6 +472,7 @@ public sealed partial class MainWindow : Window
         FullscreenGlyph.Glyph = IsFullscreen ? "" : "";
         Tip(FullscreenButton, IsFullscreen ? L("Leave full screen", "Выйти из полного экрана") : L("Full screen", "На весь экран"));
         FoldBar(s);
+        FitTop();
     }
 
     /// <summary>The first thing the player says is what the connected display can do.</summary>

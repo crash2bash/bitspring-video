@@ -237,8 +237,10 @@
         </Border>
 
         <Grid x:Name="Chrome" Visibility="Collapsed">
-            <!-- What is playing, and where it stands among the others: "2 / 10" opens the list. -->
+            <!-- What is playing, and where it stands among the others: "2 / 10" opens the list.
+                 In a narrow window the name gives way to the signal on the right (Bar.cs). -->
             <StackPanel
+                x:Name="NameRow"
                 Orientation="Horizontal"
                 Spacing="10"
                 HorizontalAlignment="Left"
@@ -252,7 +254,7 @@
                     <Button x:Name="TitleButton" Style="{StaticResource OnGlass}" Click="OnOpenClick" Padding="14,6">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE8B7;" FontSize="14" />
-                            <TextBlock x:Name="TitleText" FontSize="13" MaxWidth="380" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="TitleText" FontSize="13" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Button>
                 </Border>
