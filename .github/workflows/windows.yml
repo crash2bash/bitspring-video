@@ -252,12 +252,25 @@ jobs:
 
           # $remembering: keep what the run before remembered about the clip, and close the
           # window the way a person does, so that this run's own place is written down.
-          function Photograph($name, $seconds, $arguments, $remembering = $false) {
+          # $until: do not wait out the $seconds, but only until the log has such a line.
+          function Photograph($name, $seconds, $arguments, $remembering = $false, $until = $null) {
             if (-not $remembering) { Remove-Item "$here\shots\history.json" -ErrorAction SilentlyContinue }
             $log = "$here\shots\$name.log"
             $all = $arguments + @("--no-sound", "--pin", "--settings", "$here\shots\settings.json", "--log", $log)
             $app = Start-Process "$here\BitSpring-Video-windows\BitSpringVideo.exe" -ArgumentList $all -PassThru
-            Start-Sleep -Seconds $seconds
+            if ($until) {
+              $waited = [System.Diagnostics.Stopwatch]::StartNew()
+              $said = $false
+              while (-not $said -and -not $app.HasExited -and $waited.Elapsed.TotalSeconds -lt $seconds) {
+                Start-Sleep -Seconds 1
+                $said = (Test-Path $log) -and (Select-String -Path $log -Pattern $until -Quiet -ErrorAction SilentlyContinue)
+              }
+              "{0}: {1} after {2:N0} s" -f $name, $(if ($said) { "the line came" } else { "no such line" }), $waited.Elapsed.TotalSeconds
+              # A moment for the window to show what the log says.
+              Start-Sleep -Seconds 3
+            } else {
+              Start-Sleep -Seconds $seconds
+            }
             $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
             $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
             $graphics = [System.Drawing.Graphics]::FromImage($picture)
@@ -293,9 +306,12 @@ jobs:
 
           # An episode a third of the window's size, with the neural upscaler on: its shaders
           # must compile for Direct3D and run, which the signal panel and the log then say.
-          # In software that takes a while; the clip waits at its first picture meanwhile.
+          # In software that takes a while; the clip waits at its first picture meanwhile. How
+          # long depends on the machine: half a minute on most, two on a slow one.
+          # A "Signal" line is written once a frame has gone through the renderer to the panel.
+          $doubled = '^Signal:.*doubled by the neural upscaler'
           '{"quality":"fast","upscaling":"faithful"}' | Set-Content "$here\shots\settings.json"
-          Photograph "9-upscaled" 60 @("$here\clip\series\Show-02.mkv", "--show", "signal")
+          Photograph "9-upscaled" 180 @("$here\clip\series\Show-02.mkv", "--show", "signal") -until $doubled
 
           # The same episode with frames in between asked of the neural network. This machine
           # has no graphics card to run it on: what is checked is that the player says so in
@@ -322,8 +338,7 @@ jobs:
             throw "The neural network's library is not in the folder"
           }
 
-          # A "Signal" line is written once a frame has gone through the renderer to the panel.
-          if (-not (Select-String -Path "$here\shots\9-upscaled.log" -Pattern '^Signal:.*doubled by the neural upscaler' -Quiet)) {
+          if (-not (Select-String -Path "$here\shots\9-upscaled.log" -Pattern $doubled -Quiet)) {
             throw "The upscaler did not run"
           }
           if (-not (Select-String -Path "$here\shots\2-playing.log" -Pattern '^Signal:' -Quiet)) {
