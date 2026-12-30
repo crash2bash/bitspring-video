@@ -3317,6 +3317,9 @@ uint64_t bsv_gpu_cache_signature(bsv_gpu *g)
 #include "bsv_android_fonts.inc"
 #endif
 
+// The style of text that brings none. Its last field, Encoding, is -1 for each line to be set in
+// the direction of its own first letter: any other value sets them all from left to right, as
+// ASS files expect, and the question mark closing a line of Hebrew then stands at its beginning.
 static const char DEFAULT_ASS_HEADER[] =
     "[Script Info]\n"
     "ScriptType: v4.00+\n"
@@ -3330,7 +3333,7 @@ static const char DEFAULT_ASS_HEADER[] =
     "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
     "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
     "Style: Default," BSV_SUBTITLE_FONT ",60,&H00E6E6E6,&H00E6E6E6,&H00101010,&H78000000,"
-    "0,0,0,0,100,100,0,0,1,2.6,1.2,2,140,140,62,1\n"
+    "0,0,0,0,100,100,0,0,1,2.6,1.2,2,140,140,62,-1\n"
     "\n"
     "[Events]\n"
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
@@ -3437,8 +3440,12 @@ static ASS_Track *subs_new_track(bsv_gpu *g, const char *header, int header_len)
         return NULL;
     if (header && header_len > 0)
         ass_process_codec_private(track, header, header_len);
-    else
+    else {
         ass_process_codec_private(track, DEFAULT_ASS_HEADER, (int) strlen(DEFAULT_ASS_HEADER));
+        // Brackets are turned in pairs: without this "WALL-E (2008)" inside a line of Hebrew has
+        // its closing one before the W.
+        ass_track_set_feature(track, ASS_FEATURE_BIDI_BRACKETS, 1);
+    }
     // The same line can arrive twice after a seek; libass then keeps one.
     ass_set_check_readorder(track, 1);
     return track;

@@ -127,6 +127,12 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   them can stand higher above the bottom (up to a quarter of the picture), and text goes
   into the black bar below a film wider than the window, while signs placed on the picture
   stay on it (libass's margins). Tried on a 2.4:1 film in a 16:9 window
+- Lines of plain text run in the direction of their first letter, each line of a subtitle by
+  itself: in Hebrew and Arabic the closing question mark, the dash of a dialogue, brackets and
+  numbers stand where a reader of those looks for them. A Hebrew line that begins with a Latin
+  name is therefore still set from left to right, with its full stop at the wrong end; and a
+  file whose marks were moved to the other end of the line by hand, for players that knew only
+  one direction, now shows them there. ASS files keep the direction their styles ask for
 - A line that began before the place a seek goes to is shown there, for as long as it has
   left: a song, a sign that stands through a scene, a line seeked into the middle of. In a
   Matroska file the text tracks being shown are gone back for (by the file's index, to the
