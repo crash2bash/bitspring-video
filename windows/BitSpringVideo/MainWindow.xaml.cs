@@ -122,6 +122,9 @@ public sealed partial class MainWindow : Window
         }
         foreach (var key in new[] { "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed" })
             MiniPlay.Resources[key] = new SolidColorBrush(Slate);
+        // With no file to go to, the key only fades: no plate behind it.
+        foreach (var button in new[] { PreviousButton, NextButton })
+            button.Resources["ButtonBackgroundDisabled"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Tip(MiniBack, L("Back to the big window (Ctrl+Shift+P)", "Обратно в большое окно (Ctrl+Shift+P)"));
         foreach (var key in new[] { "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed" })
             PlayButton.Resources[key] = new SolidColorBrush(Slate);
@@ -427,7 +430,8 @@ public sealed partial class MainWindow : Window
         SignalFormat.Text = s.FormatName;
         SignalTreatment.Text = treatment is Treatment known ? TreatmentShort(known) : "";
 
-        PlayGlyph.Glyph = s.Ended ? "" : s.Paused ? "" : "";
+        // Filled ones: an outline is lost on the filled key.
+        PlayGlyph.Glyph = s.Ended ? "\uE72C" : s.Paused ? "\uF5B0" : "\uF8AE";
         MiniPlayGlyph.Glyph = PlayGlyph.Glyph;
         MiniProgress.Fill = live;
         MiniProgress.Width = s.Duration > 0 && Root.ActualWidth > 0 ? Root.ActualWidth * Math.Clamp(s.Position / s.Duration, 0, 1) : 0;
