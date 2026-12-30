@@ -14,6 +14,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <string>
 #include <vector>
 
 #include <allocator.h>
@@ -151,6 +153,49 @@ void from_rgb(const ncnn::Mat &rgb, AVFrame *out, const AVFrame *like, int w, in
     }
 }
 
+#if defined(_WIN32)
+// ncnn's hold on the graphics card, let go of with the last maker. ncnn itself would do that
+// as the program ends, which on Windows is too late: its library is taken down after every
+// other thread has been stopped, the graphics driver's own among them, and the driver then
+// falls over. Seen on an RTX 5080 on 2026-12-29: every run that had made a frame in between
+// ended in an access violation, after all its work was done.
+std::mutex g_card;
+int g_makers = 0;
+
+void hold_card()
+{
+    std::lock_guard<std::mutex> lock(g_card);
+    if (g_makers++ == 0)
+        ncnn::create_gpu_instance();
+}
+
+void let_card_go()
+{
+    std::lock_guard<std::mutex> lock(g_card);
+    if (--g_makers == 0)
+        ncnn::destroy_gpu_instance();
+}
+#else
+// Once for the whole program, and left standing: other makers may be using it.
+void hold_card()
+{
+    ncnn::create_gpu_instance();
+}
+
+void let_card_go()
+{
+}
+#endif
+
+// Everything a maker has, given back in the order it was taken.
+void put_away(Maker *m)
+{
+    m->net.clear();
+    ncnn::fastFree(m->model);
+    delete m;
+    let_card_go();
+}
+
 } // namespace
 
 extern "C" void *bsv_between_rife_open(int width, int height, const char *param, const void *model, size_t model_len,
@@ -160,15 +205,16 @@ extern "C" void *bsv_between_rife_open(int width, int height, const char *param,
         say(error, error_len, "the neural network's model is not in this build");
         return nullptr;
     }
-    // Once for the whole program, and left standing: other makers may be using it.
-    ncnn::create_gpu_instance();
+    hold_card();
     if (ncnn::get_gpu_count() <= 0) {
         say(error, error_len, "no graphics card here runs the neural network (Vulkan is needed)");
+        let_card_go();
         return nullptr;
     }
     ncnn::VulkanDevice *device = ncnn::get_gpu_device(ncnn::get_default_gpu_index());
     if (!device) {
         say(error, error_len, "the graphics card did not open for the neural network");
+        let_card_go();
         return nullptr;
     }
 
@@ -196,8 +242,7 @@ extern "C" void *bsv_between_rife_open(int width, int height, const char *param,
     }
     if (!ok) {
         say(error, error_len, "the neural network's model could not be read");
-        ncnn::fastFree(m->model);
-        delete m;
+        put_away(m);
         return nullptr;
     }
 
@@ -210,11 +255,63 @@ extern "C" void *bsv_between_rife_open(int width, int height, const char *param,
     m->moment.fill(0.5f);
     if (m->pictures[0].empty() || m->pictures[1].empty() || m->moment.empty()) {
         say(error, error_len, "no memory for the pictures");
-        ncnn::fastFree(m->model);
-        delete m;
+        put_away(m);
         return nullptr;
     }
     return m;
+}
+
+// The model's description, ended where the movement and the share of either picture are known:
+// what follows them there is the drawing of the picture itself, which is not wanted. Empty
+// when the description is not the one this was written for.
+static std::string movement_only(const char *param)
+{
+    std::string text(param);
+    const size_t drawing = text.find("Split                    splitncnn_45 ");
+    const size_t share = text.find("Crop                     slice_121 ");
+    const size_t shared = text.find("Split                    splitncnn_46 ");
+    if (drawing == std::string::npos || share == std::string::npos || shared == std::string::npos
+        || !(drawing < share && share < shared))
+        return "";
+    // 327 is the movement, 332 the share.
+    std::string layers = text.substr(0, drawing) + text.substr(share, shared - share)
+                         + "Concat cat_movement 2 1 327 332 out0\n";
+    const size_t counts = layers.find('\n') + 1, first = layers.find('\n', counts) + 1;
+    int count = 0;
+    for (size_t i = first; i < layers.size(); i++)
+        count += layers[i] == '\n';
+    return layers.substr(0, counts) + std::to_string(count) + " 276\n" + layers.substr(first);
+}
+
+extern "C" void *bsv_flow_rife_open(int width, int height, const char *param, const void *model, size_t model_len,
+                                    char *error, int error_len)
+{
+    const std::string shorter = param ? movement_only(param) : "";
+    if (param && shorter.empty()) {
+        say(error, error_len, "the neural network's model is not the one expected");
+        return nullptr;
+    }
+    return bsv_between_rife_open(width, height, param ? shorter.c_str() : nullptr, model, model_len, error, error_len);
+}
+
+extern "C" int bsv_flow_rife_run(void *maker, const float *a, const float *b, float *out)
+{
+    Maker *m = (Maker *) maker;
+    const size_t points = (size_t) m->w * m->h;
+    for (int c = 0; c < 3; c++) {
+        memcpy((float *) m->pictures[0].channel(c), a + c * points, points * sizeof(float));
+        memcpy((float *) m->pictures[1].channel(c), b + c * points, points * sizeof(float));
+    }
+    ncnn::Mat made;
+    ncnn::Extractor run = m->net.create_extractor();
+    run.input("in0", m->pictures[0]);
+    run.input("in1", m->pictures[1]);
+    run.input("in2", m->moment);
+    if (run.extract("out0", made) != 0 || made.empty() || made.c != 5 || made.w != m->w || made.h != m->h)
+        return -1;
+    for (int c = 0; c < 5; c++)
+        memcpy(out + c * points, (const float *) made.channel(c), points * sizeof(float));
+    return 0;
 }
 
 extern "C" void bsv_between_rife_close(void *maker)
@@ -222,9 +319,7 @@ extern "C" void bsv_between_rife_close(void *maker)
     Maker *m = (Maker *) maker;
     if (!m)
         return;
-    m->net.clear();
-    ncnn::fastFree(m->model);
-    delete m;
+    put_away(m);
 }
 
 extern "C" int bsv_between_rife_make(void *maker, const AVFrame *a, const AVFrame *b, AVFrame *out)

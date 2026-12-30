@@ -2468,7 +2468,9 @@ const SMOOTH_UP_TO: f64 = 31.0;
 const SMOOTH_SHARE: f64 = 0.8;
 /// Where the pictures between two are drawn by the renderer, one for each refresh of the
 /// display, videos at up to this many pictures a second have their movement followed.
-const FOLLOW_UP_TO: f64 = 61.0;
+/// (Fewer on Windows, where a neural network finds it: 15 to 24 ms on an RTX 5080 drawing at
+/// 240 refreshes a second, more than there is between two pictures at 60.)
+const FOLLOW_UP_TO: f64 = if cfg!(windows) { 31.0 } else { 61.0 };
 /// Pairs closer together than that, one after another, for a video to count as faster.
 const FOLLOW_QUICK: u32 = 8;
 /// Finding the movement may take this share of the time between two pictures: no frame is
@@ -2679,7 +2681,11 @@ impl Smoother {
         if self.quick >= FOLLOW_QUICK {
             self.settle(
                 InBetween::Unsuited,
-                "the video has more than 60 pictures a second",
+                if cfg!(windows) {
+                    "the video has more than 30 pictures a second"
+                } else {
+                    "the video has more than 60 pictures a second"
+                },
                 shared,
             );
             return;
@@ -3041,7 +3047,7 @@ fn render_loop(
     if !source.has_video() {
         return Err(bsv_engine::Error("the file has no video".into()));
     }
-    let decoder = VideoDecoder::open(&source, options.hardware)?;
+    let decoder = VideoDecoder::open_for(&source, options.hardware, &gpu)?;
     let mut info = decoder.info();
     let duration = info.duration;
 
@@ -4030,7 +4036,7 @@ fn render_loop(
                             == Interpolation::Motion as u8
                             && shared.not_drawn.load(Ordering::Relaxed) == 0
                             && betweens.0 > 0;
-                        let lower = if strain.hasten(s.upscaled) {
+                        let lower = if strain.hasten(s.upscaled && upscaler != Some(Upscaler::Rtx)) {
                             hastened = true;
                             verdict = Verdict::Off;
                             None
@@ -4113,9 +4119,12 @@ fn render_loop(
                     // A GPU that does not keep up with the upscaling network goes on without
                     // it: the film scaled the usual way, and smooth. Unless that is no
                     // smoother, and the network gets its place back. Only whole seconds of
-                    // playing say anything.
+                    // playing say anything. NVIDIA's own network is not suspected: it takes
+                    // half a millisecond, and what is missed with it (as the window is made
+                    // larger, say) is something else's doing.
                     if !std::mem::take(&mut held) {
-                        verdict = strain.second(late - late_before, s.upscaled);
+                        let ours = s.upscaled && upscaler != Some(Upscaler::Rtx);
+                        verdict = strain.second(late - late_before, ours);
                     }
                     late_before = late;
                     // Not left for the end of the file: Direct3D takes twenty seconds over

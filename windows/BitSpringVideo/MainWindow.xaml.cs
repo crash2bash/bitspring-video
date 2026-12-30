@@ -48,7 +48,9 @@ public sealed partial class MainWindow : Window
 
     private bool controlsVisible = true;
     private DateTime lastPointer = DateTime.UtcNow;
-    private int hovering;
+    private Native.Point pointerAt;
+    private DateTime pointerNudged = DateTime.MinValue;
+    private int nudges;
     private int flyoutsOpen;
     private string? showWhenReady;
     private readonly DateTime started = DateTime.UtcNow;
@@ -181,12 +183,6 @@ public sealed partial class MainWindow : Window
             flyout.Closed += (_, _) => flyoutsOpen = Math.Max(0, flyoutsOpen - 1);
         }
 
-        // While the pointer rests on a control, the controls stay.
-        foreach (var piece in new FrameworkElement[] { TitlePill, QueuePill, SignalPill, SettingsPill, TelevisionPill, Transport })
-        {
-            piece.PointerEntered += (_, _) => hovering++;
-            piece.PointerExited += (_, _) => hovering = Math.Max(0, hovering - 1);
-        }
         Chrome.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(300) };
         SettingsPill.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(300) };
         TelevisionPill.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(300) };
@@ -498,9 +494,16 @@ public sealed partial class MainWindow : Window
 
     private void KeepOrHideControls()
     {
-        var keep = !state.IsPlaying || hovering > 0 || flyoutsOpen > 0 || launch.Pin ||
-                   (DateTime.UtcNow - lastPointer).TotalSeconds < 2.6;
-        if (keep == controlsVisible) return;
+        WatchPointer();
+        // Resting on a control it is given longer, but not for ever: left there as the window
+        // went full screen, it would keep the controls over the whole film.
+        var still = (DateTime.UtcNow - lastPointer).TotalSeconds;
+        var keep = !state.IsPlaying || flyoutsOpen > 0 || launch.Pin || still < 2.6 || (still < 6 && OverControls());
+        if (keep == controlsVisible)
+        {
+            if (!keep) HidePointer();
+            return;
+        }
         controlsVisible = keep;
         // Small, the window holds only what a glance needs.
         var big = !IsMini;
@@ -518,11 +521,75 @@ public sealed partial class MainWindow : Window
         MiniPlay.IsHitTestVisible = keep;
         MiniBack.Opacity = keep ? 1 : 0;
         MiniBack.IsHitTestVisible = keep;
+        // The pointer and the window's own buttons, which the system draws, come and go with
+        // the controls: over a film they are as much in the way.
+        Clear.Visibility = keep ? Visibility.Collapsed : Visibility.Visible;
+        if (!keep) nudges = 4;
+        AppWindow.TitleBar.PreferredHeightOption = keep ? TitleBarHeightOption.Standard : TitleBarHeightOption.Collapsed;
         // Subtitles move up out of the controls' way, and back down when they go.
         player.Send(keep ? "controls 1" : "controls 0");
     }
 
-    private void OnPointerMoved(object sender, PointerRoutedEventArgs e) => lastPointer = DateTime.UtcNow;
+    /// <summary>
+    /// Whether the pointer has moved over this window since last asked. Asked of the system: the
+    /// interface also tells of a pointer that stands still when something moves under it, and
+    /// tells nothing of one that a control was taken away from under.
+    /// </summary>
+    private void WatchPointer()
+    {
+        if (!Native.GetCursorPos(out var at) || (at.X == pointerAt.X && at.Y == pointerAt.Y)) return;
+        pointerAt = at;
+        // The one point it was moved by from here (see HidePointer).
+        if ((DateTime.UtcNow - pointerNudged).TotalMilliseconds < 250) return;
+        if (OverWindow(at)) lastPointer = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Has the pointer not drawn, now that the controls are gone and the veil is laid. WinUI
+    /// looks at what the pointer is over only when the mouse moves, so it is moved by a point, as
+    /// a hand would (its place being set is no movement to WinUI): there and back, twice, since a
+    /// window just gone full screen can miss the first. Along the top, where the window is
+    /// dragged by, there is no veil and the pointer is the window's own: said at every tick.
+    /// </summary>
+    private void HidePointer()
+    {
+        if (Veil.Nothing == IntPtr.Zero || !OverWindow(pointerAt)) return;
+        if (nudges > 0)
+        {
+            nudges--;
+            Native.MoveMouse(1, nudges % 2 == 0 ? 1 : -1, 0, 0, IntPtr.Zero);
+            pointerNudged = DateTime.UtcNow;
+        }
+        else
+        {
+            Native.SetCursor(Veil.Nothing);
+        }
+    }
+
+    private bool OverWindow(Native.Point at) =>
+        Native.GetAncestor(Native.WindowFromPoint(at), 2 /* the window it is part of */)
+            == WinRT.Interop.WindowNative.GetWindowHandle(this);
+
+    private bool OverControls()
+    {
+        var at = pointerAt;
+        if (!OverWindow(at) || !Native.ScreenToClient(WinRT.Interop.WindowNative.GetWindowHandle(this), ref at)) return false;
+        var scale = Root.XamlRoot.RasterizationScale;
+        var point = new Windows.Foundation.Point(at.X / scale, at.Y / scale);
+        foreach (var piece in new FrameworkElement[] { TitlePill, QueuePill, SignalPill, SettingsPill, TelevisionPill, Transport })
+        {
+            if (piece.ActualWidth <= 0 || piece.Visibility != Visibility.Visible) continue;
+            var place = piece.TransformToVisual(Root).TransformBounds(new Windows.Foundation.Rect(0, 0, piece.ActualWidth, piece.ActualHeight));
+            if (place.Contains(point)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A finger or a pen; the mouse is watched by <see cref="WatchPointer"/>.</summary>
+    private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Mouse) lastPointer = DateTime.UtcNow;
+    }
 
     // ---- What the user does ------------------------------------------------------------------
 

@@ -157,6 +157,7 @@ pub struct bsv_target {
     pub expand_judge:
         Option<extern "C" fn(*mut c_void, *const bsv_light, c_double, c_int) -> c_float>,
     pub expand_judge_user: *mut c_void,
+    pub rtx_nits: c_float,
 }
 
 #[repr(C)]
@@ -183,6 +184,8 @@ pub struct bsv_render_stats {
     pub new_picture: c_int,
     pub between: c_int,
     pub gpu_ms: c_float,
+    pub rtx_upscaled: c_int,
+    pub rtx_hdr: c_int,
     pub fps: c_double,
     pub first_ahead: c_double,
 }
@@ -209,6 +212,8 @@ unsafe extern "C" {
     ) -> *mut bsv_source;
     pub fn bsv_source_open_sidecar(
         url: *const c_char,
+        text: *const c_char,
+        text_len: c_int,
         error: *mut c_char,
         error_len: c_int,
     ) -> *mut bsv_source;
@@ -263,10 +268,13 @@ unsafe extern "C" {
     pub fn bsv_subdec_header(d: *const bsv_subdec, len: *mut c_int) -> *const c_char;
     pub fn bsv_subdec_decode(d: *mut bsv_subdec, avpacket: *mut c_void) -> *mut bsv_sub_event;
     pub fn bsv_sub_event_free(e: *mut bsv_sub_event);
+    #[cfg(test)]
+    pub fn bsv_sub_event_text(e: *const bsv_sub_event, n: c_int) -> *const c_char;
 
     pub fn bsv_video_open(
         s: *const bsv_source,
         hardware: c_int,
+        shown_by: *const bsv_gpu,
         error: *mut c_char,
         error_len: c_int,
     ) -> *mut bsv_video;
@@ -357,6 +365,10 @@ unsafe extern "C" {
     ) -> *mut bsv_gpu;
     #[cfg(windows)]
     pub fn bsv_gpu_set_scale(g: *mut bsv_gpu, scale: c_float);
+    #[cfg(windows)]
+    pub fn bsv_gpu_set_rtx_upscaling(g: *mut bsv_gpu, on: c_int) -> c_int;
+    #[cfg(windows)]
+    pub fn bsv_rtx_offered() -> c_int;
     #[cfg(target_os = "android")]
     pub fn bsv_gpu_create_android(
         video_window: *mut c_void,

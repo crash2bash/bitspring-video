@@ -2,7 +2,7 @@
 
 use bsv_display::policy::{Advice, HdrMode, Output, Primaries, Signal, SourceTransfer};
 use bsv_display::{Display, HdrStatus, LuminanceSource, OsReport};
-use bsv_engine::{AudioInfo, MediaInfo, RenderStats, Track, TrackKind, Transfer};
+use bsv_engine::{AudioInfo, MediaInfo, RenderStats, Rtx, Track, TrackKind, Transfer};
 
 pub fn primaries(p: Primaries) -> &'static str {
     match p {
@@ -264,6 +264,7 @@ pub fn signal_path(
         nits(output.peak_nits)
     );
     let how = match (wanted_hdr, got_hdr) {
+        (true, true) if stats.rtx_hdr == Rtx::Done => "SDR made HDR by RTX Video HDR",
         (true, true) if stats.expanded => raised.as_str(),
         (true, true) if output.passthrough => "passthrough",
         (true, true) => "mapped in the player",
@@ -276,8 +277,14 @@ pub fn signal_path(
     } else {
         "software decode"
     };
-    let upscaled = if stats.upscaled {
-        "; doubled by the neural upscaler"
+    let upscaled = match stats.rtx_upscaled {
+        Rtx::Done => "; enlarged by RTX Video Super Resolution",
+        Rtx::Refused => "; RTX Video Super Resolution not given by the driver",
+        Rtx::Idle if stats.upscaled => "; doubled by the neural upscaler",
+        Rtx::Idle => "",
+    };
+    let hdr_refused = if stats.rtx_hdr == Rtx::Refused {
+        "; RTX Video HDR not given by the driver"
     } else {
         ""
     };
@@ -287,7 +294,7 @@ pub fn signal_path(
         ""
     };
     format!(
-        "{source}  ->  {got} ({how}; {decode}{fields}{upscaled}; mode: {})",
+        "{source}  ->  {got} ({how}; {decode}{fields}{upscaled}{hdr_refused}; mode: {})",
         mode.label()
     )
 }

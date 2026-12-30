@@ -16,14 +16,19 @@ fn main() {
     println!("cargo:rerun-if-changed=c/bsv.h");
     println!("cargo:rerun-if-changed=c/expand.c");
     println!("cargo:rerun-if-changed=c/expand.h");
+    println!("cargo:rerun-if-changed=c/sub_text.c");
+    println!("cargo:rerun-if-changed=c/sub_text.h");
     println!("cargo:rerun-if-changed=c/between.h");
     println!("cargo:rerun-if-changed=c/between_vt.m");
     println!("cargo:rerun-if-changed=c/vt_frames.m");
     println!("cargo:rerun-if-changed=c/vt_frames.h");
+    println!("cargo:rerun-if-changed=c/d3d_frames.c");
+    println!("cargo:rerun-if-changed=c/d3d_frames.h");
     println!("cargo:rerun-if-changed=c/between_rife.cpp");
     println!("cargo:rerun-if-changed=c/motion.h");
     println!("cargo:rerun-if-changed=c/motion_vt.m");
     println!("cargo:rerun-if-changed=c/motion_draw.inc");
+    println!("cargo:rerun-if-changed=c/motion_rife.c");
     println!("cargo:rerun-if-changed=rife");
     println!("cargo:rustc-check-cfg=cfg(bsv_rife)");
     println!("cargo:rerun-if-env-changed=BSV_SKIP_NATIVE");
@@ -106,15 +111,22 @@ fn main() {
     // without its GPL parts, all of them for the oldest macOS the app runs on) are in a folder
     // of their own, named by BSV_MAC_LIBS; their .pc files are found before any others.
     // Without it, whatever pkg-config finds is taken: Homebrew's, for development.
-    println!("cargo:rerun-if-env-changed=BSV_MAC_LIBS");
-    if let Some(prefix) = std::env::var_os("BSV_MAC_LIBS").filter(|_| !android) {
+    // The Windows player's are the same (scripts/build-libraries-windows.sh), named by
+    // BSV_WINDOWS_LIBS; without it, MSYS2's.
+    let (named_by, made_by) = if windows {
+        ("BSV_WINDOWS_LIBS", "scripts/build-libraries-windows.sh")
+    } else {
+        ("BSV_MAC_LIBS", "scripts/build-libraries-macos.sh")
+    };
+    println!("cargo:rerun-if-env-changed={named_by}");
+    if let Some(prefix) = std::env::var_os(named_by).filter(|_| !android) {
         let found = std::path::Path::new(&prefix).join("lib/pkgconfig");
         // Built again in the same place (a new version of FFmpeg, say), the player is linked
         // again with what is there now.
         println!("cargo:rerun-if-changed={}", found.display());
         assert!(
             found.join("libavcodec.pc").is_file(),
-            "BSV_MAC_LIBS names {}, which has no lib/pkgconfig/libavcodec.pc: run scripts/build-libraries-macos.sh",
+            "{named_by} names {}, which has no lib/pkgconfig/libavcodec.pc: run {made_by}",
             found.display()
         );
         // The pkg-config crate reads the first of these that is set (see its targeted_env_var),
@@ -137,7 +149,7 @@ fn main() {
             .unwrap_or(&names[3]);
         let mut path = std::ffi::OsString::from(&found);
         if let Some(rest) = std::env::var_os(read).filter(|p| !p.is_empty()) {
-            path.push(":");
+            path.push(if cfg!(windows) { ";" } else { ":" });
             path.push(rest);
         }
         for name in &names {
@@ -165,10 +177,18 @@ fn main() {
     build
         .file("c/bsv.c")
         .file("c/expand.c")
+        .file("c/sub_text.c")
         .include("c")
         .std("c11")
         .warnings(true)
         .flag_if_supported("-Wno-unused-parameter");
+    if windows {
+        // The video decoder's pictures drawn from the graphics card's memory, and RTX Video.
+        build.file("c/d3d_frames.c");
+        if ncnn.is_some() {
+            build.file("c/motion_rife.c");
+        }
+    }
     // libplacebo's FFmpeg helpers are a header we compile into the bridge; its own code is not ours to lint.
     build.flag_if_supported("-Wno-deprecated-declarations");
 

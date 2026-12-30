@@ -355,13 +355,17 @@ struct SettingsState {
     /// What the display itself reports.
     reported_peak: f32,
     quality: String,
-    /// "off", "subtle", "standard", "vivid": SDR shown as HDR, its highlights raised.
+    /// "off", "subtle", "standard", "vivid": SDR shown as HDR, its highlights raised; "rtx":
+    /// made HDR by NVIDIA's driver.
     auto_hdr: String,
     /// What the film playing is drawn at, when that is less than `quality`: the GPU kept
     /// missing refreshes of the display at what was asked for.
     quality_now: Option<&'static str>,
-    /// "off", "faithful", "restoring".
+    /// "off", "faithful", "restoring"; "rtx", by NVIDIA's driver.
     upscaling: String,
+    /// Which of the two "rtx" there are on this machine.
+    rtx_upscaling_offered: bool,
+    rtx_hdr_offered: bool,
     /// "off", "fast", "neural"; and which of the last two this program can do at all.
     interpolation: String,
     interpolations: Vec<&'static str>,
@@ -514,8 +518,13 @@ struct SignalState {
     /// scene, of `output_peak` at most.
     expanded: bool,
     expand_now: f32,
-    /// The picture on screen was doubled by the neural network before being fitted to the window.
+    /// The picture on screen was doubled by the neural network before being fitted to the
+    /// window, or enlarged by NVIDIA's (then `rtx_upscaling` is "on").
     upscaled: bool,
+    /// What NVIDIA's driver does to the picture: "off" (not asked for, or nothing for it to
+    /// do), "on", "refused" (asked for, and the driver leaves pictures as they are).
+    rtx_upscaling: &'static str,
+    rtx_hdr: &'static str,
     /// The network was switched off for this video: the graphics card did not keep up with it.
     upscaling_slow: bool,
     /// The video is interlaced, and its fields are made whole before they are shown.
@@ -553,6 +562,14 @@ struct DisplayState {
     min: Option<f32>,
     headroom: f32,
     peak_known: bool,
+}
+
+fn rtx_state(state: bsv_engine::Rtx) -> &'static str {
+    match state {
+        bsv_engine::Rtx::Idle => "off",
+        bsv_engine::Rtx::Done => "on",
+        bsv_engine::Rtx::Refused => "refused",
+    }
 }
 
 fn primaries(p: Primaries) -> &'static str {
@@ -625,6 +642,7 @@ impl State {
             devices,
             sharing,
         } = view;
+        let rtx = bsv_engine::rtx_offered();
         let mut settings = SettingsState {
             display_peak: prefs.display_peak,
             reported_peak,
@@ -632,6 +650,8 @@ impl State {
             auto_hdr: prefs.auto_hdr.clone(),
             quality_now: None,
             upscaling: prefs.upscaling.clone(),
+            rtx_upscaling_offered: rtx.super_resolution,
+            rtx_hdr_offered: rtx.hdr,
             interpolation: prefs.interpolation.clone(),
             interpolations: [
                 ("smooth", bsv_engine::Interpolation::Motion),
@@ -814,6 +834,8 @@ impl State {
                 expanded: stats.expanded,
                 expand_now: stats.expand_nits,
                 upscaled: stats.upscaled,
+                rtx_upscaling: rtx_state(stats.rtx_upscaled),
+                rtx_hdr: rtx_state(stats.rtx_hdr),
                 upscaling_slow: status.upscaling_slow,
                 interlaced: stats.interlaced,
                 in_between: match status.in_between {

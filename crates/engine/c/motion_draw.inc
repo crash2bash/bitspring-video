@@ -61,6 +61,36 @@ static const char MOTION_PLANE[] =
     "float bsv_s = textureLod(bsv_share, bsv_pos, 0.0).x;\n"
     "color = mix(textureLod(bsv_a, bsv_pos + bsv_m.xy, 0.0), textureLod(bsv_b, bsv_pos + bsv_m.zw, 0.0), bsv_s);\n";
 
+// The same two where the movement was found as seen from the moment half-way (`halfway` in
+// motion.h). What is at this point at moment t is found where it is in the middle, by stepping
+// back along its way; from there the field says where it comes from in a and in b. At the
+// middle itself that is the picture the network would have made. Towards either picture the
+// two ways are bent to meet it: they need not be of one length (what moves may be slowing
+// down), and a point would otherwise not quite be in its place as the picture itself comes.
+#define MOTION_FROM_THE_MIDDLE \
+    "vec2 bsv_q = bsv_pos;\n" \
+    "for (int bsv_i = 0; bsv_i < 4; bsv_i++) {\n" \
+    "    vec4 bsv_w = textureLod(bsv_fwd, bsv_q, 0.0);\n" \
+    "    bsv_q = bsv_pos - (bsv_t - 0.5) * (bsv_w.zw - bsv_w.xy) / bsv_field;\n" \
+    "}\n"
+
+static const char MOTION_MOVED_HALFWAY[] =
+    MOTION_FROM_THE_MIDDLE
+    "vec4 bsv_m = textureLod(bsv_fwd, bsv_q, 0.0);\n"
+    "vec2 bsv_bend = 0.5 * (bsv_m.xy + bsv_m.zw) * abs(2.0 * bsv_t - 1.0);\n"
+    "color = vec4(bsv_q - bsv_pos, bsv_q - bsv_pos) + (bsv_m - bsv_bend.xyxy) / bsv_field.xyxy;\n";
+
+static const char MOTION_SHARE_HALFWAY[] =
+    MOTION_FROM_THE_MIDDLE
+    "vec4 bsv_m = textureLod(bsv_moved, bsv_pos, 0.0);\n"
+    "vec2 bsv_p = bsv_pos + bsv_m.xy, bsv_o = bsv_pos + bsv_m.zw;\n"
+    "float bsv_first = textureLod(bsv_bwd, bsv_q, 0.0).x;\n"
+    "vec2 bsv_ia = step(vec2(0.0), bsv_p) * step(bsv_p, vec2(1.0));\n"
+    "vec2 bsv_ib = step(vec2(0.0), bsv_o) * step(bsv_o, vec2(1.0));\n"
+    "float bsv_wa = (1.0 - bsv_t) * bsv_first * bsv_ia.x * bsv_ia.y + 1e-4;\n"
+    "float bsv_wb = bsv_t * (1.0 - bsv_first) * bsv_ib.x * bsv_ib.y + 1e-4;\n"
+    "color = vec4(bsv_wb / (bsv_wa + bsv_wb), 0.0, 0.0, 1.0);\n";
+
 static void motion_timed(void *priv, const struct pl_dispatch_info *info)
 {
     bsv_gpu *g = priv;
@@ -118,9 +148,15 @@ static struct queued *motion_mapped(bsv_gpu *g, const struct pl_frame *frame)
 {
     if (frame->num_planes < 1 || !frame->planes[0].texture)
         return NULL;
-    for (int i = 0; i < BSV_MAPPED; i++)
+    for (int i = 0; i < BSV_MAPPED; i++) {
         if (g->mapped[i] && g->mapped[i]->key == frame->planes[0].texture)
             return g->mapped[i];
+#if defined(_WIN32)
+        // Or as NVIDIA's driver has made it over.
+        if (g->mapped[i] && g->mapped[i]->made.did && g->mapped[i]->made.planes[0] == frame->planes[0].texture)
+            return g->mapped[i];
+#endif
+    }
     return NULL;
 }
 
@@ -206,7 +242,8 @@ static bool motion_draw(bsv_gpu *g, const struct pl_frame *a, const struct pl_fr
             motion_reads("bsv_fwd", qb->fields[0]),
             motion_reads("bsv_bwd", qb->fields[1]),
         };
-        ok = motion_step(g, g->motion.moved, "movement: where each part comes from", MOTION_MOVED, reads, 2, t, field);
+        ok = motion_step(g, g->motion.moved, "movement: where each part comes from",
+                         tb->halfway ? MOTION_MOVED_HALFWAY : MOTION_MOVED, reads, 2, t, field);
     }
     if (ok) {
         const struct pl_shader_desc reads[] = {
@@ -214,8 +251,8 @@ static bool motion_draw(bsv_gpu *g, const struct pl_frame *a, const struct pl_fr
             motion_reads("bsv_bwd", qb->fields[1]),
             motion_reads("bsv_moved", g->motion.moved),
         };
-        ok = motion_step(g, g->motion.share, "movement: which picture each part is taken from", MOTION_SHARE, reads,
-                         3, t, field);
+        ok = motion_step(g, g->motion.share, "movement: which picture each part is taken from",
+                         tb->halfway ? MOTION_SHARE_HALFWAY : MOTION_SHARE, reads, 3, t, field);
     }
     for (int p = 0; ok && p < a->num_planes; p++) {
         pl_tex from = a->planes[p].texture;
@@ -288,6 +325,8 @@ int bsv_gpu_motion_draws(const bsv_gpu *g)
 #if defined(__APPLE__)
     // The fields come as the system's buffers, which only `vt` puts before the renderer.
     return g->vt && !g->motion.failed;
+#elif defined(_WIN32)
+    return !g->motion.failed;
 #else
     (void) g;
     return 0;

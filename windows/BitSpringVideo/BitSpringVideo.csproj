@@ -3,7 +3,7 @@
        carrying its own copy of the .NET and Windows App runtimes. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>BitSpringVideo</RootNamespace>
     <AssemblyName>BitSpringVideo</AssemblyName>
@@ -22,7 +22,10 @@
     <Version>0.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.*" />
+    <!-- Of the Windows App SDK only what the interface is drawn with: the whole of it also
+         brings its machine learning and widgets, forty-odd megabytes nothing here uses. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="1.8.*" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="1.8.*" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.*" />
   </ItemGroup>
   <ItemGroup>

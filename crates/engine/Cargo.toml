@@ -7,6 +7,9 @@ links = "bsv"
 
 [dependencies]
 bsv-display = { path = "../display" }
+# Which character set a subtitle file older than UTF-8 is in, and its text (src/charset.rs).
+chardetng = "1"
+encoding_rs = "0.8"
 
 [build-dependencies]
 cc = "1"

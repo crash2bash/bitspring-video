@@ -18,6 +18,7 @@
 #include <stdint.h>
 
 struct AVFrame;
+struct AVBufferRef;
 
 // What the maker leaves with a picture (in AVFrame.opaque_ref).
 #define BSV_MOTION_MAGIC 0x6273766d6f766564ull
@@ -30,8 +31,14 @@ struct bsv_motion_tag {
     // picture before, how far what is there moves by this picture; `backward`, at a point of
     // this picture, how far what is there is from where it was.
     void *forward, *backward;
+    // Or, with `halfway`, what is found as seen from the moment in the middle of the two, in
+    // the processor's memory: `forward` holds four numbers a point, where what is there then
+    // comes from in the picture before and where it is in this one (from the point itself),
+    // and `backward` a byte a point, how much of it is to be taken from the picture before.
+    bool halfway;
     int width, height; // of the fields
     int64_t pts;       // the picture's time as its frame has it, for whoever checks the drawing
+    struct AVBufferRef *under; // what the picture carried in this place before, kept with it
 };
 
 enum {
@@ -49,5 +56,14 @@ void bsv_motion_vt_close(void *maker);
 // before. `astray` is the share of the picture whose movement could not be followed there
 // and back, and `apart` how unlike the two pictures still are once moved by it (0 to 1).
 int bsv_motion_vt_note(void *maker, struct AVFrame *frame, bool fresh, float *astray, float *apart);
+
+// A neural network (RIFE through ncnn), on Windows: motion_rife.c. `unlike` is how unlike the
+// two pictures still are once moved to meet (0 to 1), `relit` how much of the picture sits at
+// other levels of brightness than before (0 to 1); past either of these they are two shots.
+#define BSV_MOTION_UNLIKE_MOST 0.045f
+#define BSV_MOTION_RELIT_MOST 0.30f
+void *bsv_motion_rife_open(const char *param, const void *model, size_t model_len, char *error, int error_len);
+void bsv_motion_rife_close(void *maker);
+int bsv_motion_rife_note(void *maker, struct AVFrame *frame, bool fresh, float *unlike, float *relit);
 
 #endif

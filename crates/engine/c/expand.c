@@ -11,6 +11,10 @@
 #include <libavutil/hwcontext.h>
 #include <libavutil/pixdesc.h>
 
+#if defined(_WIN32)
+#include "d3d_frames.h"
+#endif
+
 // ---- The curve ------------------------------------------------------------------------------
 //
 // Worked in PQ (SMPTE ST 2084), where equal steps are about equally visible: a rise that is
@@ -174,25 +178,43 @@ int bsv_expand_peak_is_heeded(void)
 // highlight smaller than a cell is too small to tire the eye whatever it is raised to.
 #define LOOK_ACROSS 96
 #define LOOK_DOWN 54
+#if defined(_WIN32)
+_Static_assert(LOOK_DOWN == BSV_GLIMPSE_ROWS, "the rows sent for are the rows looked at");
+#endif
 
-static int light_of(const AVFrame *f, struct bsv_light *out);
+static int light_of(const AVFrame *f, bool glimpse, struct bsv_light *out);
 
 int bsv_frame_light(const void *avframe, struct bsv_light *out)
 {
     const AVFrame *f = avframe;
+#if defined(_WIN32)
+    if (f && f->format == AV_PIX_FMT_D3D11) {
+        // One in the graphics card's memory: the rows looked at here were sent for as it was
+        // decoded (see d3d_frames.h).
+        AVFrame *rows = av_frame_alloc();
+        int read = 0;
+        if (rows && bsv_d3d_glimpse(f, rows)) {
+            read = light_of(rows, true, out);
+            bsv_d3d_glimpse_done(f);
+        }
+        av_frame_free(&rows);
+        return read;
+    }
+#endif
     if (f && f->hw_frames_ctx) {
         // A picture handed on where the video decoder left it (the Mac's, drawn from there):
         // read through a view of that memory, nothing copied. Unread, it would never be
         // raised, as if it were bright all over.
         AVFrame *view = av_frame_alloc();
-        int read = view && av_hwframe_map(view, f, AV_HWFRAME_MAP_READ) >= 0 && light_of(view, out);
+        int read = view && av_hwframe_map(view, f, AV_HWFRAME_MAP_READ) >= 0 && light_of(view, false, out);
         av_frame_free(&view);
         return read;
     }
-    return light_of(f, out);
+    return light_of(f, false, out);
 }
 
-static int light_of(const AVFrame *f, struct bsv_light *out)
+// `glimpse`: the frame holds only the rows looked at, two for each place (bsv_d3d_glimpse).
+static int light_of(const AVFrame *f, bool glimpse, struct bsv_light *out)
 {
     if (!f || f->width <= 0 || f->height <= 0 || !f->data[0])
         return 0;
@@ -231,6 +253,8 @@ static int light_of(const AVFrame *f, struct bsv_light *out)
     int bright = 0, top = 0;
     for (int j = 0; j < LOOK_DOWN; j++) {
         int y = (int) (((int64_t) (2 * j + 1) * f->height) / (2 * LOOK_DOWN));
+        if (glimpse)
+            y = 2 * j + (y & 1);
         for (int i = 0; i < LOOK_ACROSS; i++) {
             int x = (int) (((int64_t) (2 * i + 1) * f->width) / (2 * LOOK_ACROSS));
             unsigned most = 0;

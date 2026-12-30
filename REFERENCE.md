@@ -20,7 +20,7 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   clears the Metal layer’s EDR tone-mapping metadata before acquiring an encoded drawable.
   This also clears stale metadata when switching back to SDR.
 - HDR mapped down to SDR when the display is SDR or has HDR switched off, with a note saying so
-- SDR stays SDR. On a Mac with HDR active and a reported black level at or below 0.001 cd/m²,
+- SDR stays SDR unless its highlights are switched to be raised. On a Mac with HDR active and a reported black level at or below 0.001 cd/m²,
   BT.1886 uses a near-zero target black. Other displays keep libplacebo’s default contrast.
 - Display detection: HDR on/off, peak and black level, gamut; rechecked every second while playing
 
@@ -143,6 +143,16 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   `film.ru.ass`, `film [Group].ass`), beside it or up to three folders below it (`Subs/`,
   `RUS Subs/[Group]/`), with the fonts from a `Fonts` folder near them; and any subtitle
   file dropped on a video that is playing
+- Subtitle files that are not UTF-8 are read as well. UTF-16 is known by its byte order mark. A
+  file in an older character set (Windows-1251, KOI8-R, Windows-1250, Shift JIS, GBK and the
+  others a system once had by its language) does not say which, so the set is guessed from its
+  letters, as a browser does for an old page (`crates/engine/src/charset.rs`), and the log says
+  what it was taken for. Few words give little to guess by, and there is no choosing the set by
+  hand where the guess is wrong; UTF-16 without a mark is not read. A UTF-8 file with a few
+  broken bytes stays UTF-8, those bytes shown as �. A text track inside a film (SRT, ASS/SSA,
+  WebVTT in Matroska) is looked at line by line, and a line that is not valid UTF-8 is taken for
+  Windows-1251 or Windows-1252 (`crates/engine/c/sub_text.c`). None of this needs FFmpeg's
+  iconv, which the Android libraries are built without
 - Sound files outside the video (a dubbing kept beside it: `film.mka`, `film.rus.ac3`,
   `RUS Sound/[Studio]/film.mka`), found by the same rule and listed with the video's own
   tracks; and any sound file dropped on a video that is playing. The file is read in step
@@ -266,7 +276,8 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   on 2026-12-11 against some twenty other ways (ArtCNN's larger and newer ones, CuNNy, Anime4K,
   RAVU, the Mac's own scaler in VideoToolbox): none gave a better picture for its time on
   film, and those four to six times heavier gave the same one
-- Smooth movement, off until switched on in settings (the Mac, macOS 15.4 or later): every
+- Smooth movement, off until switched on in settings (the Mac, macOS 15.4 or later, and
+  [Windows](#smooth-movement-on-windows)): every
   refresh of the display that falls between two of the film's pictures shows the picture of
   its own moment, so a film at 24 a second moves as evenly as a display at 60 or 120 allows,
   as a television's motion smoothing does. The movement from each picture to the next is
@@ -365,6 +376,44 @@ build machine, which has neither a graphics card nor an HDR screen: HDR output, 
 decoding and sound on Windows have not yet been judged on a real machine. It has no installer:
 each time it starts it tells Windows, for the person using it only, which files it opens and
 where it is now.
+
+It has since been run on a machine with an RTX 5080 and an HDR10 display (December 2026):
+hardware decoding, HDR output, frames in between by the neural network. Sound has still not
+been judged there. A picture decoded by the graphics card stays in its memory all the way to
+the screen; `BSV_COPY_PICTURES=1` brings back the way through the computer's own, to compare.
+
+### RTX Video
+
+Where NVIDIA's driver has them, two more choices appear in the settings, both off until
+chosen: upscaling by RTX Video Super Resolution (`set upscaling rtx`), which enlarges a
+picture to the window and cleans up what compression left, and SDR made HDR by RTX Video HDR
+(`set autoHdr rtx`), on a display that is in HDR. They are reached through Direct3D's video
+processor, as Chromium and mpv do it, without NVIDIA's closed SDK. On the RTX 5080 a 540p
+picture is enlarged to 4K in about half a millisecond.
+
+The driver gives them to one video at a time, of all the programs there are, and says nothing
+when it does not: it takes the request and leaves the picture as it was. So the player
+compares, every two seconds, a few rows of the picture with and without. While they are the
+same it shows its own (the usual scaling; highlights raised as in "standard"), the signal
+panel says so, and RTX is taken up again when it works. Neither is used for Dolby Vision's own
+colours, for a picture with film grain to add, or for interlaced video, and SDR in BT.2020 is
+not made HDR.
+
+### Smooth movement on Windows
+
+The movement is found there by RIFE, the neural network that makes whole frames in between on
+the Mac, on a copy of each picture at 960x544; the renderer then draws from it as on the Mac,
+at every refresh of the display, on a picture of any size and depth
+(`crates/engine/c/motion_rife.c`). Whole frames are not made on Windows: at 3840x2160 an RTX
+5080 did not make them in time, and only 8-bit pictures could be given to the network. Finding
+the movement takes 15 to 24 ms there with the display at 240 Hz, so videos at up to 30 pictures
+a second get it. With RTX Video on, the driver works on the film's own pictures, and those in
+between are drawn from what it made.
+
+Measured on 2026-12-30 as `scripts/motion-check.sh` does it, on five stretches of two films at
+1920x1080 and 1920x800 with every second picture left out: 33.9 to 46.9 dB of brightness
+against the truth, where the picture before held gives 25.6 to 41.1 and the two neighbours
+mixed 27.9 to 45.9.
 
 ## Android TV
 
@@ -721,20 +770,43 @@ For frames in between by the neural network the core also needs ncnn, which MSYS
 package: `.github/workflows/windows.yml` shows how it is built and put under `/ucrt64`
 beforehand. Without it the core builds and runs without that choice.
 
-And the application, with the [.NET 8 SDK](https://dotnet.microsoft.com/download):
+And the application, with the [.NET 10 SDK](https://dotnet.microsoft.com/download):
 
 ```
 dotnet build windows/BitSpringVideo/BitSpringVideo.csproj -c Release -p:Platform=x64
 ```
 
-That leaves the application in `windows/BitSpringVideo/bin/x64/Release/net8.0-windows10.0.19041.0/win-x64`.
+That leaves the application in `windows/BitSpringVideo/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64`.
 Copy the contents of `target/bundle/BitSpring-Video-windows` into it: `BitSpringVideo.exe` there
 is the player. Beside it, `bitspring-video.exe` is the same player in a bare window, for
 `--displays`, `--info` and scripted runs. (Do not send the build elsewhere with `-o`: some
 versions of the SDK then lose the windows' compiled markup, and the application stops at start.)
 
-`.github/workflows/windows.yml` does all of this on matching pushes to main, starts the application on a clip,
-photographs it, and keeps the folder as a download.
+MSYS2's libraries are for your own machine: its FFmpeg includes GPL parts (x264, x265 and
+other encoders), and it brings about a hundred libraries the player has no use for. The player
+to give to others is made, as on the Mac, with libraries of our own, from each project's source
+archive (see [Building (Mac)](#building-mac) for what is left out of FFmpeg and why):
+
+```
+pacman -S --needed make diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,nasm,meson,python-jinja}
+scripts/build-libraries-windows.sh       # into target/windows-libs/prefix ($BSV_WINDOWS_LIBS_HOME)
+scripts/release-windows.sh --sources     # into target/release-windows
+```
+
+The second script builds both halves of the player and puts them in one folder with
+`Licenses.txt`: the licence of every library and Rust crate in it and of Microsoft's
+components, with where each one's source is. It stops at a file it cannot account for, at a
+library that is not one of those built, and at an FFmpeg that says it is not under the LGPL.
+It leaves the folder, the same as a zip and, with `--sources`, one file with the source of all
+of it, the player's own as it is in the working tree included: the LGPL and the GPL ask for it
+to be published beside each copy given out. `$DOTNET` names `dotnet.exe` where it is not on
+the PATH. The player is not signed, so Windows warns of an unknown publisher, and there is no
+installer. `cargo build` takes these libraries when told where they are,
+`BSV_WINDOWS_LIBS="$(cygpath -m "$PWD")/target/windows-libs/prefix"`, and MSYS2's otherwise.
+
+`.github/workflows/windows.yml` builds the player with MSYS2's libraries on matching pushes to
+main, starts the application on a clip, photographs it, and keeps the folder as a download, to
+try and not to hand on.
 
 ## Building (Android TV)
 

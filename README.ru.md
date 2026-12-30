@@ -68,7 +68,7 @@ cargo build --locked --release -p bitspring-video
 | Сборка | Что проверено |
 | --- | --- |
 | [macOS](REFERENCE.md#building-mac) | Основная платформа. Интерфейс SwiftUI на 24 языках, 10-битный вывод HDR и преобразование HDR в SDR. |
-| [Windows](REFERENCE.md#building-windows) | Воспроизведение через WinUI 3 и Direct3D 11 на сервере сборки. HDR, аппаратное декодирование и звук ещё предстоит проверить на реальном оборудовании. |
+| [Windows](REFERENCE.md#building-windows) | WinUI 3 и Direct3D 11. HDR, аппаратное декодирование и RTX Video опробованы на одной машине (RTX 5080, экран HDR10). Звук ещё предстоит проверить на реальном оборудовании. |
 | [Android TV](REFERENCE.md#building-android-tv) | Экспериментальная версия. Dolby Vision профиля 8.1 проверен на Shield TV Pro. Выводом видео и преобразованием яркости управляет устройство. |
 
 ## Как помочь проекту
