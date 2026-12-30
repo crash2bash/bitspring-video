@@ -202,7 +202,7 @@
                 IsTabStop="False"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center">
-                <FontIcon x:Name="MiniPlayGlyph" Glyph="&#xE769;" FontSize="17" />
+                <FontIcon x:Name="MiniPlayGlyph" Glyph="&#xF8AE;" FontSize="17" />
             </Button>
             <Button
                 x:Name="MiniBack"
@@ -320,10 +320,10 @@
                     <!-- To the file before this one in the folder or the playlist, and the one after:
                          there when there is more than one. -->
                     <Button x:Name="PreviousButton" Grid.Column="0" Style="{StaticResource OnGlass}" Click="OnPreviousClick" Padding="6" Visibility="Collapsed">
-                        <FontIcon Glyph="&#xE892;" FontSize="14" />
+                        <FontIcon Glyph="&#xF8AC;" FontSize="13" />
                     </Button>
                     <Button x:Name="NextButton" Grid.Column="2" Style="{StaticResource OnGlass}" Click="OnNextClick" Padding="6" Visibility="Collapsed">
-                        <FontIcon Glyph="&#xE893;" FontSize="14" />
+                        <FontIcon Glyph="&#xF8AD;" FontSize="13" />
                     </Button>
 
                     <!-- The one filled shape in the interface: the key takes the signal's colour. -->
@@ -338,7 +338,7 @@
                         BorderThickness="0"
                         IsTabStop="False"
                         VerticalAlignment="Center">
-                        <FontIcon x:Name="PlayGlyph" Glyph="&#xE769;" FontSize="15" />
+                        <FontIcon x:Name="PlayGlyph" Glyph="&#xF8AE;" FontSize="15" />
                     </Button>
                     <TextBlock
                         x:Name="Elapsed"
