@@ -163,6 +163,10 @@
       "BitSpring Video pro Android TV přehrává vaše soubory bez účtu. Neobsahuje reklamu, analytiku ani sledování. Přehrávač uchovává v televizi nastavení, historii, pozice přehrávání, zvolené stopy, náhledové snímky a spárované počítače. Aby našel shodné úvody a vyrovnal hlasitost mezi soubory, může v televizi ukládat do mezipaměti zvukové otisky a naměřenou hlasitost. Tyto informace ani vaše média neodesílá vývojáři. Pokud povolíte přístup ke všem souborům, čte videa a také titulky, zvukové stopy a písma uložené vedle nich. Vaše soubory nikdy nemění ani nemaže. Chcete-li místní data smazat, vymažte data aplikace v nastavení televize nebo aplikaci odinstalujte."
     ],
     [
+      "Windows",
+      "BitSpring Video pro Windows přehrává vaše soubory bez účtu. Neobsahuje reklamy, analytiku ani sledování. Přehrávač uchovává v počítači nastavení, historii, pozice přehrávání, vybrané stopy a spárované televizory a může tam ukládat zvukové otisky a měření hlasitosti. Tyto informace ani vaše média neposílá vývojáři. Sdílení s televizorem je vypnuté, dokud ho nezapnete. Odinstalováním verze z Microsoft Storu se tato data smažou. U ostatních kopií smažte složky BitSpring Video v %APPDATA% a %LOCALAPPDATA%. U verze z obchodu může Microsoft vývojáři poskytovat souhrnné údaje a hlášení o pádech podle vlastních zásad ochrany osobních údajů."
+    ],
+    [
       "Tento web",
       "Web ukládá jazyk, který jste ručně zvolili, v tomto prohlížeči. Nepoužívá analytiku ani sledovací cookies. Vercel zpracovává webové požadavky včetně IP adres, aby mohl web poskytovat a chránit. Na externí weby, jako je GitHub, se vztahují jejich vlastní zásady ochrany soukromí."
     ]

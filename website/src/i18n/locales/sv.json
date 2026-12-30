@@ -163,6 +163,10 @@
       "BitSpring Video för Android TV spelar upp dina filer utan konto. Appen har ingen reklam, analys eller spårning. Spelaren sparar inställningar, historik, uppspelningspositioner, valda spår, förhandsbilder och parkopplade datorer på tv:n. För att hitta matchande intron och jämna ut ljudnivån mellan filer kan den cachelagra ljudfingeravtryck och ljudnivåmätningar på tv:n. Den skickar inte den här informationen eller dina medier till utvecklaren. När åtkomst till alla filer är tillåten läser den videor samt de undertexter, ljudspår och typsnitt som ligger bredvid dem. Den ändrar eller raderar aldrig dina filer. Om du vill radera lokala data rensar du appens data i tv:ns inställningar eller avinstallerar appen."
     ],
     [
+      "Windows",
+      "BitSpring Video för Windows spelar dina filer utan konto. Det finns ingen reklam, analys eller spårning. Spelaren sparar inställningar, historik, uppspelningspositioner, spårval och parkopplade tv-apparater på datorn och kan lagra ljudfingeravtryck och ljudstyrkemätningar där. Den skickar inte dessa uppgifter eller dina medier till utvecklaren. Delning med tv:n är avstängd tills du slår på den. När du avinstallerar versionen från Microsoft Store raderas uppgifterna. För andra kopior raderar du mapparna BitSpring Video i %APPDATA% och %LOCALAPPDATA%. För Store-versionen kan Microsoft ge utvecklaren sammanställda siffror och kraschrapporter enligt sin egen integritetspolicy."
+    ],
+    [
       "Den här webbplatsen",
       "Webbplatsen sparar ditt manuella språkval i den här webbläsaren. Den använder ingen analys och inga spårningscookies. Vercel behandlar webbförfrågningar, inklusive IP-adresser, för att leverera och skydda webbplatsen. Externa webbplatser som GitHub tillämpar sina egna integritetspolicyer."
     ]

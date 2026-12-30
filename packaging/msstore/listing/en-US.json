@@ -1,0 +1,30 @@
+{
+  "language": "en-US",
+  "title": "BitSpring Video",
+  "shortDescription": "Plays the films you keep in your own files, with HDR as it was mastered and a plain account of what happens to the picture on its way to the screen.",
+  "description": "BitSpring Video plays the films you keep in your own files. No account, no advertising, nothing about you sent anywhere. It is free and open source.\n\nHDR AS IT WAS MASTERED\n• HDR10 and HLG films play in HDR on a display that is in HDR, fitted to the brightness the display really has. On an ordinary display they are brought down to SDR with care for the highlights.\n• The signal panel says in plain words what the film is, what reaches the screen and what was changed on the way.\n• SDR films can be shown with brighter highlights on an HDR display, if you like. It is off until you choose it.\n\nA SHARPER, SMOOTHER PICTURE, WHEN YOU WANT ONE\n• Small videos can be enlarged by a neural network, made to keep to the film or to clean up compression as well.\n• With an NVIDIA RTX graphics card: RTX Video Super Resolution and RTX Video HDR.\n• Smooth movement draws pictures between the film's own, for videos of up to 30 pictures a second.\nAll of these are choices in the settings, and need a graphics card that keeps up.\n\nSUBTITLES IN TWO LANGUAGES\n• Two tracks at once, one at the top and one at the bottom.\n• SRT and styled ASS/SSA subtitles, from inside the film or from a file beside it. Old files in Windows-1251 and other character sets are read as they should be.\n• Size, colour, background, height and delay are yours to set. In HDR subtitles have a brightness of their own.\n\nSERIES AND LONG FILMS\n• Each film goes on from where you stopped, with the tracks you chose.\n• The next episode starts by itself. Openings and credits can be skipped with a button or without asking.\n• Chapters, small pictures over the seek bar, playback at another speed, a sleep timer.\n• A small window that stays above the others.\n\nSOUND\n• Clearer speech, night sound for quiet evenings, and an even loudness from file to file.\n• Sound tracks from inside the film or from a file beside it.\n\nON THE TELEVISION TOO\n• Share folders of films with BitSpring Video for Android TV over your home network. Off until you switch it on, and you let each television in yourself. What is sent is not encrypted: use it on a network you trust.\n\nPlays MKV, MP4, MOV, WebM, AVI, TS and other files with HEVC, H.264, AV1, VP9 and other video. Hardware decoding depends on your graphics card and the format.\n\nHDR output needs an HDR display with HDR switched on in Windows. The interface is in English and Russian.\n\nBitSpring Video is under the GNU General Public License, version 3. Its source: github.com/crash2bash/bitspring-video",
+  "features": [
+    "HDR10 and HLG shown in HDR, fitted to your display",
+    "A signal panel that says what was changed in the picture",
+    "Two subtitle tracks at once",
+    "Neural upscaling, and RTX Video on NVIDIA RTX cards",
+    "Smooth movement for films",
+    "Goes on from where you stopped",
+    "Skips openings and credits",
+    "Night sound and clearer speech",
+    "Films from your computer on Android TV",
+    "Free and open source: no account, no ads, no tracking"
+  ],
+  "searchTerms": [
+    "video player",
+    "hdr",
+    "mkv",
+    "4k",
+    "subtitles",
+    "rtx video",
+    "hevc"
+  ],
+  "copyright": "2026 Oleksandr Hurov",
+  "licenseTerms": "BitSpring Video is free software under the GNU General Public License, version 3: https://www.gnu.org/licenses/gpl-3.0.html. Its source is at https://github.com/crash2bash/bitspring-video. The licences of the libraries it includes are in the app: Settings, About, Licences.",
+  "releaseNotes": "First release of BitSpring Video for Windows."
+}

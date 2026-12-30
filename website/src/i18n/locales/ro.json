@@ -163,6 +163,10 @@
       "BitSpring Video pentru Android TV redă fișierele tale fără cont. Nu are publicitate, analiză sau urmărire. Playerul păstrează pe televizor setările, istoricul, pozițiile de redare, pistele alese, imaginile de previzualizare și computerele asociate. Pentru a găsi genericele care se potrivesc și a egaliza volumul între fișiere, poate stoca în cache pe televizor amprente audio și măsurători ale volumului. Nu trimite aceste informații sau conținutul tău media dezvoltatorului. Dacă permiți accesul la toate fișierele, citește videoclipurile, precum și subtitrările, pistele audio și fonturile aflate lângă ele. Nu modifică și nu șterge niciodată fișierele tale. Pentru a șterge datele locale, șterge datele aplicației din setările televizorului sau dezinstalează aplicația."
     ],
     [
+      "Windows",
+      "BitSpring Video pentru Windows redă fișierele tale fără cont. Nu are reclame, analiză sau urmărire. Playerul păstrează pe computer setările, istoricul, pozițiile de redare, pistele alese și televizoarele asociate și poate stoca acolo amprente audio și măsurători ale volumului. Nu trimite aceste informații sau fișierele tale dezvoltatorului. Partajarea cu televizorul este oprită până când o activezi. Dezinstalarea versiunii din Microsoft Store șterge aceste date. Pentru alte copii, șterge dosarele BitSpring Video din %APPDATA% și %LOCALAPPDATA%. Pentru versiunea din magazin, Microsoft poate oferi dezvoltatorului cifre generale și rapoarte de erori conform propriei politici de confidențialitate."
+    ],
+    [
       "Acest site",
       "Site-ul stochează în acest browser limba aleasă manual. Nu folosește instrumente de analiză și nici cookie-uri de urmărire. Vercel procesează cererile web, inclusiv adresele IP, pentru a livra și a proteja site-ul. Site-urile externe, precum GitHub, aplică propriile politici de confidențialitate."
     ]

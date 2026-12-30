@@ -163,6 +163,10 @@
       "BitSpring Video voor Android TV speelt je bestanden af zonder account. De app bevat geen advertenties, analyses of tracking. De speler bewaart instellingen, geschiedenis, afspeelposities, gekozen sporen, voorbeeldbeelden en gekoppelde computers op de tv. Om overeenkomende intro’s te vinden en het volume tussen bestanden gelijk te trekken, kan de speler audiovingerafdrukken en volumemetingen in een cache op de tv bewaren. Deze gegevens en je media worden niet naar de ontwikkelaar gestuurd. Als toegang tot alle bestanden is toegestaan, leest de speler video’s en de ondertitels, audiosporen en lettertypen die ernaast staan. Je bestanden worden nooit gewijzigd of verwijderd. Wis de app-gegevens in de instellingen van de tv of verwijder de app om de lokale gegevens te wissen."
     ],
     [
+      "Windows",
+      "BitSpring Video voor Windows speelt je bestanden af zonder account. Er is geen reclame, analyse of tracking. De speler bewaart instellingen, geschiedenis, afspeelposities, gekozen sporen en gekoppelde tv’s op je computer en kan daar audiovingerafdrukken en volumemetingen opslaan. Hij stuurt deze gegevens of je media niet naar de ontwikkelaar. Delen met de tv staat uit totdat je het inschakelt. Als je de versie uit de Microsoft Store verwijdert, worden deze gegevens gewist. Verwijder bij andere kopieën de mappen BitSpring Video in %APPDATA% en %LOCALAPPDATA%. Voor de Store-versie kan Microsoft de ontwikkelaar volgens zijn eigen privacybeleid samengevatte cijfers en crashrapporten geven."
+    ],
+    [
       "Deze website",
       "De site bewaart je handmatige taalkeuze in deze browser. Hij gebruikt geen analytics en geen trackingcookies. Vercel verwerkt webverzoeken, inclusief IP-adressen, om de site aan te bieden en te beschermen. Externe sites zoals GitHub hanteren hun eigen privacybeleid."
     ]

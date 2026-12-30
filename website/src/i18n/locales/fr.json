@@ -163,6 +163,10 @@
       "BitSpring Video pour Android TV lit vos fichiers sans compte. Il ne contient ni publicité, ni outil d’analyse, ni suivi. Le lecteur conserve sur le téléviseur les réglages, l’historique, les positions de lecture, le choix des pistes, les images d’aperçu et les ordinateurs associés. Pour repérer les intros identiques et égaliser le volume entre les fichiers, il peut mettre en cache sur le téléviseur des empreintes audio et des mesures de volume sonore. Il n’envoie ni ces informations ni vos médias au développeur. Lorsque l’accès à tous les fichiers est autorisé, il lit les vidéos ainsi que les sous-titres, les pistes audio et les polices placés à côté. Il ne modifie ni ne supprime jamais vos fichiers. Pour supprimer les données locales, effacez les données de l’app dans les réglages du téléviseur ou désinstallez l’app."
     ],
     [
+      "Windows",
+      "BitSpring Video pour Windows lit vos fichiers sans compte. L’app ne contient ni publicité, ni analyse, ni suivi. Le lecteur conserve sur votre ordinateur les réglages, l’historique, les positions de lecture, les pistes choisies et les téléviseurs associés, et peut y mettre en cache des empreintes audio et des mesures de volume. Il n’envoie ni ces informations ni vos médias au développeur. Le partage avec le téléviseur est désactivé tant que vous ne l’activez pas. La désinstallation de la version du Microsoft Store supprime ces données. Pour les autres copies, supprimez les dossiers BitSpring Video dans %APPDATA% et %LOCALAPPDATA%. Pour la version du Store, Microsoft peut fournir au développeur des chiffres globaux et des rapports de plantage selon sa propre politique de confidentialité."
+    ],
+    [
       "Ce site",
       "Le site enregistre dans ce navigateur la langue que vous avez choisie manuellement. Il n’utilise aucun outil d’analyse ni cookie de suivi. Vercel traite les requêtes web, y compris les adresses IP, pour servir et protéger le site. Les sites externes comme GitHub appliquent leurs propres règles de confidentialité."
     ]
