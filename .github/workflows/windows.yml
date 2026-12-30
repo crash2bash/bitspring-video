@@ -300,6 +300,9 @@ jobs:
           Remove-Item "$here\shots\history.json" -ErrorAction SilentlyContinue
           Photograph "5-first-visit" 18 @($clip) $true
           Photograph "6-picked-up" 11 @($clip) $true
+          # A window too narrow for the whole bar: the seek bar keeps its room, and what does not
+          # fit is under "...".
+          Photograph "7-narrow" 14 @("$here\clip\series\Show-01.mkv", "--size", "640x420")
           # The first of two six-second episodes: the second should start by itself, and the
           # list (opened from "1 / 2") should follow it there.
           Photograph "8-series" 40 @("$here\clip\series\Show-01.mkv", "--show", "queue")

@@ -68,7 +68,8 @@ public partial class App : Application
 }
 
 /// <summary>How the program was started.</summary>
-public sealed record Launch(List<string> Files, string? Settings, string? Log, string? Show, bool Pin, bool Sound)
+public sealed record Launch(List<string> Files, string? Settings, string? Log, string? Show, bool Pin, bool Sound,
+    int? Width = null, int? Height = null)
 {
     public static Launch Parse(string[] args)
     {
@@ -77,6 +78,7 @@ public sealed record Launch(List<string> Files, string? Settings, string? Log, s
         string? settings = null, log = null, show = null;
         var pin = false;
         var sound = true;
+        int? width = null, height = null;
         for (var i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -86,12 +88,18 @@ public sealed record Launch(List<string> Files, string? Settings, string? Log, s
                 // For screenshots: open a panel ("signal", "settings", "television", "queue"), keep the controls up.
                 case "--show" when i + 1 < args.Length: show = args[++i]; break;
                 case "--pin": pin = true; break;
+                // And in a window of this size, "700x420", in the screen's pixels.
+                case "--size" when i + 1 < args.Length:
+                    var size = args[++i].Split('x');
+                    if (size.Length == 2 && int.TryParse(size[0], out var w) && int.TryParse(size[1], out var h) && w > 0 && h > 0)
+                        (width, height) = (w, h);
+                    break;
                 case "--no-sound": sound = false; break;
                 default:
                     if (!args[i].StartsWith("--")) files.Add(args[i]);
                     break;
             }
         }
-        return new Launch(files, settings, log, show, pin, sound);
+        return new Launch(files, settings, log, show, pin, sound, width, height);
     }
 }
