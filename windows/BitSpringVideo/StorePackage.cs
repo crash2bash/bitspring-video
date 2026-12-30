@@ -34,18 +34,8 @@ internal static class StorePackage
     /// into the files of a copy unpacked from the zip, where there is one: Windows sets apart only
     /// the files a package makes itself. Null outside a package.
     /// </summary>
-    public static string? Settings()
-    {
-        if (!Inside) return null;
-        try
-        {
-            return Path.Combine(ApplicationData.Current.LocalFolder.Path, "settings.json");
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
+    public static string? Settings() =>
+        Inside ? Path.Combine(ApplicationData.Current.LocalFolder.Path, "settings.json") : null;
 
     /// <summary>
     /// The files this was started to open, as Windows hands them to a package: all of them, where

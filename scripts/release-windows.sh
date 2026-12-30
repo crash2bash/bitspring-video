@@ -46,12 +46,16 @@ BSV_PACKAGE="$HOME_DIR/core" scripts/package-windows.sh
 
 APP=windows/BitSpringVideo/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64
 # From nothing: what an earlier build left in the folder is not in the application now.
-rm -rf windows/BitSpringVideo/bin/x64/Release
+rm -rf windows/BitSpringVideo/bin/x64/Release windows/BitSpringVideo/obj/x64/Release
 "$DOTNET" build windows/BitSpringVideo/BitSpringVideo.csproj -c Release -p:Platform=x64 --nologo -v quiet
 
 rm -rf "$OUT"
 cp -r "$APP" "$OUT"
 rm -f "$OUT"/*.pdb
+# Which of the Windows App SDK's libraries has which classes, for the Store's package
+# (packaging/msstore): kept beside the folder it is of.
+find windows/BitSpringVideo/obj/x64/Release -name WindowsAppSDK.manifest -exec cp {} "$OUT.WindowsAppSDK.manifest" \;
+[ -s "$OUT.WindowsAppSDK.manifest" ] || { echo "the build left no WindowsAppSDK.manifest" >&2; exit 1; }
 for file in "$HOME_DIR"/core/*; do
   [ ! -e "$OUT/$(basename "$file")" ] || { echo "in both halves: $(basename "$file")" >&2; exit 1; }
 done

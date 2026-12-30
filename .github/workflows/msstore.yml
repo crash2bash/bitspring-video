@@ -18,6 +18,10 @@ on:
       - "scripts/build-libraries-windows.sh"
       - "scripts/release-windows.sh"
       - "scripts/licenses-windows.py"
+      - "scripts/package-windows.sh"
+      # The application; the rest of the player is built and tried on main by windows.yml.
+      - "windows/**"
+      - "crates/winhost/**"
 
 concurrency:
   group: msstore-${{ github.ref }}

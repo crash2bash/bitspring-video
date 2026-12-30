@@ -102,12 +102,11 @@ foreach ($ico in Get-ChildItem (Join-Path $layout 'Assets') -Filter 'Document*.i
     }
 }
 
-# The Windows App SDK's classes: from the manifest the build made for the .exe, those of each
-# DLL that is in the package.
-$sdkManifest = @(Get-ChildItem (Join-Path $repo 'windows\BitSpringVideo\obj') -Recurse -Filter 'WindowsAppSDK.manifest' |
-    Where-Object { $_.FullName -match '\\x64\\Release\\' })
-if ($sdkManifest.Count -ne 1) { throw "There are $($sdkManifest.Count) WindowsAppSDK.manifest files of a Release build: want one" }
-$sdk = [xml](Get-Content -Raw $sdkManifest[0].FullName)
+# The Windows App SDK's classes: from the manifest the build made for the .exe, which
+# release-windows.sh kept beside the folder, those of each DLL that is in the package.
+$sdkManifest = "$($App.TrimEnd('\', '/')).WindowsAppSDK.manifest"
+if (-not (Test-Path $sdkManifest)) { throw "There is no $sdkManifest (scripts/release-windows.sh makes it)" }
+$sdk = [xml](Get-Content -Raw $sdkManifest)
 $servers = foreach ($file in $sdk.assembly.ChildNodes | Where-Object { $_.LocalName -eq 'file' }) {
     if (-not (Test-Path (Join-Path $layout $file.name))) { continue }
     $classes = @($file.ChildNodes | Where-Object { $_.LocalName -eq 'activatableClass' } | ForEach-Object {
@@ -123,7 +122,7 @@ $servers = foreach ($file in $sdk.assembly.ChildNodes | Where-Object { $_.LocalN
         '    </Extension>'
     ) -join "`r`n"
 }
-if (-not $servers) { throw "$($sdkManifest[0].FullName) names no classes" }
+if (-not $servers) { throw "$sdkManifest names no classes" }
 
 $escape = { param($s) [Security.SecurityElement]::Escape($s) }
 $manifest = (Get-Content -Raw -Encoding UTF8 (Join-Path $PSScriptRoot 'AppxManifest.xml')) -replace '<!--[\s\S]*?-->\s*', ''
