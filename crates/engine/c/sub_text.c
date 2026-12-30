@@ -89,16 +89,13 @@ enum bsv_charset bsv_text_8bit_set(const struct bsv_text_look *look)
     return look->cyrillic > look->latin ? BSV_CHARSET_CP1251 : BSV_CHARSET_CP1252;
 }
 
-enum bsv_charset bsv_text_file_charset(const uint8_t *text, int len)
+enum bsv_charset bsv_text_mark(const uint8_t *text, int len)
 {
     if (len >= 2 && text[0] == 0xFF && text[1] == 0xFE)
         return BSV_CHARSET_UTF16LE;
     if (len >= 2 && text[0] == 0xFE && text[1] == 0xFF)
         return BSV_CHARSET_UTF16BE;
-    struct bsv_text_look look = bsv_text_look(text, len);
-    if (!look.strays)
-        return BSV_CHARSET_UTF8;
-    return bsv_text_is_8bit(&look) ? bsv_text_8bit_set(&look) : BSV_CHARSET_UTF8_DAMAGED;
+    return BSV_CHARSET_UTF8;
 }
 
 // The character of UTF-16 at `*text`, which is moved past it. Half of a pair is not one.

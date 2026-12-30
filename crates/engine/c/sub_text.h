@@ -1,8 +1,10 @@
 // The character set of subtitles that are not UTF-8.
 //
-// A subtitle file is UTF-16, which begins with a byte order mark, or UTF-8, or, an older one,
-// in one of the 8-bit sets of Windows, and does not say in which. What is not UTF-8 is told
-// apart here and made UTF-8 before FFmpeg takes it to pieces.
+// What is not UTF-8 is made UTF-8 before FFmpeg takes it to pieces. A whole file in a set older
+// than Unicode is seen to before it comes here, in src/charset.rs, which knows many and guesses
+// by all of the text. Here are the two other cases: a file in UTF-16, which says so by a byte
+// order mark, and the lines of a track inside a film, which come one at a time and are taken for
+// Windows-1251 or Windows-1252.
 //
 // Not with FFmpeg's own means. It refuses 8-bit text line by line unless told the set
 // (`sub_charenc`), and then needs iconv, which the libraries for Android are built without. It
@@ -36,8 +38,8 @@ struct bsv_text_look bsv_text_look(const uint8_t *text, int len);
 bool bsv_text_is_8bit(const struct bsv_text_look *look);
 // Which 8-bit set, for text that is in one.
 enum bsv_charset bsv_text_8bit_set(const struct bsv_text_look *look);
-// What a whole file of text is written in, by its byte order mark or else by all of it.
-enum bsv_charset bsv_text_file_charset(const uint8_t *text, int len);
+// Which UTF-16 a file of text is in, by the byte order mark it begins with, or BSV_CHARSET_UTF8.
+enum bsv_charset bsv_text_mark(const uint8_t *text, int len);
 
 // The text as UTF-8. `out` has room for three times `len`. Returns the length written.
 int bsv_text_to_utf8(const uint8_t *text, int len, enum bsv_charset from, uint8_t *out);

@@ -143,16 +143,16 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   `film.ru.ass`, `film [Group].ass`), beside it or up to three folders below it (`Subs/`,
   `RUS Subs/[Group]/`), with the fonts from a `Fonts` folder near them; and any subtitle
   file dropped on a video that is playing
-- Subtitle files that are not UTF-8 are read as well (`crates/engine/c/sub_text.c`). UTF-16 is
-  known by its byte order mark. A file without one that is not valid UTF-8 is taken for
-  Windows-1251 when its letters beyond ASCII mostly stand side by side, as in Cyrillic words,
-  and for Windows-1252 (Western Europe) when they stand among ASCII letters; the log says
-  which. Other 8-bit and Asian character sets (Windows-1250 and 1253, KOI8-R, Shift JIS, GBK)
-  and UTF-16 without a mark are not recognised, and come out as wrong letters or not at all.
-  A UTF-8 file with a few broken bytes stays UTF-8, those bytes shown as �. A text track
-  inside a film (SRT, ASS/SSA, WebVTT in Matroska) is looked at line by line, and only a line
-  that is not valid UTF-8 is changed. None of this needs FFmpeg's iconv, which the Android
-  libraries are built without
+- Subtitle files that are not UTF-8 are read as well. UTF-16 is known by its byte order mark. A
+  file in an older character set (Windows-1251, KOI8-R, Windows-1250, Shift JIS, GBK and the
+  others a system once had by its language) does not say which, so the set is guessed from its
+  letters, as a browser does for an old page (`crates/engine/src/charset.rs`), and the log says
+  what it was taken for. Few words give little to guess by, and there is no choosing the set by
+  hand where the guess is wrong; UTF-16 without a mark is not read. A UTF-8 file with a few
+  broken bytes stays UTF-8, those bytes shown as �. A text track inside a film (SRT, ASS/SSA,
+  WebVTT in Matroska) is looked at line by line, and a line that is not valid UTF-8 is taken for
+  Windows-1251 or Windows-1252 (`crates/engine/c/sub_text.c`). None of this needs FFmpeg's
+  iconv, which the Android libraries are built without
 - Sound files outside the video (a dubbing kept beside it: `film.mka`, `film.rus.ac3`,
   `RUS Sound/[Studio]/film.mka`), found by the same rule and listed with the video's own
   tracks; and any sound file dropped on a video that is playing. The file is read in step

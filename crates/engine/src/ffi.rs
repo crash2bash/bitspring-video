@@ -212,6 +212,8 @@ unsafe extern "C" {
     ) -> *mut bsv_source;
     pub fn bsv_source_open_sidecar(
         url: *const c_char,
+        text: *const c_char,
+        text_len: c_int,
         error: *mut c_char,
         error_len: c_int,
     ) -> *mut bsv_source;

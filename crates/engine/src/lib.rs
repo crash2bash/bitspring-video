@@ -11,6 +11,7 @@ use std::ptr::NonNull;
 pub use bsv_display::expand::Light;
 use bsv_display::policy::{self, Output, Primaries, Signal, SourceTransfer};
 
+mod charset;
 mod ffi;
 mod home;
 mod loopback;
@@ -54,6 +55,26 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// What a subtitle file says, when it is in a character set FFmpeg cannot read by itself and
+/// does not say which. A file that cannot be read here is left to FFmpeg, which says what is
+/// wrong with it.
+fn old_text(path: &str) -> Option<String> {
+    use std::io::Read;
+    // Looked at before it is opened: a pipe would keep the opening waiting.
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    let mut file = std::fs::File::open(path).ok()?.take(charset::LARGEST + 1);
+    file.read_to_end(&mut bytes).ok()?;
+    if bytes.len() as u64 > charset::LARGEST {
+        return None;
+    }
+    let (text, charset) = charset::to_utf8(&bytes)?;
+    eprintln!("[info] subtitles: a file that is not UTF-8 throughout, read as {charset}");
+    Some(text)
+}
 
 fn text(buf: &[c_char]) -> String {
     // SAFETY: the C side always NUL-terminates these fixed buffers.
@@ -615,14 +636,22 @@ impl Source {
             .ok_or_else(|| Error(text(&error)))
     }
 
-    /// Open a subtitle file kept next to the video. Only its subtitles are read.
+    /// Open a subtitle file kept next to the video. Only its subtitles are read. One in a
+    /// character set older than UTF-8 is read as what its letters show it to be in.
     pub fn open_sidecar(path: &str) -> Result<Source, Error> {
         let c_path =
             CString::new(path).map_err(|_| Error("the path contains a NUL byte".into()))?;
+        let old = old_text(path);
         let mut error = [0 as c_char; 256];
-        // SAFETY: both buffers outlive the call.
+        // SAFETY: the buffers outlive the call; the text is copied by it.
         let ptr = unsafe {
-            ffi::bsv_source_open_sidecar(c_path.as_ptr(), error.as_mut_ptr(), error.len() as c_int)
+            ffi::bsv_source_open_sidecar(
+                c_path.as_ptr(),
+                old.as_ref().map_or(std::ptr::null(), |t| t.as_ptr().cast()),
+                old.as_ref().map_or(0, |t| t.len() as c_int),
+                error.as_mut_ptr(),
+                error.len() as c_int,
+            )
         };
         NonNull::new(ptr)
             .map(|ptr| Source { ptr, _stop: None })

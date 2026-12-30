@@ -529,24 +529,10 @@ static int read_text(const char *path, uint8_t **text, int *len)
     return FFMIN(ret, 0);
 }
 
-// Open a file of text on this machine as open_local does. When it is written in something
-// other than UTF-8 it is made UTF-8 first, whole, and read from memory. UTF-8 with a letter
-// broken in places is left to the decoder, which looks at each line (see charset_of).
-static int open_text(bsv_source *s, const char *path, const char *formats)
+// Open text already in memory, made UTF-8, as the file `path` would be: its name still helps
+// to tell the format. `utf8` is the source's from here on, whatever comes of it.
+static int open_from_memory(bsv_source *s, const char *path, uint8_t *utf8, int len, const char *formats)
 {
-    uint8_t *text = NULL;
-    int len = 0;
-    if (read_text(path, &text, &len) < 0)
-        return open_local(&s->fmt, path, formats);
-    enum bsv_charset set = bsv_text_file_charset(text, len);
-    if (set == BSV_CHARSET_UTF8 || set == BSV_CHARSET_UTF8_DAMAGED) {
-        av_free(text);
-        return open_local(&s->fmt, path, formats);
-    }
-    uint8_t *utf8 = av_malloc((size_t) len * 3);
-    if (utf8)
-        len = bsv_text_to_utf8(text, len, set, utf8);
-    av_free(text);
     if (!utf8 || !(s->text = avio_alloc_context(utf8, len, 0, NULL, NULL, NULL, NULL))) {
         av_free(utf8);
         return AVERROR(ENOMEM);
@@ -556,7 +542,6 @@ static int open_text(bsv_source *s, const char *path, const char *formats)
     if (!(s->fmt = avformat_alloc_context()))
         return AVERROR(ENOMEM);
     s->fmt->pb = s->text;
-    av_log(NULL, AV_LOG_INFO, "the subtitle file is not UTF-8: read as %s\n", charset_name(set));
     AVDictionary *options = NULL;
     av_dict_set(&options, "protocol_whitelist", "file", 0);
     av_dict_set(&options, "format_whitelist", formats, 0);
@@ -565,13 +550,36 @@ static int open_text(bsv_source *s, const char *path, const char *formats)
     return ret < 0 ? ret : refuse_lists(&s->fmt);
 }
 
-// A subtitle file that sits next to the video. Its times already count from the video's start.
-bsv_source *bsv_source_open_sidecar(const char *url, char *error, int error_len)
+// Open a file of text on this machine as open_local does. UTF-16 is made UTF-8 first, whole,
+// and read from memory: FFmpeg's own reading of it loses letters (see sub_text.h).
+static int open_text(bsv_source *s, const char *path, const char *formats)
 {
+    uint8_t *text = NULL;
+    int len = 0;
+    if (read_text(path, &text, &len) < 0)
+        return open_local(&s->fmt, path, formats);
+    enum bsv_charset set = bsv_text_mark(text, len);
+    if (set == BSV_CHARSET_UTF8) {
+        av_free(text);
+        return open_local(&s->fmt, path, formats);
+    }
+    av_log(NULL, AV_LOG_INFO, "the subtitle file is not UTF-8: read as %s\n", charset_name(set));
+    uint8_t *utf8 = av_malloc((size_t) len * 3);
+    if (utf8)
+        len = bsv_text_to_utf8(text, len, set, utf8);
+    av_free(text);
+    return open_from_memory(s, path, utf8, len, formats);
+}
+
+// A subtitle file that sits next to the video. Its times already count from the video's start.
+bsv_source *bsv_source_open_sidecar(const char *url, const char *text, int text_len, char *error, int error_len)
+{
+    static const char formats[] = "srt,ass,webvtt";
     bsv_source *s = av_mallocz(sizeof(*s));
     if (!s)
         return NULL;
-    int ret = open_text(s, url, "srt,ass,webvtt");
+    int ret = text ? open_from_memory(s, url, av_memdup(text, (size_t) text_len), text_len, formats)
+                   : open_text(s, url, formats);
     if (ret < 0) {
         set_error(error, error_len, "cannot open the subtitle file", ret);
         goto fail;
