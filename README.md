@@ -8,6 +8,7 @@
 </p>
 <p align="center">
   <a href="https://video.bitspring.app/">Website</a> ·
+  <a href="https://play.google.com/store/apps/details?id=app.bitspring.video">Android TV on Google Play</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="https://video.bitspring.app/support/">Support</a> ·
   <a href="REFERENCE.md">Reference</a> ·
@@ -23,7 +24,9 @@
 
 ## Quick start
 
-Build from source on **Apple silicon with macOS 26 or later**. Install Xcode Command Line Tools, Homebrew and a current stable Rust toolchain, then run these commands from the repository root.
+**Android TV 9 or later:** install the player from [Google Play](https://play.google.com/store/apps/details?id=app.bitspring.video).
+
+**Mac:** build from source on **Apple silicon with macOS 26 or later**. Install Xcode Command Line Tools, Homebrew and a current stable Rust toolchain, then run these commands from the repository root.
 
 ```sh
 brew install ffmpeg dav1d libplacebo libass molten-vk vulkan-loader pkgconf ncnn
@@ -69,7 +72,7 @@ Play MKV, MP4, MOV and WebM files without an account. VideoToolbox handles suppo
 | --- | --- |
 | [macOS](REFERENCE.md#building-mac) | Primary platform. Native SwiftUI interface in 24 languages, 10-bit HDR output and HDR-to-SDR tone mapping. |
 | [Windows](REFERENCE.md#building-windows) | WinUI 3 and Direct3D 11. HDR, hardware decoding and RTX Video tried on one machine (RTX 5080, HDR10 display). Audio still needs testing on physical hardware. |
-| [Android TV](REFERENCE.md#building-android-tv) | Experimental. Dolby Vision profile 8.1 tested on Shield TV Pro. The device handles video output and tone mapping. |
+| [Android TV](REFERENCE.md#building-android-tv) | Released on [Google Play](https://play.google.com/store/apps/details?id=app.bitspring.video), in English and Russian. Dolby Vision profile 8.1 tested on Shield TV Pro. The device handles video output and tone mapping. |
 
 ## Contributing
 

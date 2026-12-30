@@ -97,7 +97,7 @@ async function check(browser, lang, width, height) {
   if (width === 1440 || width === 375) {
     if (width < 951) await p.locator(".burger").click();
     await p.locator(".chapter-open").click();
-    assert.equal(await p.locator(".chapter-list a").count(), 12);
+    assert.equal(await p.locator(".chapter-list a").count(), 13);
     await p.locator('.chapter-list a[href$="#upscale"]').click();
     await p.waitForFunction(
       () =>
@@ -126,6 +126,13 @@ async function check(browser, lang, width, height) {
   }
   await p.locator(".skip").click();
   assert.equal(await p.locator("progress").getAttribute("value"), "138");
+  // The television app is out whether or not the Mac one is.
+  assert.equal(
+    await p.locator('#tv a[href="https://play.google.com/store/apps/details?id=app.bitspring.video"]').count(),
+    1,
+  );
+  await p.locator("#tv .screen").scrollIntoViewIfNeeded();
+  await p.locator("#tv .screen").evaluate((i) => i.decode());
   await p.locator("summary").first().press("Enter");
   assert.ok(
     await p
