@@ -4,6 +4,7 @@ export const INDEXABLE = process.env.INDEXABLE === "true" && process.env.VERCEL_
 export const LINKS = {
   github: "https://github.com/crash2bash/bitspring-video",
   music: "https://bitspring.app/",
+  googlePlay: "https://play.google.com/store/apps/details?id=app.bitspring.video",
   macAppStore: process.env.MAC_APP_STORE_URL || "",
 };
 export const RELEASED = process.env.RELEASED === "true";

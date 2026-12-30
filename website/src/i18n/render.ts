@@ -24,6 +24,7 @@ const sections = [
   "speech",
   "series",
   "intro",
+  "tv",
   "formats",
   "faq",
 ];
@@ -90,9 +91,15 @@ function article(t: typeof en, page: string) {
     "credits/": `<h2>{{art}}</h2><p><a href="https://mango.blender.org/about/">Tears of Steel</a> (2012)<br>
       (CC) Blender Foundation | <a href="https://mango.blender.org/sharing/">mango.blender.org</a><br>
       <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons Attribution 3.0 (CC BY 3.0)</a></p>
-      <p>{{edits}}</p><h2>{{code}}</h2><p>{{licenses}}</p>
+      <p>{{edits}}</p>
+      <p>Android TV:<br>
+      Sintel (2010) © copyright Blender Foundation | <a href="https://durian.blender.org/sharing/">durian.blender.org</a><br>
+      Big Buck Bunny (c) copyright 2008, Blender Foundation / <a href="https://peach.blender.org/about/">www.bigbuckbunny.org</a><br>
+      Caminandes: Gran Dillama (2013) © Blender Foundation | <a href="https://caminandes.com/">caminandes.com</a><br>
+      <a href="https://creativecommons.org/licenses/by/3.0/">Creative Commons Attribution 3.0 (CC BY 3.0)</a></p>
+      <h2>{{code}}</h2><p>{{licenses}}</p>
       <p><a href="{{github}}">BitSpring Video</a> · <a href="{{github}}/blob/main/LICENSE">GNU GPL 3</a> · <a href="/licenses/site.txt">MIT</a> · <a href="/licenses/lenis.txt">Lenis</a> ·
-      <a href="/licenses/roboto-flex.txt">Roboto Flex</a></p>`,
+      <a href="/licenses/roboto-flex.txt">Roboto Flex</a></p><p>{{trademarks}}</p>`,
   }[page];
   return `<article class="prose wrap"><h1>{{heading}}</h1>${body}</article>`;
 }
@@ -127,6 +134,7 @@ export function renderPage(template: string, locale: Locale, { site, page }: { s
     robots: INDEXABLE ? "index, follow" : "noindex, nofollow",
     github: LINKS.github,
     musicURL: LINKS.music,
+    playURL: LINKS.googlePlay,
     primary: RELEASED ? escapeHtml(LINKS.macAppStore) : localeUrl(locale) + "#player",
     audioChoice: t.trackChoices[0],
     primaryLabel: RELEASED ? t.store : t.explore,
@@ -169,6 +177,9 @@ export function renderPage(template: string, locale: Locale, { site, page }: { s
     subArt: film("aurora"),
     seriesArt: film("moonrise"),
     introFilm: film("spiral", [640, 1280], "(min-width: 1100px) 50vw, 100vw"),
+    television: `<img class="glow" src="/images/tv-glow.webp" width="64" height="36" alt="" loading="lazy" decoding="async">
+      <img class="screen" src="/images/tv-${shotLang}-960.webp" srcset="/images/tv-${shotLang}-960.webp 960w, /images/tv-${shotLang}-1920.webp 1920w"
+      sizes="(min-width: 1360px) 1248px, 92vw" width="1920" height="1080" alt="${t.tvAlt}" loading="lazy" decoding="async">`,
     audioTracks: t.trackChoices
       .map(
         (name, i) =>

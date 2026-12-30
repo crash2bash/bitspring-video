@@ -8,6 +8,7 @@
 </p>
 <p align="center">
   <a href="https://video.bitspring.app/ru/">Сайт</a> ·
+  <a href="https://play.google.com/store/apps/details?id=app.bitspring.video">Android TV в Google Play</a> ·
   <a href="#быстрый-старт">Быстрый старт</a> ·
   <a href="https://video.bitspring.app/ru/support/">Поддержка</a> ·
   <a href="REFERENCE.md">Справочник на английском</a> ·
@@ -23,7 +24,9 @@
 
 ## Быстрый старт
 
-Для сборки нужен **Mac с процессором Apple и macOS 26 или новее**. Установите Xcode Command Line Tools, Homebrew и актуальную стабильную версию Rust. Выполните из корня репозитория следующие команды.
+**Android TV 9 или новее:** установите плеер из [Google Play](https://play.google.com/store/apps/details?id=app.bitspring.video).
+
+**Mac:** плеер собирается из исходного кода. Нужен **Mac с процессором Apple и macOS 26 или новее**. Установите Xcode Command Line Tools, Homebrew и актуальную стабильную версию Rust. Выполните из корня репозитория следующие команды.
 
 ```sh
 brew install ffmpeg dav1d libplacebo libass molten-vk vulkan-loader pkgconf ncnn
@@ -69,7 +72,7 @@ cargo build --locked --release -p bitspring-video
 | --- | --- |
 | [macOS](REFERENCE.md#building-mac) | Основная платформа. Интерфейс SwiftUI на 24 языках, 10-битный вывод HDR и преобразование HDR в SDR. |
 | [Windows](REFERENCE.md#building-windows) | WinUI 3 и Direct3D 11. HDR, аппаратное декодирование и RTX Video опробованы на одной машине (RTX 5080, экран HDR10). Звук ещё предстоит проверить на реальном оборудовании. |
-| [Android TV](REFERENCE.md#building-android-tv) | Экспериментальная версия. Dolby Vision профиля 8.1 проверен на Shield TV Pro. Выводом видео и преобразованием яркости управляет устройство. |
+| [Android TV](REFERENCE.md#building-android-tv) | Опубликована в [Google Play](https://play.google.com/store/apps/details?id=app.bitspring.video), на русском и английском. Dolby Vision профиля 8.1 проверен на Shield TV Pro. Выводом видео и преобразованием яркости управляет устройство. |
 
 ## Как помочь проекту
 
