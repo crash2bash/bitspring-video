@@ -276,7 +276,8 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   on 2026-12-11 against some twenty other ways (ArtCNN's larger and newer ones, CuNNy, Anime4K,
   RAVU, the Mac's own scaler in VideoToolbox): none gave a better picture for its time on
   film, and those four to six times heavier gave the same one
-- Smooth movement, off until switched on in settings (the Mac, macOS 15.4 or later): every
+- Smooth movement, off until switched on in settings (the Mac, macOS 15.4 or later, and
+  [Windows](#smooth-movement-on-windows)): every
   refresh of the display that falls between two of the film's pictures shows the picture of
   its own moment, so a film at 24 a second moves as evenly as a display at 60 or 120 allows,
   as a television's motion smoothing does. The movement from each picture to the next is
@@ -397,6 +398,22 @@ same it shows its own (the usual scaling; highlights raised as in "standard"), t
 panel says so, and RTX is taken up again when it works. Neither is used for Dolby Vision's own
 colours, for a picture with film grain to add, or for interlaced video, and SDR in BT.2020 is
 not made HDR.
+
+### Smooth movement on Windows
+
+The movement is found there by RIFE, the neural network that makes whole frames in between on
+the Mac, on a copy of each picture at 960x544; the renderer then draws from it as on the Mac,
+at every refresh of the display, on a picture of any size and depth
+(`crates/engine/c/motion_rife.c`). Whole frames are not made on Windows: at 3840x2160 an RTX
+5080 did not make them in time, and only 8-bit pictures could be given to the network. Finding
+the movement takes 15 to 24 ms there with the display at 240 Hz, so videos at up to 30 pictures
+a second get it. With RTX Video on, the driver works on the film's own pictures, and those in
+between are drawn from what it made.
+
+Measured on 2026-12-30 as `scripts/motion-check.sh` does it, on five stretches of two films at
+1920x1080 and 1920x800 with every second picture left out: 33.9 to 46.9 dB of brightness
+against the truth, where the picture before held gives 25.6 to 41.1 and the two neighbours
+mixed 27.9 to 45.9.
 
 ## Android TV
 

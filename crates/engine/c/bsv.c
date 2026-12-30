@@ -2335,7 +2335,12 @@ int bsv_between_built(int method)
     if (method == BSV_BETWEEN_SYSTEM)
         return 1;
 #endif
-#if defined(BSV_HAVE_RIFE)
+#if defined(BSV_HAVE_RIFE) && defined(_WIN32)
+    // There the network finds the movement, and whole pictures are not made by it: that took
+    // too long for large ones, and could be done with 8-bit ones only.
+    if (method == BSV_BETWEEN_MOTION)
+        return 1;
+#elif defined(BSV_HAVE_RIFE)
     if (method == BSV_BETWEEN_NEURAL)
         return 1;
 #endif
@@ -2370,6 +2375,10 @@ bsv_between *bsv_between_open(int method, int width, int height, const char *par
     case BSV_BETWEEN_MOTION:
         m->maker = bsv_motion_vt_open(error, error_len);
         break;
+#elif defined(_WIN32) && defined(BSV_HAVE_RIFE)
+    case BSV_BETWEEN_MOTION:
+        m->maker = bsv_motion_rife_open(param, model, model_len, error, error_len);
+        break;
 #endif
     default:
         set_error(error, error_len, "this way of making frames in between is not built for this system", 0);
@@ -2396,6 +2405,9 @@ void bsv_between_close(bsv_between *m)
 #if defined(__APPLE__)
     if (m->method == BSV_BETWEEN_MOTION)
         bsv_motion_vt_close(m->maker);
+#elif defined(_WIN32) && defined(BSV_HAVE_RIFE)
+    if (m->method == BSV_BETWEEN_MOTION)
+        bsv_motion_rife_close(m->maker);
 #endif
     free(m);
 }
@@ -2409,6 +2421,17 @@ int bsv_between_note(bsv_between *m, void *avframe, int fresh, float *astray)
         int result = bsv_motion_vt_note(m->maker, avframe, fresh != 0, astray, &apart);
         emitf(4, "movement: at %lld, astray %.2f, apart %.4f%s", (long long) ((AVFrame *) avframe)->pts, *astray, apart,
               result == BSV_MOTION_FOUND ? "" : fresh ? " (a fresh picture)" : " (nothing drawn between)");
+        return result == BSV_MOTION_FOUND ? BSV_BETWEEN_MADE
+             : result == BSV_MOTION_NONE ? BSV_BETWEEN_NONE
+             : result == BSV_MOTION_UNSUITED ? BSV_BETWEEN_UNSUITED : BSV_BETWEEN_FAILED;
+    }
+#elif defined(_WIN32) && defined(BSV_HAVE_RIFE)
+    if (m->method == BSV_BETWEEN_MOTION && avframe) {
+        float unlike = 0, relit = 0;
+        int result = bsv_motion_rife_note(m->maker, avframe, fresh != 0, &unlike, &relit);
+        emitf(4, "movement: at %lld, unlike %.4f, relit %.3f%s", (long long) ((AVFrame *) avframe)->pts, unlike, relit,
+              result == BSV_MOTION_FOUND ? "" : fresh ? " (a fresh picture)" : " (nothing drawn between)");
+        *astray = unlike;
         return result == BSV_MOTION_FOUND ? BSV_BETWEEN_MADE
              : result == BSV_MOTION_NONE ? BSV_BETWEEN_NONE
              : result == BSV_MOTION_UNSUITED ? BSV_BETWEEN_UNSUITED : BSV_BETWEEN_FAILED;
@@ -4281,6 +4304,30 @@ static void mapped_add(struct queued *q, AVBufferRef *tag, const struct pl_frame
             }
         }
     }
+#elif defined(_WIN32)
+    if (found && found->from && found->halfway && g->motion.on) {
+        const enum pl_fmt_caps needed = PL_FMT_CAP_SAMPLEABLE | PL_FMT_CAP_LINEAR;
+        const pl_fmt formats[2] = {
+            pl_find_fmt(g->gpu, PL_FMT_FLOAT, 4, 16, 16, needed),
+            pl_find_fmt(g->gpu, PL_FMT_UNORM, 1, 8, 8, needed),
+        };
+        const void *data[2] = { found->forward, found->backward };
+        for (int i = 0; i < 2; i++)
+            if (formats[i])
+                q->fields[i] = pl_tex_create(g->gpu, pl_tex_params(
+                    .w = found->width,
+                    .h = found->height,
+                    .format = formats[i],
+                    .sampleable = true,
+                    .initial_data = data[i],
+                ));
+        if (q->fields[0] && q->fields[1]) {
+            g->motion.unread = 0;
+        } else if (++g->motion.unread >= 8 && !g->motion.failed) {
+            g->motion.failed = true;
+            emit(2, "the movement between two pictures cannot be read on this graphics card: pictures are shown as they are");
+        }
+    }
 #else
     (void) found;
 #endif
@@ -4301,6 +4348,9 @@ static void mapped_remove(pl_gpu gpu, struct queued *q)
 #if defined(__APPLE__)
     bsv_vt_plane_unmap(gpu, &q->held[0]);
     bsv_vt_plane_unmap(gpu, &q->held[1]);
+#elif defined(_WIN32)
+    pl_tex_destroy(gpu, &q->fields[0]);
+    pl_tex_destroy(gpu, &q->fields[1]);
 #endif
     q->fields[0] = q->fields[1] = NULL;
     av_buffer_unref(&q->tag);
@@ -4933,6 +4983,23 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
         return status == PL_QUEUE_EOF ? BSV_RENDER_EOF : BSV_RENDER_WAIT;
     }
 
+#if defined(_WIN32)
+    // What the driver is to make of the pictures: of the one on screen, below, or, where
+    // others are drawn between them, of both neighbours here first. Those drawn between are
+    // then like the pictures they stand beside, and the driver has its work once a picture
+    // and not once a refresh.
+    struct rtx_drawing rtx;
+    int rtx_asked = (g->rtx_upscaling ? BSV_RTX_SUPER_RESOLUTION : 0)
+                    | (target->transfer == BSV_TRC_PQ && target->rtx_nits > 0 ? BSV_RTX_HDR : 0);
+    int rtx_refused = 0, rtx_did = 0;
+    const bool rtx_first = rtx_asked && g->motion.on;
+    if (rtx_first) {
+        const struct pl_frame *current = pl_frame_mix_current(&mix);
+        describe_source(current ? current : mix.frames[0], stats);
+        rtx_did = rtx_draw(g, rtx_asked, &mix, &rtx, &rtx_refused);
+    }
+#endif
+
     // A refresh between two pictures that carry the movement between them gets the picture
     // of its own moment, drawn here; the renderer is then given that one picture.
     struct pl_frame made;
@@ -5078,17 +5145,17 @@ int bsv_gpu_render(bsv_gpu *g, double pts, double vsync, const struct bsv_target
     const struct pl_frame *ref = pl_frame_mix_current(&mix);
     if (!ref)
         ref = mix.frames[0];
-    describe_source(ref, stats);
+#if defined(_WIN32)
+    if (!rtx_first)
+#endif
+        describe_source(ref, stats);
     stats->fps = pl_queue_estimate_fps(g->queue);
 
 #if defined(_WIN32)
     // From here on the pictures are what the driver made of them, where it was asked to and did.
-    struct rtx_drawing rtx;
     struct bsv_target brighter;
-    int rtx_asked = (g->rtx_upscaling ? BSV_RTX_SUPER_RESOLUTION : 0)
-                    | (target->transfer == BSV_TRC_PQ && target->rtx_nits > 0 ? BSV_RTX_HDR : 0);
-    int rtx_refused = 0;
-    int rtx_did = rtx_asked ? rtx_draw(g, rtx_asked, &mix, &rtx, &rtx_refused) : 0;
+    if (rtx_asked && !rtx_first)
+        rtx_did = rtx_draw(g, rtx_asked, &mix, &rtx, &rtx_refused);
     if (rtx_did) {
         ref = pl_frame_mix_current(&mix);
         if (!ref)

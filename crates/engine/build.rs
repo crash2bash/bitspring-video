@@ -28,6 +28,7 @@ fn main() {
     println!("cargo:rerun-if-changed=c/motion.h");
     println!("cargo:rerun-if-changed=c/motion_vt.m");
     println!("cargo:rerun-if-changed=c/motion_draw.inc");
+    println!("cargo:rerun-if-changed=c/motion_rife.c");
     println!("cargo:rerun-if-changed=rife");
     println!("cargo:rustc-check-cfg=cfg(bsv_rife)");
     println!("cargo:rerun-if-env-changed=BSV_SKIP_NATIVE");
@@ -184,6 +185,9 @@ fn main() {
     if windows {
         // The video decoder's pictures drawn from the graphics card's memory, and RTX Video.
         build.file("c/d3d_frames.c");
+        if ncnn.is_some() {
+            build.file("c/motion_rife.c");
+        }
     }
     // libplacebo's FFmpeg helpers are a header we compile into the bridge; its own code is not ours to lint.
     build.flag_if_supported("-Wno-deprecated-declarations");

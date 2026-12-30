@@ -297,7 +297,7 @@ pub enum Interpolation {
     /// RIFE, a neural network run on the GPU.
     Neural = 2,
     /// No frames are made. The movement from each picture to the next is found (by the
-    /// system, on the Mac) and left with the picture, and the renderer draws from it the
+    /// system on the Mac, by RIFE on Windows) and left with the picture, and the renderer draws from it the
     /// picture of whatever moment each refresh of the display falls on: see
     /// [`Interpolator::note`] and [`Gpu::set_motion`]. Pictures of any size and depth.
     Motion = 3,
@@ -352,7 +352,7 @@ impl Interpolator {
     pub fn open(method: Interpolation, width: u32, height: u32) -> Result<Interpolator, Error> {
         let mut error = [0 as c_char; 256];
         let (param, model) = match method {
-            Interpolation::Neural if !RIFE.1.is_empty() => {
+            Interpolation::Neural | Interpolation::Motion if !RIFE.1.is_empty() => {
                 (RIFE.0.as_ptr() as *const c_char, RIFE.1)
             }
             _ => (std::ptr::null(), &[][..]),

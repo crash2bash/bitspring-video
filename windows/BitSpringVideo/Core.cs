@@ -48,6 +48,33 @@ internal static class Native
     [DllImport(Library)]
     public static extern int bsv_host_panel(IntPtr host, out IntPtr swapchain);
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Point
+    {
+        public int X, Y;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetCursorPos(out Point at);
+
+    /// <summary>With 1 for <paramref name="what"/>: the mouse moved by so much.</summary>
+    [DllImport("user32.dll", EntryPoint = "mouse_event")]
+    public static extern void MoveMouse(uint what, int x, int y, uint data, IntPtr extra);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetCursor(IntPtr cursor);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr WindowFromPoint(Point at);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetAncestor(IntPtr window, uint which);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool ScreenToClient(IntPtr window, ref Point at);
+
     [DllImport("user32.dll")]
     public static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
 }
@@ -295,6 +322,8 @@ internal sealed class SignalInfo
     /// <summary>Frames in between: "off", "on", "unsuited" (not for this video), "slow" (given up),
     /// "unavailable" (the method does not run on this machine).</summary>
     public string InBetween = "off";
+    /// <summary>For "smooth": at every which refresh of the display a picture is drawn anew.</summary>
+    public int InBetweenEvery = 1;
     /// <summary>The video is interlaced; its fields are made whole before they are shown.</summary>
     public bool Interlaced;
 }
@@ -428,8 +457,11 @@ internal sealed class SettingsInfo
     /// <summary>Which of the two "rtx" this graphics card and its driver have.</summary>
     public bool RtxUpscalingOffered;
     public bool RtxHdrOffered;
-    /// <summary>"off", "fast", "neural": a frame is made between every two; and which this build can do.</summary>
+    /// <summary>"off", or "smooth": every refresh of the display between two pictures shows the picture
+    /// of its own moment; and which ways this build has.</summary>
     public string Interpolation = "off";
+    /// <summary>How far those pictures follow the movement, 0 to 1.</summary>
+    public double Smoothness = 1;
     public List<string> Interpolations = new();
     public bool HardwareDecoding = true;
     /// <summary>A file that is both Dolby Vision and a plain signal is played as Dolby Vision.</summary>

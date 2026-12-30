@@ -42,6 +42,15 @@ static inline int bsv_glimpse_row(int n, int height)
 bool bsv_d3d_glimpse(const AVFrame *frame, AVFrame *rows);
 void bsv_d3d_glimpse_done(const AVFrame *frame);
 
+// A small copy of one of our pictures in the processor's memory, made by the video processor:
+// red, green and blue between 0 and 1, one plane after another. The picture is stretched to
+// `width` by `height`, and its numbers are read as BT.709's whatever they are: this is for
+// finding what moves, not for being seen. `*small` is made when it is needed, NULL to begin
+// with. One thread at a time.
+struct bsv_d3d_small;
+bool bsv_d3d_small_copy(struct bsv_d3d_small **small, const AVFrame *frame, int width, int height, float *rgb);
+void bsv_d3d_small_close(struct bsv_d3d_small *small);
+
 // Whether the graphics card and its driver have RTX Video, asked of a device made for the
 // question: bits of BSV_RTX_*. Takes a tenth of a second or so.
 enum {

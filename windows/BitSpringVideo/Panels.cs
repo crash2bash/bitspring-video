@@ -263,19 +263,19 @@ public sealed partial class MainWindow
                 yield return ("HDR", L("Made by RTX Video HDR", "Сделан через RTX Video HDR"));
             else if (s.Signal?.RtxHdr == "refused")
                 yield return ("HDR", RtxRefused);
-            var neural = s.Settings.Interpolation == "neural";
             var motion = s.Signal?.InBetween switch
             {
-                "on" => (neural
-                        ? L("Frames added in between by a neural network (RIFE)", "Промежуточные кадры от нейросети (RIFE)")
-                        : L("Frames added in between by the system", "Промежуточные кадры от системы"))
-                    + (v.Fps > 0 ? ", " + Trimmed(v.Fps * 2) + L(" fps", " кадр/с") : ""),
-                "unsuited" => L("No frames in between: only for 8-bit video at up to 30 fps",
-                    "Промежуточных кадров нет: только для 8-битного видео до 30 кадр/с"),
-                "slow" => L("Frames in between given up: this computer cannot make them in time",
-                    "Промежуточные кадры отключены: этот компьютер не успевает их делать"),
-                "unavailable" => L("No frames in between: the neural network needs a graphics card with Vulkan",
-                    "Промежуточных кадров нет: нейросети нужна видеокарта с поддержкой Vulkan"),
+                "on" when s.Signal.InBetweenEvery > 1 => L(
+                    $"Smoothed by a neural network: a picture drawn once every {s.Signal.InBetweenEvery} refreshes of the display",
+                    $"Сглажено нейросетью: своя картинка на каждое {s.Signal.InBetweenEvery}-е обновление экрана"),
+                "on" => L("Smoothed by a neural network: a picture drawn for every refresh of the display",
+                    "Сглажено нейросетью: своя картинка на каждое обновление экрана"),
+                "unsuited" => L("Not smoothed: not for this video (interlaced, or more than 30 fps)",
+                    "Не сглаживается: не для этого видео (чересстрочное или больше 30 кадр/с)"),
+                "slow" => L("No longer smoothed: this computer cannot keep up with it",
+                    "Сглаживание отключено: этот компьютер не успевает"),
+                "unavailable" => L("Not smoothed: the neural network needs a graphics card with Vulkan",
+                    "Не сглаживается: нейросети нужна видеокарта с поддержкой Vulkan"),
                 _ => null,
             };
             if (motion != null) yield return (L("Motion", "Движение"), motion);
@@ -662,15 +662,21 @@ public sealed partial class MainWindow
         if (settings.Interpolations.Count > 0)
         {
             var presets = new List<(string, string)> { ("off", L("Off", "Выкл")) };
-            presets.AddRange(settings.Interpolations.Select(
-                name => (name, name == "fast" ? L("Fast", "Быстрая") : L("Neural", "Нейросеть"))));
+            presets.AddRange(settings.Interpolations.Select(name => (name, L("Neural", "Нейросеть"))));
             picture.Add(Text(L("Motion", "Плавность"), quiet: true));
             var motionNote = Text(MotionNote(settings.Interpolation), 11, quiet: true);
+            var howSmooth = Choices(
+                new[] { ("0.4", L("Film", "Как в кино")), ("0.7", L("Balanced", "Средне")), ("1", L("Full", "Полностью")) },
+                settings.Smoothness < 0.55 ? "0.4" : settings.Smoothness < 0.85 ? "0.7" : "1",
+                value => Set("smoothness", value));
+            howSmooth.Visibility = settings.Interpolation == "off" ? Visibility.Collapsed : Visibility.Visible;
             picture.Add(Choices(presets.ToArray(), settings.Interpolation, value =>
             {
                 Set("interpolation", value);
                 motionNote.Text = MotionNote(value);
+                howSmooth.Visibility = value == "off" ? Visibility.Collapsed : Visibility.Visible;
             }));
+            picture.Add(howSmooth);
             picture.Add(motionNote);
         }
         UIElement Adjustment(string label, string key, double value) =>
@@ -1031,15 +1037,12 @@ public sealed partial class MainWindow
     /// <summary>The same for the way frames in between are made.</summary>
     private static string MotionNote(string preset) => preset switch
     {
-        "fast" => L(
-            "Fast: the system itself makes a frame between every two, so 25 a second become 50. For 8-bit video up to 1080p and 30 a second.",
-            "Быстрая: система сама делает кадр между каждыми двумя, и 25 кадров в секунду становятся 50. Для 8-битного видео до 1080p и 30 кадр/с."),
-        "neural" => L(
-            "Neural: a neural network (RIFE) makes a frame between every two, so 25 a second become 50. 8-bit video of any size at up to 30 a second, but heavy: when the graphics card cannot keep up, frames stop being added and the signal panel says so.",
-            "Нейросеть (RIFE) делает кадр между каждыми двумя, и 25 кадров в секунду становятся 50. Подходит 8-битное видео любого размера до 30 кадр/с, но это тяжело: если видеокарта не успевает, кадры перестают добавляться, и панель сигнала об этом скажет."),
+        "off" => L(
+            "Pictures can be drawn between the film's own, so that what moves moves as evenly as the display allows. For videos at up to 30 a second.",
+            "Между кадрами фильма можно рисовать промежуточные, и движение станет настолько плавным, насколько позволяет экран. Для видео до 30 кадр/с."),
         _ => L(
-            "A frame can be made between every two: 25 pictures a second become 50. For videos at up to 30 a second.",
-            "Между каждыми двумя кадрами можно добавлять промежуточный: 25 кадров в секунду становятся 50. Для видео до 30 кадр/с."),
+            "A neural network (RIFE) finds what moves where, and every refresh of the display gets a picture of its own. 4K and HDR too. Full is as smooth as a television's smoothing; Film and Balanced keep some of the look of film. When the graphics card cannot keep up, the signal panel says so.",
+            "Нейросеть (RIFE) находит, что куда движется, и каждое обновление экрана получает свою картинку. Работает и в 4K, и в HDR. «Полностью» сглаживает как телевизор, «Средне» и «Как в кино» оставляют часть киношного вида. Если видеокарта не успевает, об этом скажет панель сигнала."),
     };
 
     /// <summary>

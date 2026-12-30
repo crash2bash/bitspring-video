@@ -2468,7 +2468,9 @@ const SMOOTH_UP_TO: f64 = 31.0;
 const SMOOTH_SHARE: f64 = 0.8;
 /// Where the pictures between two are drawn by the renderer, one for each refresh of the
 /// display, videos at up to this many pictures a second have their movement followed.
-const FOLLOW_UP_TO: f64 = 61.0;
+/// (Fewer on Windows, where a neural network finds it: 15 to 24 ms on an RTX 5080 drawing at
+/// 240 refreshes a second, more than there is between two pictures at 60.)
+const FOLLOW_UP_TO: f64 = if cfg!(windows) { 31.0 } else { 61.0 };
 /// Pairs closer together than that, one after another, for a video to count as faster.
 const FOLLOW_QUICK: u32 = 8;
 /// Finding the movement may take this share of the time between two pictures: no frame is
@@ -2679,7 +2681,11 @@ impl Smoother {
         if self.quick >= FOLLOW_QUICK {
             self.settle(
                 InBetween::Unsuited,
-                "the video has more than 60 pictures a second",
+                if cfg!(windows) {
+                    "the video has more than 30 pictures a second"
+                } else {
+                    "the video has more than 60 pictures a second"
+                },
                 shared,
             );
             return;

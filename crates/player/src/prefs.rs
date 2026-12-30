@@ -216,6 +216,14 @@ impl Preferences {
         if !["off", "smooth", "fast", "neural"].contains(&self.interpolation.as_str()) {
             self.interpolation = "off".into();
         }
+        // On Windows the neural network finds the movement for "smooth" and makes no frames of
+        // its own any more: who had chosen it for that has it here.
+        if cfg!(windows)
+            && ["fast", "neural"].contains(&self.interpolation.as_str())
+            && Interpolation::Motion.built()
+        {
+            self.interpolation = "smooth".into();
+        }
         let within = |v: f32, (low, high): (f32, f32), fallback: f32| {
             if v.is_finite() {
                 v.clamp(low, high)

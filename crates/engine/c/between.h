@@ -21,4 +21,12 @@ void *bsv_between_rife_open(int width, int height, const char *param, const void
 void bsv_between_rife_close(void *maker);
 int bsv_between_rife_make(void *maker, const struct AVFrame *a, const struct AVFrame *b, struct AVFrame *out);
 
+// The same network asked only for the movement. `a` and `b` are RGB between 0 and 1, one plane
+// after another, of the size it was opened for (sides that divide by 32). `out` gets five
+// planes: for each point of the picture half-way, how far from it what is there lies in `a`
+// (x, y) and in `b` (x, y), and how much of it to take from `a`. 0 when done. Closed as above.
+void *bsv_flow_rife_open(int width, int height, const char *param, const void *model, size_t model_len, char *error,
+                         int error_len);
+int bsv_flow_rife_run(void *maker, const float *a, const float *b, float *out);
+
 #endif

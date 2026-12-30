@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <string>
 #include <vector>
 
 #include <allocator.h>
@@ -258,6 +259,59 @@ extern "C" void *bsv_between_rife_open(int width, int height, const char *param,
         return nullptr;
     }
     return m;
+}
+
+// The model's description, ended where the movement and the share of either picture are known:
+// what follows them there is the drawing of the picture itself, which is not wanted. Empty
+// when the description is not the one this was written for.
+static std::string movement_only(const char *param)
+{
+    std::string text(param);
+    const size_t drawing = text.find("Split                    splitncnn_45 ");
+    const size_t share = text.find("Crop                     slice_121 ");
+    const size_t shared = text.find("Split                    splitncnn_46 ");
+    if (drawing == std::string::npos || share == std::string::npos || shared == std::string::npos
+        || !(drawing < share && share < shared))
+        return "";
+    // 327 is the movement, 332 the share.
+    std::string layers = text.substr(0, drawing) + text.substr(share, shared - share)
+                         + "Concat cat_movement 2 1 327 332 out0\n";
+    const size_t counts = layers.find('\n') + 1, first = layers.find('\n', counts) + 1;
+    int count = 0;
+    for (size_t i = first; i < layers.size(); i++)
+        count += layers[i] == '\n';
+    return layers.substr(0, counts) + std::to_string(count) + " 276\n" + layers.substr(first);
+}
+
+extern "C" void *bsv_flow_rife_open(int width, int height, const char *param, const void *model, size_t model_len,
+                                    char *error, int error_len)
+{
+    const std::string shorter = param ? movement_only(param) : "";
+    if (param && shorter.empty()) {
+        say(error, error_len, "the neural network's model is not the one expected");
+        return nullptr;
+    }
+    return bsv_between_rife_open(width, height, param ? shorter.c_str() : nullptr, model, model_len, error, error_len);
+}
+
+extern "C" int bsv_flow_rife_run(void *maker, const float *a, const float *b, float *out)
+{
+    Maker *m = (Maker *) maker;
+    const size_t points = (size_t) m->w * m->h;
+    for (int c = 0; c < 3; c++) {
+        memcpy((float *) m->pictures[0].channel(c), a + c * points, points * sizeof(float));
+        memcpy((float *) m->pictures[1].channel(c), b + c * points, points * sizeof(float));
+    }
+    ncnn::Mat made;
+    ncnn::Extractor run = m->net.create_extractor();
+    run.input("in0", m->pictures[0]);
+    run.input("in1", m->pictures[1]);
+    run.input("in2", m->moment);
+    if (run.extract("out0", made) != 0 || made.empty() || made.c != 5 || made.w != m->w || made.h != m->h)
+        return -1;
+    for (int c = 0; c < 5; c++)
+        memcpy(out + c * points, (const float *) made.channel(c), points * sizeof(float));
+    return 0;
 }
 
 extern "C" void bsv_between_rife_close(void *maker)

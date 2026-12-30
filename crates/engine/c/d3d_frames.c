@@ -20,6 +20,7 @@
 #include <libplacebo/colorspace.h>
 
 #include "d3d_frames.h"
+#include "motion.h"
 
 static AVD3D11VADeviceContext *d3d_of(const AVBufferRef *device)
 {
@@ -143,6 +144,10 @@ static AVBufferPool *new_glimpses(AVD3D11VADeviceContext *hw, DXGI_FORMAT format
 static struct glimpse *glimpse_of(const AVFrame *frame)
 {
     const AVBufferRef *ref = frame->opaque_ref;
+    // The movement found for a picture takes this place, and keeps what was there.
+    if (ref && ref->size == sizeof(struct bsv_motion_tag)
+        && ((const struct bsv_motion_tag *) ref->data)->magic == BSV_MOTION_MAGIC)
+        ref = ((const struct bsv_motion_tag *) ref->data)->under;
     if (!ref || ref->size != sizeof(struct glimpse))
         return NULL;
     struct glimpse *g = (struct glimpse *) ref->data;
@@ -322,6 +327,151 @@ static bool processor_for(ID3D11VideoDevice *device, struct processor *p, int in
     p->in_w = in_w, p->in_h = in_h, p->out_w = out_w, p->out_h = out_h;
     return true;
 }
+
+// ---- A small copy ---------------------------------------------------------------------------
+
+struct bsv_d3d_small {
+    AVBufferRef *device;
+    struct processor p;
+    ID3D11Texture2D *tex, *read;
+    ID3D11VideoProcessorOutputView *view;
+    int width, height;
+    HANDLE timer;
+};
+
+void bsv_d3d_small_close(struct bsv_d3d_small *s)
+{
+    if (!s)
+        return;
+    if (s->view)
+        ID3D11VideoProcessorOutputView_Release(s->view);
+    if (s->tex)
+        ID3D11Texture2D_Release(s->tex);
+    if (s->read)
+        ID3D11Texture2D_Release(s->read);
+    processor_free(&s->p);
+    if (s->timer)
+        CloseHandle(s->timer);
+    av_buffer_unref(&s->device);
+    free(s);
+}
+
+static struct bsv_d3d_small *small_open(AVBufferRef *device, const AVFrame *frame, int width, int height)
+{
+    AVD3D11VADeviceContext *hw = d3d_of(device);
+    struct bsv_d3d_small *s = calloc(1, sizeof(*s));
+    if (!s)
+        return NULL;
+    s->device = av_buffer_ref(device);
+    s->width = width;
+    s->height = height;
+    // A wait of half a millisecond, where the system has such a clock (Windows 10 1803).
+    s->timer = CreateWaitableTimerExW(NULL, NULL, 0x00000002 /* high resolution */, TIMER_ALL_ACCESS);
+    D3D11_TEXTURE2D_DESC desc = {
+        .Width = (UINT) width,
+        .Height = (UINT) height,
+        .MipLevels = 1,
+        .ArraySize = 1,
+        .Format = DXGI_FORMAT_B8G8R8A8_UNORM,
+        .SampleDesc = { .Count = 1 },
+        .Usage = D3D11_USAGE_DEFAULT,
+        .BindFlags = D3D11_BIND_RENDER_TARGET,
+    };
+    const D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC view = { .ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2D };
+    bool ok = s->device && processor_for(hw->video_device, &s->p, even(frame->width), even(frame->height), width, height)
+              && SUCCEEDED(ID3D11Device_CreateTexture2D(hw->device, &desc, NULL, &s->tex))
+              && SUCCEEDED(ID3D11VideoDevice_CreateVideoProcessorOutputView(hw->video_device, (ID3D11Resource *) s->tex,
+                                                                            s->p.kinds, &view, &s->view));
+    desc.Usage = D3D11_USAGE_STAGING;
+    desc.BindFlags = 0;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    ok = ok && SUCCEEDED(ID3D11Device_CreateTexture2D(hw->device, &desc, NULL, &s->read));
+    if (!ok) {
+        bsv_d3d_small_close(s);
+        return NULL;
+    }
+    return s;
+}
+
+bool bsv_d3d_small_copy(struct bsv_d3d_small **small, const AVFrame *frame, int width, int height, float *rgb)
+{
+    if (frame->format != AV_PIX_FMT_D3D11 || !frame->hw_frames_ctx)
+        return false;
+    AVBufferRef *device = ((const AVHWFramesContext *) frame->hw_frames_ctx->data)->device_ref;
+    AVD3D11VADeviceContext *hw = d3d_of(device);
+    struct bsv_d3d_small *s = *small;
+    if (s && (s->device->data != device->data || s->width != width || s->height != height
+              || s->p.in_w != even(frame->width) || s->p.in_h != even(frame->height))) {
+        bsv_d3d_small_close(s);
+        s = *small = NULL;
+    }
+    if (!s && !(s = *small = small_open(device, frame, width, height)))
+        return false;
+
+    const D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC desc = {
+        .ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D,
+        .Texture2D = { .ArraySlice = (UINT) (intptr_t) frame->data[1] },
+    };
+    ID3D11VideoProcessorInputView *view = NULL;
+    if (FAILED(ID3D11VideoDevice_CreateVideoProcessorInputView(hw->video_device, (ID3D11Resource *) frame->data[0],
+                                                               s->p.kinds, &desc, &view)))
+        return false;
+    const D3D11_VIDEO_PROCESSOR_COLOR_SPACE from = {
+        .YCbCr_Matrix = 1,
+        .Nominal_Range = frame->color_range == AVCOL_RANGE_JPEG ? D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255
+                                                                : D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_16_235,
+    };
+    const D3D11_VIDEO_PROCESSOR_COLOR_SPACE to = { .Nominal_Range = D3D11_VIDEO_PROCESSOR_NOMINAL_RANGE_0_255 };
+    const RECT whole = { 0, 0, frame->width, frame->height };
+    const D3D11_VIDEO_PROCESSOR_STREAM stream = { .Enable = TRUE, .pInputSurface = view };
+    ID3D11DeviceContext *context = hw->device_context;
+    ID3D11Resource *read = (ID3D11Resource *) s->read;
+    hw->lock(hw->lock_ctx);
+    ID3D11VideoContext_VideoProcessorSetStreamAutoProcessingMode(hw->video_context, s->p.vp, 0, FALSE);
+    ID3D11VideoContext_VideoProcessorSetStreamColorSpace(hw->video_context, s->p.vp, 0, &from);
+    ID3D11VideoContext_VideoProcessorSetOutputColorSpace(hw->video_context, s->p.vp, &to);
+    ID3D11VideoContext_VideoProcessorSetStreamSourceRect(hw->video_context, s->p.vp, 0, TRUE, &whole);
+    bool ok = SUCCEEDED(ID3D11VideoContext_VideoProcessorBlt(hw->video_context, s->p.vp, s->view, 0, 1, &stream));
+    if (ok) {
+        ID3D11DeviceContext_CopyResource(context, read, (ID3D11Resource *) s->tex);
+        ID3D11DeviceContext_Flush(context);
+    }
+    hw->unlock(hw->lock_ctx);
+    ID3D11VideoProcessorInputView_Release(view);
+    if (!ok)
+        return false;
+
+    // Asked again and again rather than waited for: a call that waits keeps the renderer's
+    // thread from the device for as long.
+    D3D11_MAPPED_SUBRESOURCE map;
+    const int64_t until = av_gettime_relative() + 500000;
+    HRESULT hr;
+    while ((hr = ID3D11DeviceContext_Map(context, read, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT, &map))
+               == DXGI_ERROR_WAS_STILL_DRAWING
+           && av_gettime_relative() < until) {
+        const LARGE_INTEGER soon = { .QuadPart = -5000 };
+        if (s->timer && SetWaitableTimer(s->timer, &soon, 0, NULL, NULL, FALSE))
+            WaitForSingleObject(s->timer, 20);
+        else
+            Sleep(1);
+    }
+    if (FAILED(hr))
+        return false;
+    const size_t points = (size_t) width * height;
+    for (int y = 0; y < height; y++) {
+        const uint8_t *row = (const uint8_t *) map.pData + (size_t) y * map.RowPitch;
+        float *r = rgb + (size_t) y * width, *g = r + points, *b = g + points;
+        for (int x = 0; x < width; x++) {
+            b[x] = row[4 * x] * (1 / 255.f);
+            g[x] = row[4 * x + 1] * (1 / 255.f);
+            r[x] = row[4 * x + 2] * (1 / 255.f);
+        }
+    }
+    ID3D11DeviceContext_Unmap(context, read, 0);
+    return true;
+}
+
+// ---- What the driver has --------------------------------------------------------------------
 
 // What the driver behind a device has.
 static int extras_of(ID3D11Device *device, ID3D11DeviceContext *context)
