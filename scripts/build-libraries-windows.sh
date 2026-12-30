@@ -13,7 +13,9 @@
 #
 # In an MSYS2 UCRT64 shell, which the compiler and the build tools come from:
 #
-#   pacman -S --needed make diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,nasm,meson,python-jinja}
+#   pacman -S --needed make diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,nasm,meson,python-jinja,vulkan-headers}
+#
+# (Vulkan itself is not built in: libplacebo reads its headers all the same.)
 #
 # Everything is kept under $BSV_WINDOWS_LIBS_HOME (default: target/windows-libs): the archives
 # as downloaded (src/), the build trees (build/) and the libraries the engine is pointed at

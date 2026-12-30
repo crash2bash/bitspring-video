@@ -52,6 +52,7 @@ jobs:
             mingw-w64-ucrt-x86_64-nasm
             mingw-w64-ucrt-x86_64-meson
             mingw-w64-ucrt-x86_64-python-jinja
+            mingw-w64-ucrt-x86_64-vulkan-headers
             mingw-w64-ucrt-x86_64-rust
 
       - uses: actions/setup-dotnet@v4
@@ -68,14 +69,17 @@ jobs:
           echo "versions=$(sha256sum runtime.txt | cut -c1-16)" >> "$(cygpath -u "$GITHUB_OUTPUT")"
           rm runtime.txt
 
-      # Built once for each version of the script that builds them, and of those.
+      # Built once for each version of the script that builds them, and of those. A build that
+      # stopped half way is gone on with: the script builds what is not built yet.
       - uses: actions/cache/restore@v4
         id: libraries
         with:
           path: target/windows-libs
           key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}
+          restore-keys: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}-part-
 
       - name: Build the libraries
+        id: build
         if: steps.libraries.outputs.cache-hit != 'true'
         shell: msys2 {0}
         run: scripts/build-libraries-windows.sh
@@ -86,6 +90,12 @@ jobs:
         with:
           path: target/windows-libs
           key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}
+
+      - uses: actions/cache/save@v4
+        if: failure() && steps.build.outcome == 'failure'
+        with:
+          path: target/windows-libs
+          key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}-part-${{ github.run_id }}
 
       - name: Build the player
         shell: msys2 {0}
