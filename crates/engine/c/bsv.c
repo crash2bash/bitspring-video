@@ -186,7 +186,11 @@ struct bsv_source {
     const AVCodec *audio_codec;
     AVStream *subtitle;
     AVStream *subtitle2; // a second subtitle track, shown at the same time
-    AVIOContext *text; // a subtitle file made UTF-8, when it is something else (see open_text)
+    // What a subtitle file says, read beforehand: how FFmpeg reads it, and what is left to be
+    // read (see open_from_memory).
+    AVIOContext *text;
+    const char *unread;
+    int unread_len;
     // Time zero for every stream, so picture and sound share one timeline.
     double origin;
     double video_frame_time;
@@ -490,85 +494,42 @@ bsv_source *bsv_source_open_stream(const char *url, bsv_stop_fn stop, void *user
     return source_ready(s, error, error_len);
 }
 
-static const char *charset_name(enum bsv_charset set)
+static int read_from_memory(void *opaque, uint8_t *to, int size)
 {
-    return set == BSV_CHARSET_CP1251    ? "Windows-1251"
-           : set == BSV_CHARSET_CP1252  ? "Windows-1252"
-           : set == BSV_CHARSET_UTF16LE ? "UTF-16, little-endian"
-           : set == BSV_CHARSET_UTF16BE ? "UTF-16, big-endian"
-                                        : "UTF-8";
+    bsv_source *s = opaque;
+    size = FFMIN(size, s->unread_len);
+    if (size <= 0)
+        return AVERROR_EOF;
+    memcpy(to, s->unread, (size_t) size);
+    s->unread += size;
+    s->unread_len -= size;
+    return size;
 }
 
-// The most that is read of a subtitle file to see what it is written in: far above any, those
-// with fonts inside them included.
-#define BSV_TEXT_MOST (64 << 20)
-
-// All that is in a file on this machine, to be freed with av_free.
-static int read_text(const char *path, uint8_t **text, int *len)
+// Open text already in memory, in UTF-8, as the file `path` would be: its name still helps
+// to tell the format. FFmpeg reads files of subtitles whole as it opens them, so the text is
+// not needed once this returns.
+static int open_from_memory(bsv_source *s, const char *path, const char *text, int len, const char *formats)
 {
-    char *url = strncmp(path, "file:", 5) == 0 ? av_strdup(path) : av_asprintf("file:%s", path);
-    if (!url)
-        return AVERROR(ENOMEM);
-    AVIOContext *file = NULL;
-    AVDictionary *options = NULL;
-    av_dict_set(&options, "protocol_whitelist", "file", 0);
-    int ret = avio_open2(&file, url, AVIO_FLAG_READ, NULL, &options);
-    av_dict_free(&options);
-    av_free(url);
-    if (ret < 0)
-        return ret;
-    int64_t size = avio_size(file);
-    if (size <= 0 || size > BSV_TEXT_MOST)
-        ret = AVERROR(EFBIG);
-    else if (!(*text = av_malloc((size_t) size)))
-        ret = AVERROR(ENOMEM);
-    else if ((ret = avio_read(file, *text, (int) size)) < 0)
-        av_freep(text);
-    avio_closep(&file);
-    *len = ret;
-    return FFMIN(ret, 0);
-}
-
-// Open text already in memory, made UTF-8, as the file `path` would be: its name still helps
-// to tell the format. `utf8` is the source's from here on, whatever comes of it.
-static int open_from_memory(bsv_source *s, const char *path, uint8_t *utf8, int len, const char *formats)
-{
-    if (!utf8 || !(s->text = avio_alloc_context(utf8, len, 0, NULL, NULL, NULL, NULL))) {
-        av_free(utf8);
+    const int at_once = 32 * 1024;
+    uint8_t *buffer = av_malloc((size_t) at_once);
+    if (!buffer || !(s->text = avio_alloc_context(buffer, at_once, 0, s, read_from_memory, NULL, NULL))) {
+        av_free(buffer);
         return AVERROR(ENOMEM);
     }
-    // All of it is in the buffer already, and there is nothing to read more of it from.
-    s->text->buf_end = s->text->buffer + len;
     if (!(s->fmt = avformat_alloc_context()))
         return AVERROR(ENOMEM);
     s->fmt->pb = s->text;
+    s->unread = text;
+    s->unread_len = len;
     AVDictionary *options = NULL;
     av_dict_set(&options, "protocol_whitelist", "file", 0);
     av_dict_set(&options, "format_whitelist", formats, 0);
     int ret = avformat_open_input(&s->fmt, path, NULL, &options);
     av_dict_free(&options);
+    s->unread = NULL;
+    s->unread_len = 0;
     return ret < 0 ? ret : refuse_lists(&s->fmt);
-}
-
-// Open a file of text on this machine as open_local does. UTF-16 is made UTF-8 first, whole,
-// and read from memory: FFmpeg's own reading of it loses letters (see sub_text.h).
-static int open_text(bsv_source *s, const char *path, const char *formats)
-{
-    uint8_t *text = NULL;
-    int len = 0;
-    if (read_text(path, &text, &len) < 0)
-        return open_local(&s->fmt, path, formats);
-    enum bsv_charset set = bsv_text_mark(text, len);
-    if (set == BSV_CHARSET_UTF8) {
-        av_free(text);
-        return open_local(&s->fmt, path, formats);
-    }
-    av_log(NULL, AV_LOG_INFO, "the subtitle file is not UTF-8: read as %s\n", charset_name(set));
-    uint8_t *utf8 = av_malloc((size_t) len * 3);
-    if (utf8)
-        len = bsv_text_to_utf8(text, len, set, utf8);
-    av_free(text);
-    return open_from_memory(s, path, utf8, len, formats);
 }
 
 // A subtitle file that sits next to the video. Its times already count from the video's start.
@@ -578,8 +539,8 @@ bsv_source *bsv_source_open_sidecar(const char *url, const char *text, int text_
     bsv_source *s = av_mallocz(sizeof(*s));
     if (!s)
         return NULL;
-    int ret = text ? open_from_memory(s, url, av_memdup(text, (size_t) text_len), text_len, formats)
-                   : open_text(s, url, formats);
+    int ret = text ? open_from_memory(s, url, text, text_len, formats)
+                   : open_local(&s->fmt, url, formats);
     if (ret < 0) {
         set_error(error, error_len, "cannot open the subtitle file", ret);
         goto fail;
@@ -1317,7 +1278,8 @@ static enum bsv_charset charset_of(bsv_subdec *d, const uint8_t *text, int len)
     enum bsv_charset set = bsv_text_8bit_set(&d->look);
     if (!d->charset_said) {
         d->charset_said = true;
-        av_log(NULL, AV_LOG_INFO, "the subtitles are not UTF-8: read as %s\n", charset_name(set));
+        av_log(NULL, AV_LOG_INFO, "the subtitles are not UTF-8: read as %s\n",
+               set == BSV_CHARSET_CP1251 ? "Windows-1251" : "Windows-1252");
     }
     return set;
 }

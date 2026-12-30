@@ -56,23 +56,28 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// What a subtitle file says, when it is in a character set FFmpeg cannot read by itself and
-/// does not say which. A file that cannot be read here is left to FFmpeg, which says what is
-/// wrong with it.
-fn old_text(path: &str) -> Option<String> {
+/// What a subtitle file says, in UTF-8 whatever it is written in. A file that cannot be read
+/// here is left to FFmpeg, which says what is wrong with it.
+fn subtitle_text(path: &str) -> Option<String> {
     use std::io::Read;
+    // As FFmpeg takes it.
+    let path = path.strip_prefix("file:").unwrap_or(path);
     // Looked at before it is opened: a pipe would keep the opening waiting.
-    if !std::fs::metadata(path).ok()?.is_file() {
+    let about = std::fs::metadata(path).ok()?;
+    if !about.is_file() || about.len() > charset::LARGEST {
         return None;
     }
-    let mut bytes = Vec::new();
+    // The file may be growing still: no more is read than would be taken.
+    let mut bytes = Vec::with_capacity(about.len() as usize);
     let mut file = std::fs::File::open(path).ok()?.take(charset::LARGEST + 1);
     file.read_to_end(&mut bytes).ok()?;
     if bytes.len() as u64 > charset::LARGEST {
         return None;
     }
-    let (text, charset) = charset::to_utf8(&bytes)?;
-    eprintln!("[info] subtitles: a file that is not UTF-8 throughout, read as {charset}");
+    let (text, charset) = charset::to_utf8(bytes);
+    if let Some(charset) = charset {
+        eprintln!("[info] subtitles: a file that is not UTF-8 throughout, read as {charset}");
+    }
     Some(text)
 }
 
@@ -641,14 +646,15 @@ impl Source {
     pub fn open_sidecar(path: &str) -> Result<Source, Error> {
         let c_path =
             CString::new(path).map_err(|_| Error("the path contains a NUL byte".into()))?;
-        let old = old_text(path);
+        let said = subtitle_text(path);
         let mut error = [0 as c_char; 256];
-        // SAFETY: the buffers outlive the call; the text is copied by it.
+        // SAFETY: the buffers outlive the call, and the text is read during it only.
         let ptr = unsafe {
             ffi::bsv_source_open_sidecar(
                 c_path.as_ptr(),
-                old.as_ref().map_or(std::ptr::null(), |t| t.as_ptr().cast()),
-                old.as_ref().map_or(0, |t| t.len() as c_int),
+                said.as_ref()
+                    .map_or(std::ptr::null(), |t| t.as_ptr().cast()),
+                said.as_ref().map_or(0, |t| t.len() as c_int),
                 error.as_mut_ptr(),
                 error.len() as c_int,
             )
@@ -2547,9 +2553,17 @@ mod charset_tests {
             FILES.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::write(&path, bytes).unwrap();
-        let source = Source::open_sidecar(path.to_str().unwrap());
+        // Written as an address, a path is still a path.
+        let sources = ["", "file:"].map(|scheme| {
+            Source::open_sidecar(&format!("{scheme}{}", path.display())).map(everything)
+        });
         let _ = std::fs::remove_file(&path);
-        let mut source = source.unwrap();
+        let [plain, address] = sources.map(Result::unwrap);
+        assert_eq!(plain, address);
+        plain
+    }
+
+    fn everything(mut source: Source) -> (Vec<(f64, String)>, Option<String>) {
         let mut decoder = SubtitleDecoder::open(&source).unwrap();
         let SubtitleKind::Text { header } = decoder.kind() else {
             panic!("a subtitle file is text");
@@ -2562,6 +2576,16 @@ mod charset_tests {
             }
         }
         (lines, header.map(|h| String::from_utf8(h).unwrap()))
+    }
+
+    /// A file with nothing in it is no subtitles, and no trouble.
+    #[test]
+    fn an_empty_file_is_refused() {
+        let path = std::env::temp_dir().join(format!("bsv-empty-{}.srt", std::process::id()));
+        std::fs::write(&path, b"").unwrap();
+        let source = Source::open_sidecar(path.to_str().unwrap());
+        let _ = std::fs::remove_file(&path);
+        assert!(source.is_err());
     }
 
     fn texts(ending: &str, bytes: &[u8]) -> Vec<String> {
