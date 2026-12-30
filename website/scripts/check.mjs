@@ -128,6 +128,10 @@ async function check(browser, lang, width, height) {
   assert.equal(await p.locator("progress").getAttribute("value"), "138");
   // The television app is out whether or not the Mac one is.
   assert.equal(
+    await p.locator('.actions .note a[href="https://play.google.com/store/apps/details?id=app.bitspring.video"]').count(),
+    2,
+  );
+  assert.equal(
     await p.locator('#tv a[href="https://play.google.com/store/apps/details?id=app.bitspring.video"]').count(),
     1,
   );
@@ -182,11 +186,22 @@ try {
             await p.locator("#mode-tab-0").press("ArrowLeft");
             assert.ok(await p.locator("#mode-1").isVisible());
           }
-          if (w === 375)
+          if (w === 375) {
+            // On the smallest phones the first screen grows with its words, clear of the menu.
+            await p.setViewportSize({ width: 320, height: 568 });
+            const gap = await p.evaluate(
+              () =>
+                document.querySelector("h1").getBoundingClientRect().top +
+                scrollY -
+                document.querySelector(".nav").getBoundingClientRect().bottom,
+            );
+            assert.ok(gap > 0, l.tag + ": the heading is under the menu by " + -gap);
+            await p.setViewportSize({ width: w, height: h });
             for (const page of ["credits", "privacy", "support"]) {
               await p.goto(origin + l.path + "/" + page + "/");
               await layout(p);
             }
+          }
           await p.close();
         }
       }
