@@ -54,12 +54,22 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # Built once for each version of the script that builds them.
+      # The compiler's own libraries are copied beside ours, and their source is found by the
+      # version that is installed: another version of them is another set of libraries.
+      - name: Which compiler's libraries
+        id: runtime
+        shell: msys2 {0}
+        run: |
+          pacman -Q | grep -E "^$MINGW_PACKAGE_PREFIX-(gcc|gcc-libs|libgcc|libstdc\+\+|libgomp|libwinpthread|winpthreads) " | tee runtime.txt
+          echo "versions=$(sha256sum runtime.txt | cut -c1-16)" >> "$(cygpath -u "$GITHUB_OUTPUT")"
+          rm runtime.txt
+
+      # Built once for each version of the script that builds them, and of those.
       - uses: actions/cache/restore@v4
         id: libraries
         with:
           path: target/windows-libs
-          key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}
+          key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}
 
       - name: Build the libraries
         if: steps.libraries.outputs.cache-hit != 'true'
@@ -71,7 +81,7 @@ jobs:
         if: steps.libraries.outputs.cache-hit != 'true'
         with:
           path: target/windows-libs
-          key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}
+          key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}
 
       - name: Build the player
         shell: msys2 {0}
@@ -175,9 +185,13 @@ jobs:
           # Closed as a person closes it, it writes down which film this was.
           [void]$app.CloseMainWindow()
           if (-not $app.WaitForExit(20000)) { throw 'The player did not close when asked' }
-          $kept = Join-Path $env:LOCALAPPDATA "Packages\$($package.PackageFamilyName)\LocalCache"
+          $kept = Join-Path $env:LOCALAPPDATA "Packages\$($package.PackageFamilyName)"
           Get-ChildItem $kept -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($kept.Length) }
-          $history = Join-Path $kept 'Roaming\BitSpring Video\history.json'
+          # Nothing goes where a copy unpacked from the zip keeps its own: that would outlive the package.
+          if (Get-ChildItem $kept -Recurse -Directory -Filter 'BitSpring Video' -ErrorAction SilentlyContinue) {
+            throw 'The player also wrote to the usual place in AppData'
+          }
+          $history = Join-Path $kept 'LocalState\history.json'
           if (-not (Test-Path $history)) { throw 'The player kept no history: the film did not reach it' }
           if (-not (Select-String -Path $history -SimpleMatch 'A film.mkv' -Quiet)) { throw 'The film is not in the history: it did not reach the player' }
           'The film was opened, played and remembered.'

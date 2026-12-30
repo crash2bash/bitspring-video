@@ -9,8 +9,8 @@ What is different inside the package (`windows/BitSpringVideo/StorePackage.cs`):
 
 - the kinds of file it opens are in the manifest, and the registry is left alone;
 - films it is started for come from Windows, several at once where several were picked;
-- the settings and the history lie in the package's own folder and go when it is removed.
-  A copy unpacked from the zip on the same computer keeps its own.
+- the settings, the history and the caches lie in the package's own folder (`LocalState`) and go
+  when it is removed. A copy unpacked from the zip on the same computer keeps its own.
 
 ## Build
 
