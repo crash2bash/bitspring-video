@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
+using Windows.Storage;
 
 namespace BitSpringVideo;
 
@@ -25,6 +26,25 @@ internal static class StorePackage
             return $"{v.Major}.{v.Minor}.{v.Build}";
         }
         return Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
+    }
+
+    /// <summary>
+    /// Where a package keeps the settings, and beside them the history and the caches: a folder
+    /// Windows made for it, which goes when it is removed. Left to the usual place, it would write
+    /// into the files of a copy unpacked from the zip, where there is one: Windows sets apart only
+    /// the files a package makes itself. Null outside a package.
+    /// </summary>
+    public static string? Settings()
+    {
+        if (!Inside) return null;
+        try
+        {
+            return Path.Combine(ApplicationData.Current.LocalFolder.Path, "settings.json");
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     /// <summary>

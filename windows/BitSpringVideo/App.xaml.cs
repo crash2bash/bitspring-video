@@ -15,6 +15,7 @@ public partial class App : Application
         // options for trying things out (see Launch).
         launch = Launch.Parse(Environment.GetCommandLineArgs().Skip(1).ToArray());
         if (StorePackage.Opened() is List<string> opened) launch = launch with { Files = opened };
+        launch = launch with { Settings = launch.Settings ?? StorePackage.Settings() };
         InitializeComponent();
         UnhandledException += (_, e) => Note(e.Exception);
         // A resource that the markup names and cannot find is otherwise reported only as
