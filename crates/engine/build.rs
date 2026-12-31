@@ -44,6 +44,7 @@ fn main() {
     let apple = std::env::var("CARGO_CFG_TARGET_VENDOR").as_deref() == Ok("apple");
     println!("cargo:rerun-if-changed=c/bsv_android.inc");
     println!("cargo:rerun-if-changed=c/bsv_android_raise.inc");
+    println!("cargo:rerun-if-changed=c/bsv_android_fonts.inc");
     let mut libraries = vec!["libass"];
     if !android {
         // On Android the device's own decoder draws the picture: no renderer of ours.

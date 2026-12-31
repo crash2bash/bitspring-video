@@ -384,6 +384,10 @@ unsafe extern "C" {
     pub fn bsv_android_set_raise(raise: c_int);
     #[cfg(target_os = "android")]
     pub fn bsv_android_can_raise() -> c_int;
+    #[cfg(target_os = "android")]
+    pub fn bsv_android_wants_fonts() -> c_int;
+    #[cfg(target_os = "android")]
+    pub fn bsv_android_add_font(path: *const c_char, index: c_int, languages: *const c_char);
     pub fn bsv_gpu_destroy(g: *mut bsv_gpu);
     pub fn bsv_gpu_resize(g: *mut bsv_gpu, width: c_int, height: c_int);
     pub fn bsv_gpu_set_options(g: *mut bsv_gpu, preset: c_int, options: *const c_char) -> c_int;
@@ -407,6 +411,7 @@ unsafe extern "C" {
         kind: c_int,
         header: *const c_char,
         header_len: c_int,
+        letters: *const c_char,
         video_w: c_int,
         video_h: c_int,
     );
@@ -416,6 +421,7 @@ unsafe extern "C" {
         on: c_int,
         header: *const c_char,
         header_len: c_int,
+        letters: *const c_char,
         video_w: c_int,
         video_h: c_int,
     );

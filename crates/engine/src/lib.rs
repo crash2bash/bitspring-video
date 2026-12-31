@@ -13,6 +13,7 @@ use bsv_display::policy::{self, Output, Primaries, Signal, SourceTransfer};
 
 mod charset;
 mod ffi;
+mod fonts;
 mod home;
 mod loopback;
 
@@ -1780,6 +1781,7 @@ impl Gpu {
         video: *mut c_void,
         overlay: *mut c_void,
     ) -> Result<Gpu, Error> {
+        fonts::hand_over();
         let mut error = [0 as c_char; 256];
         // SAFETY: upheld by the caller; the error buffer outlives the call.
         let ptr = unsafe {
@@ -1930,21 +1932,29 @@ impl Gpu {
         };
     }
 
-    /// Start showing a subtitle track of this kind, or none. `video_size` is the picture's
-    /// size in the file, which subtitle styles are scaled against.
-    pub fn begin_subtitles(&mut self, kind: Option<&SubtitleKind>, video_size: (u32, u32)) {
+    /// Start showing a subtitle track of this kind, or none. `track` is what the file says of
+    /// it: its language decides how some letters are drawn. `video_size` is the picture's size
+    /// in the file, which subtitle styles are scaled against.
+    pub fn begin_subtitles(
+        &mut self,
+        kind: Option<&SubtitleKind>,
+        track: Option<&Track>,
+        video_size: (u32, u32),
+    ) {
         let (code, header): (c_int, Option<&[u8]>) = match kind {
             None => (0, None),
             Some(SubtitleKind::Text { header }) => (1, header.as_deref()),
             Some(SubtitleKind::Pictures) => (2, None),
         };
-        // SAFETY: the header outlives the call, which copies it.
+        let letters = track.map_or(c"", |t| fonts::letters(&t.language, &t.title));
+        // SAFETY: the header and the language outlive the call, which copies them.
         unsafe {
             ffi::bsv_gpu_subs_begin(
                 self.ptr.as_ptr(),
                 code,
                 header.map_or(std::ptr::null(), |h| h.as_ptr() as *const c_char),
                 header.map_or(0, |h| h.len() as c_int),
+                letters.as_ptr(),
                 video_size.0 as c_int,
                 video_size.1 as c_int,
             )
@@ -2007,18 +2017,25 @@ impl Gpu {
 
     /// Show a second track of subtitles at the top: text only, so a track of pictures (or
     /// `None`) puts it away.
-    pub fn begin_second_subtitles(&mut self, kind: Option<&SubtitleKind>, video_size: (u32, u32)) {
+    pub fn begin_second_subtitles(
+        &mut self,
+        kind: Option<&SubtitleKind>,
+        track: Option<&Track>,
+        video_size: (u32, u32),
+    ) {
         let (on, header): (c_int, Option<&[u8]>) = match kind {
             Some(SubtitleKind::Text { header }) => (1, header.as_deref()),
             _ => (0, None),
         };
-        // SAFETY: the header outlives the call, which copies it.
+        let letters = track.map_or(c"", |t| fonts::letters(&t.language, &t.title));
+        // SAFETY: the header and the language outlive the call, which copies them.
         unsafe {
             ffi::bsv_gpu_subs2_begin(
                 self.ptr.as_ptr(),
                 on,
                 header.map_or(std::ptr::null(), |h| h.as_ptr() as *const c_char),
                 header.map_or(0, |h| h.len() as c_int),
+                letters.as_ptr(),
                 video_size.0 as c_int,
                 video_size.1 as c_int,
             )

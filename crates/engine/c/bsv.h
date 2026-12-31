@@ -373,6 +373,12 @@ void bsv_android_set_raise(int raise);
 // Android: whether this device can do that at all. 0 as well once drawing has failed in the
 // middle of a film: a film opened for it is then to be opened again, without.
 int bsv_android_can_raise(void);
+// Android: whether the player has to go by the system's list of its fonts, the system being
+// one that cannot be asked for the font of a letter (before Android 10). When it does, each
+// font of the list is given here, in the list's order: its file, its place in the file, and
+// the languages it is for (",zh-Hant,zh-Bopo,"). Once, before the first gpu is made.
+int bsv_android_wants_fonts(void);
+void bsv_android_add_font(const char *path, int index, const char *languages);
 // Windows, for an application that composes its own window: `*swapchain` receives an
 // IDXGISwapChain1* to put into one of its panels. bsv_gpu_set_scale says how many pixels one
 // of the panel's units is.
@@ -424,13 +430,18 @@ int bsv_gpu_wait_refresh(bsv_gpu *g, uint32_t screen, double hz, int redraw);
 #endif
 
 // Subtitles. kind: 0 off, 1 text (header: the stream's ASS header, or NULL for the built-in
-// style), 2 pictures. Fonts must be added before the first text track begins.
+// style), 2 pictures. Fonts must be added before the first text track begins. `letters`: the
+// language in whose shapes to draw the letters that Chinese, Japanese and Korean share ("ja",
+// "ko", "zh-Hans", "zh-Hant"), "" when the track does not say. Used on Android; elsewhere
+// libass goes by the system's own order.
 void bsv_gpu_subs_add_font(bsv_gpu *g, const char *name, const void *data, int len);
-void bsv_gpu_subs_begin(bsv_gpu *g, int kind, const char *header, int header_len, int video_w, int video_h);
+void bsv_gpu_subs_begin(bsv_gpu *g, int kind, const char *header, int header_len, const char *letters, int video_w,
+                        int video_h);
 // After a seek: forget the events received so far.
 void bsv_gpu_subs_clear(bsv_gpu *g);
 // A second track of text, at the top; `on` 0 puts it away.
-void bsv_gpu_subs2_begin(bsv_gpu *g, int on, const char *header, int header_len, int video_w, int video_h);
+void bsv_gpu_subs2_begin(bsv_gpu *g, int on, const char *header, int header_len, const char *letters, int video_w,
+                         int video_h);
 void bsv_gpu_subs2_clear(bsv_gpu *g);
 void bsv_gpu_subs2_push(bsv_gpu *g, bsv_sub_event *e);
 // Show each subtitle this many seconds after the moment it is timed for (negative: before).

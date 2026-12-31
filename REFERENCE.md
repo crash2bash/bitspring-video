@@ -127,6 +127,12 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   them can stand higher above the bottom (up to a quarter of the picture), and text goes
   into the black bar below a film wider than the window, while signs placed on the picture
   stay on it (libass's margins). Tried on a 2.4:1 film in a 16:9 window
+- Lines of plain text run in the direction of their first letter, each line of a subtitle by
+  itself: in Hebrew and Arabic the closing question mark, the dash of a dialogue, brackets and
+  numbers stand where a reader of those looks for them. A Hebrew line that begins with a Latin
+  name is therefore still set from left to right, with its full stop at the wrong end; and a
+  file whose marks were moved to the other end of the line by hand, for players that knew only
+  one direction, now shows them there. ASS files keep the direction their styles ask for
 - A line that began before the place a seek goes to is shown there, for as long as it has
   left: a song, a sign that stands through a scene, a line seeked into the middle of. In a
   Matroska file the text tracks being shown are gone back for (by the file's index, to the
@@ -436,6 +442,26 @@ twenty-four). A picture filmed lying on its side, as by a telephone held upright
 up by the device as it shows it; the frames made for the lists are not turned yet, and
 such a film's SDR is not raised to HDR, since that drawing would show it lying.
 
+libass finds no fonts by itself on Android, so the player finds them for it
+(`crates/engine/c/bsv_android_fonts.inc`). Roboto draws every letter it has. For any other
+letter (Japanese, Chinese, Korean, Arabic, Hebrew, Thai, Hindi and the rest, and signs such as
+♪) the system is asked which of its fonts it would write that letter in (`AFontMatcher`, from
+Android 10 on). On Android 9, where it cannot be asked, the fonts are looked through in the
+order of its own list, `/system/etc/fonts.xml`; later systems say of that file that programs
+should not read it. Fonts inside a film go before all of these. The letters Chinese, Japanese
+and Korean share are drawn as the track's language draws them: by its code, by its title where
+Chinese does not say which of its two scripts it is in ("Traditional", 繁體), and with neither,
+by kana or hangul in its lines; Chinese that says nothing is drawn as the system does first,
+which is simplified. An empty box still stands for emoji, which are coloured pictures and not
+outlines; for a letter that none of the television's fonts has (a maker may leave some out);
+and where one style of a film would take more than ten fonts, which is libass's own limit.
+A font's file is mapped and not read, so the 32 MB of Chinese, Japanese and Korean are not
+taken up. In the emulator (64-bit, API 36) a film took 97 MB with a Russian track before this
+and after it, and 101 MB instead of 97 with two lines of Japanese; after 2100 different
+characters it took 148 MB, 18 of them pages of the font's file that the system can take
+back, where Russian lines of the same number took 106. What libass keeps of what it has
+drawn is held to 32 MB for each of the two tracks (it would go up to 192).
+
 Sound there goes out through the system's own AudioTrack, two ways. Decoded by FFmpeg, as on
 the other systems, with everything the player does to sound (evening out, night sound, clear
 speech, speed): in two channels through a television's speakers, in as many as a receiver on
@@ -539,8 +565,10 @@ clock. The person watching found it good: the picture, the sound and the two tog
 Dolby Atmos has not been tried: the file had none.
 
 What has been seen to work in the Android TV emulator: H.264 and 8-bit HEVC
-playing in time with the clock, pause, seeking with the remote's keys, text subtitles in two
-scripts, a film picked up where it was left, the next file starting when one ends, the
+playing in time with the clock, pause, seeking with the remote's keys, text subtitles in
+Russian, English, Japanese, Chinese of both kinds, Korean, Arabic, Hebrew, Thai and Hindi, with
+the fonts found both ways (Android 9 itself, a 32-bit system and a real television's fonts
+have not been tried), a film picked up where it was left, the next file starting when one ends, the
 loudness measured, and decoded sound through AudioTrack with the clock read from it. The
 emulator takes no stream undecoded, so of that road only the refusal has been seen: offered
 5.1 Dolby Digital Plus it said no, and the sound was decoded and folded down to two channels.
@@ -678,7 +706,8 @@ the signal panel offers the choice, and it is remembered.
 - `crates/androidhost`: the player as `libbitspring_video_core.so` for the Android TV
   application, called through JNI. It plays into two windows of the application's: the
   decoder's, and a see-through one above it for subtitles. `crates/engine/c/bsv_android.inc`
-  is the engine's part for that system: the device's decoder and the two windows.
+  is the engine's part for that system: the device's decoder and the two windows;
+  `bsv_android_fonts.inc` beside it is the fonts for the subtitles.
 - `android/`: the Android TV application, in Kotlin, its interface in Compose (`Home.kt`
   and `Shelf.kt` where a film is chosen, `Looks.kt` for the frames shown there, `Player.kt`,
   `Sheets.kt`; colours and the way a thing looks under the remote in `Theme.kt`).
@@ -870,7 +899,8 @@ other, and is not for giving out: Play refuses a bundle signed with that key.
 the file and prints what the player logged (`adb logcat -s BitSpringVideo`).
 `adb shell setprop debug.bsv.decoder <name>` has one decoder used for every video, to find
 out what a device's decoders do; `adb shell setprop debug.bsv.passthrough force` has a Dolby
-stream offered to an output that does not say it takes one.
+stream offered to an output that does not say it takes one; `adb shell setprop debug.bsv.fonts
+listed` has the subtitles' fonts found as on Android 9, for an application started afterwards.
 
 ## Running
 

@@ -3154,6 +3154,9 @@ struct bsv_gpu {
     ASS_Library *ass;
     ASS_Renderer *ass_renderer;
     ASS_Renderer *ass_renderer2; // the second track's: each keeps its own settings
+#if defined(__ANDROID__)
+    struct droid_fonts *fonts, *fonts2; // each renderer's (bsv_android_fonts.inc)
+#endif
     ASS_Track *ass_track;
     bsv_sub_event *sub_events[BSV_SUB_EVENTS]; // picture events, in the order they start
     int sub_event_count;
@@ -3300,7 +3303,8 @@ uint64_t bsv_gpu_cache_signature(bsv_gpu *g)
 #define BSV_SUBTITLE_FONT "Helvetica Neue"
 #endif
 // Android has nothing libass can ask for a font by name, so it is given the file of the
-// system's own face, used wherever the subtitles bring no font of their own.
+// system's own face, used wherever the subtitles bring no font of their own, and the system's
+// other fonts for the letters that one lacks (bsv_android_fonts.inc).
 #if defined(__ANDROID__)
 #define BSV_SUBTITLE_FONT_FILE "/system/fonts/Roboto-Regular.ttf"
 #define BSV_SUBTITLE_FONT_PROVIDER ASS_FONTPROVIDER_NONE
@@ -3309,6 +3313,13 @@ uint64_t bsv_gpu_cache_signature(bsv_gpu *g)
 #define BSV_SUBTITLE_FONT_PROVIDER ASS_FONTPROVIDER_AUTODETECT
 #endif
 
+#if defined(__ANDROID__)
+#include "bsv_android_fonts.inc"
+#endif
+
+// The style of text that brings none. Its last field, Encoding, is -1 for each line to be set in
+// the direction of its own first letter: any other value sets them all from left to right, as
+// ASS files expect, and the question mark closing a line of Hebrew then stands at its beginning.
 static const char DEFAULT_ASS_HEADER[] =
     "[Script Info]\n"
     "ScriptType: v4.00+\n"
@@ -3322,7 +3333,7 @@ static const char DEFAULT_ASS_HEADER[] =
     "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
     "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
     "Style: Default," BSV_SUBTITLE_FONT ",60,&H00E6E6E6,&H00E6E6E6,&H00101010,&H78000000,"
-    "0,0,0,0,100,100,0,0,1,2.6,1.2,2,140,140,62,1\n"
+    "0,0,0,0,100,100,0,0,1,2.6,1.2,2,140,140,62,-1\n"
     "\n"
     "[Events]\n"
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
@@ -3364,6 +3375,11 @@ static void subs_free(bsv_gpu *g)
         ass_free_track(g->ass_track);
     if (g->ass_track2)
         ass_free_track(g->ass_track2);
+#if defined(__ANDROID__)
+    // Before the renderers they were made for.
+    droid_fonts_free(&g->fonts);
+    droid_fonts_free(&g->fonts2);
+#endif
     if (g->ass_renderer)
         ass_renderer_done(g->ass_renderer);
     if (g->ass_renderer2)
@@ -3388,14 +3404,29 @@ void bsv_gpu_subs_add_font(bsv_gpu *g, const char *name, const void *data, int l
         ass_add_font(g->ass, name, data, len);
 }
 
-// A renderer for one layer of text, made the first time it is needed.
-static ASS_Renderer *subs_renderer(bsv_gpu *g, ASS_Renderer **renderer)
+// The renderer for one layer of text (the bottom one's, or the `second`), made the first time
+// it is needed, for a track in `letters` (see bsv_gpu_subs_begin).
+static ASS_Renderer *subs_renderer(bsv_gpu *g, bool second, const char *letters)
 {
+    ASS_Renderer **renderer = second ? &g->ass_renderer2 : &g->ass_renderer;
+#if defined(__ANDROID__)
+    struct droid_fonts **fonts = second ? &g->fonts2 : &g->fonts;
+#endif
     if (!*renderer && ensure_ass(g)) {
         *renderer = ass_renderer_init(g->ass);
+#if defined(__ANDROID__)
+        if (*renderer && (*fonts = droid_fonts_new(*renderer))) {
+            droid_fonts_begin(*fonts, *renderer, letters);
+            return *renderer;
+        }
+#endif
         if (*renderer)
             ass_set_fonts(*renderer, BSV_SUBTITLE_FONT_FILE, BSV_SUBTITLE_FONT, BSV_SUBTITLE_FONT_PROVIDER, NULL, 1);
     }
+#if defined(__ANDROID__)
+    else if (*fonts)
+        droid_fonts_begin(*fonts, *renderer, letters);
+#endif
     return *renderer;
 }
 
@@ -3409,14 +3440,19 @@ static ASS_Track *subs_new_track(bsv_gpu *g, const char *header, int header_len)
         return NULL;
     if (header && header_len > 0)
         ass_process_codec_private(track, header, header_len);
-    else
+    else {
         ass_process_codec_private(track, DEFAULT_ASS_HEADER, (int) strlen(DEFAULT_ASS_HEADER));
+        // Brackets are turned in pairs: without this "WALL-E (2008)" inside a line of Hebrew has
+        // its closing one before the W.
+        ass_track_set_feature(track, ASS_FEATURE_BIDI_BRACKETS, 1);
+    }
     // The same line can arrive twice after a seek; libass then keeps one.
     ass_set_check_readorder(track, 1);
     return track;
 }
 
-void bsv_gpu_subs_begin(bsv_gpu *g, int kind, const char *header, int header_len, int video_w, int video_h)
+void bsv_gpu_subs_begin(bsv_gpu *g, int kind, const char *header, int header_len, const char *letters, int video_w,
+                        int video_h)
 {
     subs_drop_events(g);
     if (g->ass_track) {
@@ -3427,15 +3463,20 @@ void bsv_gpu_subs_begin(bsv_gpu *g, int kind, const char *header, int header_len
     g->sub_plain = !(header && header_len > 0);
     g->subs_video_w = video_w;
     g->subs_video_h = video_h;
+#if defined(__ANDROID__)
+    if (kind != 1)
+        droid_fonts_end(g->fonts);
+#endif
     if (kind != 1)
         return;
-    if (subs_renderer(g, &g->ass_renderer))
+    if (subs_renderer(g, false, letters))
         g->ass_track = subs_new_track(g, header, header_len);
     if (!g->ass_track)
         g->subs_kind = 0;
 }
 
-void bsv_gpu_subs2_begin(bsv_gpu *g, int on, const char *header, int header_len, int video_w, int video_h)
+void bsv_gpu_subs2_begin(bsv_gpu *g, int on, const char *header, int header_len, const char *letters, int video_w,
+                         int video_h)
 {
     if (g->ass_track2) {
         ass_free_track(g->ass_track2);
@@ -3445,7 +3486,11 @@ void bsv_gpu_subs2_begin(bsv_gpu *g, int on, const char *header, int header_len,
     g->sub2_plain = !(header && header_len > 0);
     g->subs_video_w = video_w;
     g->subs_video_h = video_h;
-    if (on && subs_renderer(g, &g->ass_renderer2))
+#if defined(__ANDROID__)
+    if (!on)
+        droid_fonts_end(g->fonts2);
+#endif
+    if (on && subs_renderer(g, true, letters))
         g->ass_track2 = subs_new_track(g, header, header_len);
 }
 
@@ -3531,18 +3576,24 @@ void bsv_gpu_subs2_clear(bsv_gpu *g)
         ass_flush_events(g->ass_track2);
 }
 
-static void subs_add_text(ASS_Track *track, const bsv_sub_event *e)
+static void subs_add_text(bsv_gpu *g, bool second, const bsv_sub_event *e)
 {
     long long start = llround(e->start * 1000);
     long long duration = llround(e->duration * 1000);
-    for (int i = 0; i < e->text_count; i++)
-        ass_process_chunk(track, e->texts[i], (int) strlen(e->texts[i]), start, duration);
+    for (int i = 0; i < e->text_count; i++) {
+#if defined(__ANDROID__)
+        struct droid_fonts *fonts = second ? g->fonts2 : g->fonts;
+        if (fonts)
+            droid_fonts_read(fonts, second ? g->ass_renderer2 : g->ass_renderer, e->texts[i]);
+#endif
+        ass_process_chunk(second ? g->ass_track2 : g->ass_track, e->texts[i], (int) strlen(e->texts[i]), start, duration);
+    }
 }
 
 void bsv_gpu_subs_push(bsv_gpu *g, bsv_sub_event *e)
 {
     if (g->subs_kind == 1 && g->ass_track) {
-        subs_add_text(g->ass_track, e);
+        subs_add_text(g, false, e);
         g->sub.ready = false;
         bsv_sub_event_free(e);
     } else if (g->subs_kind == 2) {
@@ -3562,7 +3613,7 @@ void bsv_gpu_subs_push(bsv_gpu *g, bsv_sub_event *e)
 void bsv_gpu_subs2_push(bsv_gpu *g, bsv_sub_event *e)
 {
     if (g->ass_track2) {
-        subs_add_text(g->ass_track2, e);
+        subs_add_text(g, true, e);
         g->sub2.ready = false;
     }
     bsv_sub_event_free(e);

@@ -3448,11 +3448,11 @@ fn render_loop(
                     if known && subtitle_track != choice {
                         subtitle_track = choice;
                         // The old track's lines go at once; the new track's arrive after the jump.
-                        gpu.begin_subtitles(None, (info.width, info.height));
+                        gpu.begin_subtitles(None, None, (info.width, info.height));
                         // One track is not shown twice: at the bottom, it leaves the top.
                         let second = (choice.is_some() && choice == second_track).then(|| {
                             second_track = None;
-                            gpu.begin_second_subtitles(None, (info.width, info.height));
+                            gpu.begin_second_subtitles(None, None, (info.width, info.height));
                             None
                         });
                         jump = Some((timeline.position(), None, Some(choice), second));
@@ -3470,7 +3470,7 @@ fn render_loop(
                         && (choice.is_none() || choice != subtitle_track)
                     {
                         second_track = choice;
-                        gpu.begin_second_subtitles(None, (info.width, info.height));
+                        gpu.begin_second_subtitles(None, None, (info.width, info.height));
                         jump = Some((timeline.position(), None, None, Some(choice)));
                     }
                 }
@@ -3747,7 +3747,8 @@ fn render_loop(
                     kind,
                 } if g == generation => {
                     picture_subtitles = matches!(kind, Some(SubtitleKind::Pictures));
-                    gpu.begin_subtitles(kind.as_ref(), (info.width, info.height));
+                    let track = tracks.iter().find(|t| Some(t.index) == subtitle_track);
+                    gpu.begin_subtitles(kind.as_ref(), track, (info.width, info.height));
                 }
                 FromReader::Subtitle {
                     generation: g,
@@ -3757,7 +3758,8 @@ fn render_loop(
                     generation: g,
                     kind,
                 } if g == generation => {
-                    gpu.begin_second_subtitles(kind.as_ref(), (info.width, info.height))
+                    let track = tracks.iter().find(|t| Some(t.index) == second_track);
+                    gpu.begin_second_subtitles(kind.as_ref(), track, (info.width, info.height))
                 }
                 FromReader::SecondSubtitle {
                     generation: g,
