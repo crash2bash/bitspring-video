@@ -17,6 +17,7 @@ using Windows.System;
 using Windows.UI;
 using WinRT;
 using static BitSpringVideo.Words;
+using MenuItems = System.Collections.Generic.IList<Microsoft.UI.Xaml.Controls.MenuFlyoutItemBase>;
 
 namespace BitSpringVideo;
 
@@ -112,6 +113,8 @@ public sealed partial class MainWindow : Window
         Tip(PictureButton, L("Picture", "Картинка"));
         AutomationProperties.SetName(PictureButton, L("Picture", "Картинка"));
         Tip(SoundButton, L("Sound track", "Звуковая дорожка"));
+        Tip(MoreButton, L("More", "Ещё"));
+        AutomationProperties.SetName(MoreButton, L("More", "Ещё"));
 
         // The play key and the played part of the seek bar take the signal's colour.
         PlayButton.Foreground = new SolidColorBrush(Slate);
@@ -132,6 +135,11 @@ public sealed partial class MainWindow : Window
             Seek.Resources[key] = live;
         Seek.ThumbToolTipValueConverter = new ClockConverter(() => state);
         ChapterMarks.SizeChanged += (_, _) => DrawChapterMarks(state);
+        Root.SizeChanged += (_, _) =>
+        {
+            FoldBar(state);
+            FitTop();
+        };
         // A slider keeps pointer events to itself; ask for them anyway to know when a drag ends.
         Seek.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => seeking = true), true);
         Seek.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => EndSeek()), true);
@@ -160,27 +168,30 @@ public sealed partial class MainWindow : Window
             settingsFlyout.Content = SettingsPanel(state);
         };
         var subtitlesMenu = new MenuFlyout();
-        subtitlesMenu.Opening += (_, _) => FillSubtitlesMenu(subtitlesMenu);
+        subtitlesMenu.Opening += (_, _) => FillSubtitlesMenu(subtitlesMenu.Items);
         SubtitlesButton.Flyout = subtitlesMenu;
         var soundMenu = new MenuFlyout();
-        soundMenu.Opening += (_, _) => FillSoundMenu(soundMenu);
+        soundMenu.Opening += (_, _) => FillSoundMenu(soundMenu.Items);
         SoundButton.Flyout = soundMenu;
         var speedMenu = new MenuFlyout();
-        speedMenu.Opening += (_, _) => FillSpeedMenu(speedMenu);
+        speedMenu.Opening += (_, _) => FillSpeedMenu(speedMenu.Items);
         SpeedButton.Flyout = speedMenu;
         var pictureMenu = new MenuFlyout();
-        pictureMenu.Opening += (_, _) => FillPictureMenu(pictureMenu);
+        pictureMenu.Opening += (_, _) => FillPictureMenu(pictureMenu.Items);
         PictureButton.Flyout = pictureMenu;
         var sleepMenu = new MenuFlyout();
-        sleepMenu.Opening += (_, _) => FillSleepMenu(sleepMenu);
+        sleepMenu.Opening += (_, _) => FillSleepMenu(sleepMenu.Items);
         SleepButton.Flyout = sleepMenu;
+        var moreMenu = new MenuFlyout();
+        moreMenu.Opening += (_, _) => FillMoreMenu(moreMenu.Items);
+        MoreButton.Flyout = moreMenu;
         // The small picture over the seek bar follows the pointer.
         Seek.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) => PointAt(e.GetCurrentPoint(Seek).Position.X)), true);
         Seek.PointerExited += (_, _) => { pointing = null; PreviewPane.Visibility = Visibility.Collapsed; };
         var chaptersMenu = new MenuFlyout();
-        chaptersMenu.Opening += (_, _) => FillChaptersMenu(chaptersMenu);
+        chaptersMenu.Opening += (_, _) => FillChaptersMenu(chaptersMenu.Items);
         ChaptersButton.Flyout = chaptersMenu;
-        foreach (var flyout in new FlyoutBase[] { signalFlyout, settingsFlyout, televisionFlyout, queueFlyout, subtitlesMenu, soundMenu, chaptersMenu, speedMenu, pictureMenu, sleepMenu })
+        foreach (var flyout in new FlyoutBase[] { signalFlyout, settingsFlyout, televisionFlyout, queueFlyout, subtitlesMenu, soundMenu, chaptersMenu, speedMenu, pictureMenu, sleepMenu, moreMenu })
         {
             flyout.Opened += (_, _) => flyoutsOpen++;
             flyout.Closed += (_, _) => flyoutsOpen = Math.Max(0, flyoutsOpen - 1);
@@ -267,8 +278,8 @@ public sealed partial class MainWindow : Window
     private void FitToScreen()
     {
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var width = Math.Min(1280, (int)(area.Width * 0.9));
-        var height = Math.Min(760, (int)(area.Height * 0.9));
+        var width = Math.Min(launch.Width ?? 1280, (int)(area.Width * 0.9));
+        var height = Math.Min(launch.Height ?? 760, (int)(area.Height * 0.9));
         AppWindow.Resize(new SizeInt32(width, height));
     }
 
@@ -415,8 +426,6 @@ public sealed partial class MainWindow : Window
         QueueText.Text = several && queue!.Current is int at ? $"{at + 1} / {queue.Items.Count}" : "";
         QueueText.Visibility = QueueText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         QueueGlyph.Visibility = QueueText.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
-        PreviousButton.Visibility = several ? Visibility.Visible : Visibility.Collapsed;
-        NextButton.Visibility = several ? Visibility.Visible : Visibility.Collapsed;
         PreviousButton.IsEnabled = queue?.HasPrevious == true;
         NextButton.IsEnabled = queue?.HasNext == true;
         // The open list follows what was done to it.
@@ -450,9 +459,6 @@ public sealed partial class MainWindow : Window
         Volume.Value = s.Muted ? 0 : s.Volume;
         updating = false;
 
-        var sound = s.Sound != null ? Visibility.Visible : Visibility.Collapsed;
-        MuteButton.Visibility = sound;
-        Volume.Visibility = sound;
         MuteGlyph.Glyph = s.Muted || s.Volume <= 0.001 ? "" : "";
         Tip(MuteButton, s.Muted ? L("Unmute", "Включить звук") : L("Mute", "Без звука"));
 
@@ -460,17 +466,13 @@ public sealed partial class MainWindow : Window
         SpeedText.Text = SpeedName(s.Speed);
         SpeedText.Foreground = s.Speed == 1 ? Resource("QuietBrush") : Resource("PorcelainBrush");
         AutomationProperties.SetName(SpeedButton, SpeedNote(s.Speed));
-        ChaptersButton.Visibility = s.Chapters.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         DrawChapterMarks(s);
-        SubtitlesButton.Visibility = s.SubtitleTracks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SubtitlesGlyph.Foreground = s.SubtitleTrack == null ? Resource("QuietBrush") : Resource("PorcelainBrush");
-        // More than one track to choose from, or one that is not playing (a sound file beside
-        // the video that could not be put on by itself).
-        SoundButton.Visibility = s.AudioTracks.Count > 1 || s.AudioTracks.Any(t => t.Id != s.AudioTrack)
-            ? Visibility.Visible : Visibility.Collapsed;
 
         FullscreenGlyph.Glyph = IsFullscreen ? "" : "";
         Tip(FullscreenButton, IsFullscreen ? L("Leave full screen", "Выйти из полного экрана") : L("Full screen", "На весь экран"));
+        FoldBar(s);
+        FitTop();
     }
 
     /// <summary>The first thing the player says is what the connected display can do.</summary>
@@ -862,31 +864,31 @@ public sealed partial class MainWindow : Window
 
     // ---- Track menus -------------------------------------------------------------------------
 
-    private void FillSubtitlesMenu(MenuFlyout menu)
+    private void FillSubtitlesMenu(MenuItems menu)
     {
-        menu.Items.Clear();
-        menu.Items.Add(Choice(L("Off", "Выключены"), "subtitles", state.SubtitleTrack == null, "subtitle-track off"));
-        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Clear();
+        menu.Add(Choice(L("Off", "Выключены"), "subtitles", state.SubtitleTrack == null, "subtitle-track off"));
+        menu.Add(new MenuFlyoutSeparator());
         foreach (var track in state.SubtitleTracks)
-            menu.Items.Add(Choice(SubtitleLabel(track), "subtitles", state.SubtitleTrack == track.Id, $"subtitle-track {track.Id}"));
+            menu.Add(Choice(SubtitleLabel(track), "subtitles", state.SubtitleTrack == track.Id, $"subtitle-track {track.Id}"));
         if (state.SubtitleTrack == null) return;
         // A second language at the top: text only, and not the track at the bottom.
         var second = state.SubtitleTracks.Where(t => !t.Pictures && t.Id != state.SubtitleTrack).ToList();
         if (second.Count > 0)
         {
-            menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(new MenuFlyoutItem { Text = L("Also at the top", "Ещё сверху"), IsEnabled = false });
-            menu.Items.Add(Choice(L("None", "Нет"), "subtitles2", state.SecondSubtitleTrack == null, "second-subtitle-track off"));
+            menu.Add(new MenuFlyoutSeparator());
+            menu.Add(new MenuFlyoutItem { Text = L("Also at the top", "Ещё сверху"), IsEnabled = false });
+            menu.Add(Choice(L("None", "Нет"), "subtitles2", state.SecondSubtitleTrack == null, "second-subtitle-track off"));
             foreach (var track in second)
-                menu.Items.Add(Choice(SubtitleLabel(track), "subtitles2", state.SecondSubtitleTrack == track.Id, $"second-subtitle-track {track.Id}"));
+                menu.Add(Choice(SubtitleLabel(track), "subtitles2", state.SecondSubtitleTrack == track.Id, $"second-subtitle-track {track.Id}"));
         }
         // Moved to meet the speech when they come too early or too late.
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(new MenuFlyoutItem { Text = SubtitleDelayNote(state.SubtitleDelay), IsEnabled = false });
-        menu.Items.Add(Action(L("Earlier by 0.1 s", "Раньше на 0.1 с"), "Z", "subtitle-delay-by -0.1"));
-        menu.Items.Add(Action(L("Later by 0.1 s", "Позже на 0.1 с"), "X", "subtitle-delay-by 0.1"));
+        menu.Add(new MenuFlyoutSeparator());
+        menu.Add(new MenuFlyoutItem { Text = SubtitleDelayNote(state.SubtitleDelay), IsEnabled = false });
+        menu.Add(Action(L("Earlier by 0.1 s", "Раньше на 0.1 с"), "Z", "subtitle-delay-by -0.1"));
+        menu.Add(Action(L("Later by 0.1 s", "Позже на 0.1 с"), "X", "subtitle-delay-by 0.1"));
         if (state.SubtitleDelay != 0)
-            menu.Items.Add(Action(L("On time", "Без сдвига"), "", "subtitle-delay 0"));
+            menu.Add(Action(L("On time", "Без сдвига"), "", "subtitle-delay 0"));
     }
 
     private static readonly double[] Speeds = { 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2 };
@@ -895,33 +897,33 @@ public sealed partial class MainWindow : Window
     private static string ShapeName(double shape) =>
         Math.Abs(shape - 16.0 / 9) < 0.005 ? "16:9" : Math.Abs(shape - 4.0 / 3) < 0.005 ? "4:3" : Trimmed(shape, 2) + ":1";
 
-    private void FillPictureMenu(MenuFlyout menu)
+    private void FillPictureMenu(MenuItems menu)
     {
-        menu.Items.Clear();
+        menu.Clear();
         var p = state.Picture;
         bool Is(double value, double shape) => Math.Abs(value - shape) < 0.005;
-        menu.Items.Add(new MenuFlyoutItem { Text = L("Shape", "Форма"), IsEnabled = false });
-        menu.Items.Add(Choice(L("As made", "Как в файле"), "shape", p.Shape == 0, "picture-shape 0"));
+        menu.Add(new MenuFlyoutItem { Text = L("Shape", "Форма"), IsEnabled = false });
+        menu.Add(Choice(L("As made", "Как в файле"), "shape", p.Shape == 0, "picture-shape 0"));
         foreach (var shape in Shapes)
-            menu.Items.Add(Choice(ShapeName(shape), "shape", Is(p.Shape, shape), "picture-shape " + Number(shape)));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(new MenuFlyoutItem { Text = L("Cut away bars", "Обрезать полосы"), IsEnabled = false });
-        menu.Items.Add(Choice(L("None", "Нет"), "cut", p.Cut == 0, "picture-cut 0"));
+            menu.Add(Choice(ShapeName(shape), "shape", Is(p.Shape, shape), "picture-shape " + Number(shape)));
+        menu.Add(new MenuFlyoutSeparator());
+        menu.Add(new MenuFlyoutItem { Text = L("Cut away bars", "Обрезать полосы"), IsEnabled = false });
+        menu.Add(Choice(L("None", "Нет"), "cut", p.Cut == 0, "picture-cut 0"));
         foreach (var shape in Shapes)
-            menu.Items.Add(Choice(L($"To {ShapeName(shape)}", $"До {ShapeName(shape)}"), "cut", Is(p.Cut, shape), "picture-cut " + Number(shape)));
-        menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Add(Choice(L($"To {ShapeName(shape)}", $"До {ShapeName(shape)}"), "cut", Is(p.Cut, shape), "picture-cut " + Number(shape)));
+        menu.Add(new MenuFlyoutSeparator());
         var fill = new ToggleMenuFlyoutItem { Text = L("Fill the window", "Заполнить окно"), IsChecked = p.Fill };
         fill.Click += (_, _) => player.Send(p.Fill ? "picture-fill 0" : "picture-fill 1");
-        menu.Items.Add(fill);
-        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Add(fill);
+        menu.Add(new MenuFlyoutSeparator());
         var top = new ToggleMenuFlyoutItem { Text = L("Keep above other windows", "Поверх других окон"), IsChecked = onTop };
         top.Click += (_, _) => KeepOnTop(!onTop);
-        menu.Items.Add(top);
+        menu.Add(top);
         var mini = new MenuFlyoutItem { Text = L("Small, in a corner", "Маленьким, в углу"), KeyboardAcceleratorTextOverride = "Ctrl+Shift+P" };
         mini.Click += (_, _) => ToggleMini();
-        menu.Items.Add(mini);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(Action(L("Save this frame", "Сохранить кадр"), "Ctrl+S", "save-frame"));
+        menu.Add(mini);
+        menu.Add(new MenuFlyoutSeparator());
+        menu.Add(Action(L("Save this frame", "Сохранить кадр"), "Ctrl+S", "save-frame"));
     }
 
     // ---- Files played lately -------------------------------------------------------------------
@@ -1036,22 +1038,22 @@ public sealed partial class MainWindow : Window
         return L($"Pauses in {minutes} min", $"Пауза через {minutes} мин");
     }
 
-    private void FillSleepMenu(MenuFlyout menu)
+    private void FillSleepMenu(MenuItems menu)
     {
-        menu.Items.Clear();
-        menu.Items.Add(Action(L("After this one", "После этого видео"), "", "sleep end"));
+        menu.Clear();
+        menu.Add(Action(L("After this one", "После этого видео"), "", "sleep end"));
         foreach (var minutes in new[] { 15, 30, 60, 90 })
-            menu.Items.Add(Action(L($"In {minutes} min", $"Через {minutes} мин"), "", $"sleep {minutes}"));
+            menu.Add(Action(L($"In {minutes} min", $"Через {minutes} мин"), "", $"sleep {minutes}"));
         if (state.Sleep == null) return;
-        menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(Action(L("Turn off", "Выключить"), "", "sleep off"));
+        menu.Add(new MenuFlyoutSeparator());
+        menu.Add(Action(L("Turn off", "Выключить"), "", "sleep off"));
     }
 
-    private void FillSpeedMenu(MenuFlyout menu)
+    private void FillSpeedMenu(MenuItems menu)
     {
-        menu.Items.Clear();
+        menu.Clear();
         foreach (var speed in Speeds)
-            menu.Items.Add(Choice(speed == 1 ? L("Normal", "Обычная") : SpeedName(speed), "speed", state.Speed == speed, "speed " + Number(speed)));
+            menu.Add(Choice(speed == 1 ? L("Normal", "Обычная") : SpeedName(speed), "speed", state.Speed == speed, "speed " + Number(speed)));
     }
 
     private MenuFlyoutItem Action(string text, string key, string command)
@@ -1074,22 +1076,22 @@ public sealed partial class MainWindow : Window
         noteUntil = DateTime.UtcNow.AddSeconds(1.6);
     }
 
-    private void FillSoundMenu(MenuFlyout menu)
+    private void FillSoundMenu(MenuItems menu)
     {
-        menu.Items.Clear();
+        menu.Clear();
         foreach (var track in state.AudioTracks)
-            menu.Items.Add(Choice(SoundLabel(track), "sound", state.AudioTrack == track.Id, $"audio-track {track.Id}"));
+            menu.Add(Choice(SoundLabel(track), "sound", state.AudioTrack == track.Id, $"audio-track {track.Id}"));
     }
 
     /// <summary>Each chapter by its name, with where it begins on the right; the one playing ticked.</summary>
-    private void FillChaptersMenu(MenuFlyout menu)
+    private void FillChaptersMenu(MenuItems menu)
     {
-        menu.Items.Clear();
+        menu.Clear();
         for (var n = 0; n < state.Chapters.Count; n++)
         {
             var item = Choice(ChapterName(state, n), "chapters", state.Chapter == n, "seek-to " + Number(state.Chapters[n].Start));
             item.KeyboardAcceleratorTextOverride = Clock(state.Chapters[n].Start);
-            menu.Items.Add(item);
+            menu.Add(item);
         }
     }
 

@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Microsoft Store package of BitSpring Video for Windows. pack-msix.ps1 fills the {{...}}
+  fields: identity, publisher and version from identity.json beside this, and the Windows App
+  SDK's classes from the manifest the build made for the application (the package carries the
+  SDK, and Windows finds its classes here).
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop2 rescap">
+
+  <Identity
+    Name="{{IDENTITY_NAME}}"
+    Publisher="{{PUBLISHER}}"
+    Version="{{VERSION}}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>BitSpring Video</DisplayName>
+    <PublisherDisplayName>{{PUBLISHER_DISPLAY_NAME}}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <!-- The application's TargetPlatformMinVersion: Windows 10, version 2004. -->
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <!-- The languages the interface speaks: the Store asks for a listing in each. -->
+  <Resources>
+    <Resource Language="en-US" />
+    <Resource Language="ru-RU" />
+  </Resources>
+
+  <Applications>
+    <Application Id="BitSpringVideo" Executable="BitSpringVideo.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="BitSpring Video"
+        Description="Plays video files, HDR as it was mastered."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile />
+      </uap:VisualElements>
+      <!-- What windows/BitSpringVideo/FileTypes.cs writes to the registry for the unpacked
+           program: the same endings and pictures. The pictures are made from the .ico files
+           by pack-msix.ps1. "Player": however many files are picked, the player starts once, for
+           all of them; past fifteen Windows would start one for each. -->
+      <Extensions>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="mkv" MultiSelectModel="Player">
+            <uap:DisplayName>MKV video</uap:DisplayName>
+            <uap:Logo>Assets\Document-MKV.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.mkv</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="webm" MultiSelectModel="Player">
+            <uap:DisplayName>WEBM video</uap:DisplayName>
+            <uap:Logo>Assets\Document-WEBM.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.webm</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="mp4" MultiSelectModel="Player">
+            <uap:DisplayName>MP4 video</uap:DisplayName>
+            <uap:Logo>Assets\Document-MP4.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.mp4</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="m4v" MultiSelectModel="Player">
+            <uap:DisplayName>M4V video</uap:DisplayName>
+            <uap:Logo>Assets\Document-M4V.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.m4v</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="mov" MultiSelectModel="Player">
+            <uap:DisplayName>MOV video</uap:DisplayName>
+            <uap:Logo>Assets\Document-MOV.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.mov</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="ts" MultiSelectModel="Player">
+            <uap:DisplayName>TS video</uap:DisplayName>
+            <uap:Logo>Assets\Document-TS.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.ts</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="m2ts" MultiSelectModel="Player">
+            <uap:DisplayName>M2TS video</uap:DisplayName>
+            <uap:Logo>Assets\Document-M2TS.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.m2ts</uap:FileType>
+              <uap:FileType>.mts</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="avi" MultiSelectModel="Player">
+            <uap:DisplayName>AVI video</uap:DisplayName>
+            <uap:Logo>Assets\Document-AVI.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.avi</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="m3u" MultiSelectModel="Player">
+            <uap:DisplayName>Playlist</uap:DisplayName>
+            <uap:Logo>Assets\Document-M3U.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.m3u8</uap:FileType>
+              <uap:FileType>.m3u</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap3:FileTypeAssociation Name="video" MultiSelectModel="Player">
+            <uap:DisplayName>Video</uap:DisplayName>
+            <uap:Logo>Assets\Document.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType>.mpg</uap:FileType>
+              <uap:FileType>.mpeg</uap:FileType>
+              <uap:FileType>.m2v</uap:FileType>
+              <uap:FileType>.vob</uap:FileType>
+              <uap:FileType>.wmv</uap:FileType>
+              <uap:FileType>.flv</uap:FileType>
+              <uap:FileType>.ogv</uap:FileType>
+              <uap:FileType>.3gp</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap3:FileTypeAssociation>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <!-- Schema order: plain Capability elements before rescap ones. -->
+  <Capabilities>
+    <!-- Films for the television (crates/player/src/share.rs), off until switched on. -->
+    <Capability Name="privateNetworkClientServer" />
+    <!-- An ordinary desktop program: any folder of videos with the subtitles beside them,
+         Direct3D and the graphics card's own video processing. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+
+  <Extensions>
+    <!-- The same sharing, reachable on private networks without Windows asking: a television
+         finds the computer by UDP and reads from it by TCP, on 47800 or whichever port was free. -->
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="BitSpringVideo.exe">
+        <desktop2:Rule Direction="in" IPProtocol="UDP" LocalPortMin="47810" LocalPortMax="47810" Profile="private" />
+        <desktop2:Rule Direction="in" IPProtocol="TCP" Profile="private" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+{{SDK_CLASSES}}
+  </Extensions>
+</Package>

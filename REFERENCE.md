@@ -817,7 +817,7 @@ to give to others is made, as on the Mac, with libraries of our own, from each p
 archive (see [Building (Mac)](#building-mac) for what is left out of FFmpeg and why):
 
 ```
-pacman -S --needed make diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,nasm,meson,python-jinja}
+pacman -S --needed make diffutils mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,nasm,meson,python-jinja,vulkan-headers,libgomp}
 scripts/build-libraries-windows.sh       # into target/windows-libs/prefix ($BSV_WINDOWS_LIBS_HOME)
 scripts/release-windows.sh --sources     # into target/release-windows
 ```
@@ -830,7 +830,8 @@ It leaves the folder, the same as a zip and, with `--sources`, one file with the
 of it, the player's own as it is in the working tree included: the LGPL and the GPL ask for it
 to be published beside each copy given out. `$DOTNET` names `dotnet.exe` where it is not on
 the PATH. The player is not signed, so Windows warns of an unknown publisher, and there is no
-installer. `cargo build` takes these libraries when told where they are,
+installer. The Microsoft Store's package is made of the same folder: see
+[packaging/msstore](packaging/msstore/README.md). `cargo build` takes these libraries when told where they are,
 `BSV_WINDOWS_LIBS="$(cygpath -m "$PWD")/target/windows-libs/prefix"`, and MSYS2's otherwise.
 
 `.github/workflows/windows.yml` builds the player with MSYS2's libraries on matching pushes to

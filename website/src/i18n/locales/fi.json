@@ -163,6 +163,10 @@
       "BitSpring Video Android TV:lle toistaa tiedostosi ilman tiliä. Sovelluksessa ei ole mainoksia, analytiikkaa eikä seurantaa. Soitin tallentaa asetukset, historian, toistokohdat, raitavalinnat, esikatselukuvat ja pariliitetyt tietokoneet televisioon. Löytääkseen samanlaiset alkutunnukset ja tasatakseen tiedostojen äänenvoimakkuuden se voi tallentaa television välimuistiin äänisormenjälkiä ja äänekkyysmittauksia. Se ei lähetä näitä tietoja tai mediaasi kehittäjälle. Kun pääsy kaikkiin tiedostoihin on sallittu, se lukee videot sekä niiden vieressä olevat tekstitykset, ääniraidat ja fontit. Se ei koskaan muuta tai poista tiedostojasi. Voit poistaa paikalliset tiedot tyhjentämällä sovelluksen tiedot television asetuksista tai poistamalla sovelluksen."
     ],
     [
+      "Windows",
+      "BitSpring Video Windowsille toistaa tiedostosi ilman tiliä. Siinä ei ole mainoksia, analytiikkaa eikä seurantaa. Soitin säilyttää asetukset, katseluhistorian, toistokohdat, raitavalinnat ja paritetut televisiot tietokoneellasi ja voi tallentaa sinne äänen sormenjälkiä ja äänekkyysmittauksia. Se ei lähetä näitä tietoja tai mediaasi kehittäjälle. Jakaminen televisioon on pois päältä, kunnes otat sen käyttöön. Microsoft Store -version poistaminen poistaa nämä tiedot. Muiden kopioiden kohdalla poista BitSpring Video -kansiot sijainneista %APPDATA% ja %LOCALAPPDATA%. Microsoft voi antaa kehittäjälle Store-versiosta yhteenvetolukuja ja kaatumisraportteja oman tietosuojakäytäntönsä mukaisesti."
+    ],
+    [
       "Tämä sivusto",
       "Sivusto tallentaa tähän selaimeen kielen, jonka valitsit itse. Se ei käytä analytiikkaa eikä seurantaevästeitä. Vercel käsittelee verkkopyyntöjä, IP-osoitteet mukaan lukien, sivuston tarjoamiseksi ja suojaamiseksi. Ulkoisiin sivustoihin, kuten GitHubiin, sovelletaan niiden omia tietosuojakäytäntöjä."
     ]

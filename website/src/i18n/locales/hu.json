@@ -163,6 +163,10 @@
       "A BitSpring Video Android TV-re fiók nélkül játssza le a fájljaidat. Nincs benne hirdetés, analitika vagy követés. A lejátszó a tévén tárolja a beállításokat, az előzményeket, a lejátszási pozíciókat, a kiválasztott sávokat, az előnézeti képeket és a párosított számítógépeket. Az egyező főcímek megtalálásához és a fájlok közötti hangerő kiegyenlítéséhez hangujjlenyomatokat és hangerőméréseket tárolhat gyorsítótárban a tévén. Ezeket az adatokat és a médiafájljaidat nem küldi el a fejlesztőnek. Ha engedélyezed a hozzáférést az összes fájlhoz, beolvassa a videókat, valamint a mellettük lévő feliratokat, hangsávokat és betűtípusokat. A fájljaidat soha nem módosítja és nem törli. A helyi adatok törléséhez töröld az alkalmazás adatait a tévé beállításaiban, vagy távolítsd el az alkalmazást."
     ],
     [
+      "Windows",
+      "A BitSpring Video for Windows fiók nélkül játssza le a fájljaidat. Nincs benne reklám, elemzés vagy követés. A lejátszó a számítógépen tárolja a beállításokat, az előzményeket, a lejátszási pozíciókat, a kiválasztott sávokat és a párosított tévéket, és hangujjlenyomatokat, valamint hangerőméréseket is tárolhat ott. Ezeket az adatokat és a médiafájljaidat nem küldi el a fejlesztőnek. A tévés megosztás ki van kapcsolva, amíg be nem kapcsolod. A Microsoft Store-ból származó változat eltávolítása törli ezeket az adatokat. Más példányoknál töröld a BitSpring Video mappákat a %APPDATA% és a %LOCALAPPDATA% helyen. Az áruházi változatról a Microsoft a saját adatvédelmi szabályzata szerint összesített adatokat és összeomlási jelentéseket adhat a fejlesztőnek."
+    ],
+    [
       "Ez a webhely",
       "A webhely ebben a böngészőben tárolja a kézzel választott nyelvet. Nem használ analitikát vagy követő sütiket. A Vercel a webhely kiszolgálásához és védelméhez feldolgozza a webes kéréseket, az IP-címeket is beleértve. A külső webhelyekre, például a GitHubra, a saját adatvédelmi szabályzatuk vonatkozik."
     ]

@@ -163,6 +163,10 @@
       "BitSpring Video til Android TV afspiller dine filer uden en konto. Appen har ingen reklamer, analyse eller sporing. Afspilleren gemmer indstillinger, historik, afspilningspositioner, valgte spor, eksempelbilleder og parrede computere på tv’et. For at finde matchende introer og udjævne lydstyrken mellem filer kan den cache lydfingeraftryk og lydstyrkemålinger på tv’et. Den sender ikke disse oplysninger eller dine medier til udvikleren. Når adgang til alle filer er tilladt, læser den videoer samt de undertekster, lydspor og skrifttyper, der ligger ved siden af dem. Den ændrer eller sletter aldrig dine filer. Hvis du vil slette de lokale data, skal du rydde appens data i tv’ets indstillinger eller afinstallere appen."
     ],
     [
+      "Windows",
+      "BitSpring Video til Windows afspiller dine filer uden en konto. Der er ingen reklamer, analyse eller sporing. Afspilleren gemmer indstillinger, historik, afspilningspositioner, valgte spor og parrede tv på din computer og kan gemme lydfingeraftryk og lydstyrkemålinger der. Den sender ikke disse oplysninger eller dine medier til udvikleren. Deling med tv er slået fra, indtil du slår den til. Når du afinstallerer versionen fra Microsoft Store, slettes disse data. For andre kopier skal du slette mapperne BitSpring Video i %APPDATA% og %LOCALAPPDATA%. For Store-versionen kan Microsoft give udvikleren samlede tal og nedbrudsrapporter i henhold til sin egen privatlivspolitik."
+    ],
+    [
       "Dette websted",
       "Webstedet gemmer dit manuelle valg af sprog i denne browser. Det bruger ingen analyse og ingen sporingscookies. Vercel behandler webanmodninger, herunder IP-adresser, for at levere og beskytte webstedet. Eksterne websteder som GitHub anvender deres egne privatlivspolitikker."
     ]

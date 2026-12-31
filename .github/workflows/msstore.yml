@@ -1,0 +1,248 @@
+# Builds the Microsoft Store package (MSIX) of BitSpring Video the way it is given to other
+# people: with our own builds of the libraries (scripts/build-libraries-windows.sh) and not
+# MSYS2's. Then installs it on the runner, opens a film with it as Explorer would, and runs the
+# Windows App Certification Kit, the Store's own technical checks. The unsigned .msix is what is
+# uploaded to Partner Center (packaging/msstore/README.md).
+#
+# Started by hand, it also packs the source of all of it, to be published with the release.
+name: Microsoft Store package
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/msstore.yml"
+      - "packaging/msstore/**"
+      - "!packaging/msstore/**/*.md"
+      - "!packaging/msstore/listing/**"
+      - "scripts/build-libraries-windows.sh"
+      - "scripts/release-windows.sh"
+      - "scripts/licenses-windows.py"
+      - "scripts/package-windows.sh"
+      # The application; the rest of the player is built and tried on main by windows.yml.
+      - "windows/**"
+      - "crates/winhost/**"
+
+concurrency:
+  group: msstore-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      # The shell scripts stay as they are in the repository.
+      - run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            make
+            diffutils
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-meson
+            mingw-w64-ucrt-x86_64-python-jinja
+            mingw-w64-ucrt-x86_64-vulkan-headers
+            mingw-w64-ucrt-x86_64-libgomp
+            mingw-w64-ucrt-x86_64-rust
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # The compiler's own libraries are copied beside ours, and their source is found by the
+      # version that is installed: another version of them is another set of libraries.
+      - name: Which compiler's libraries
+        id: runtime
+        shell: msys2 {0}
+        run: |
+          pacman -Q | grep -E "^$MINGW_PACKAGE_PREFIX-(gcc|gcc-libs|libgcc|libstdc\+\+|libgomp|libwinpthread|winpthreads) " | tee runtime.txt
+          echo "versions=$(sha256sum runtime.txt | cut -c1-16)" >> "$(cygpath -u "$GITHUB_OUTPUT")"
+          rm runtime.txt
+
+      # Built once for each version of the script that builds them, and of those. Without just
+      # that set, the script goes on from whatever it built before, a build that stopped half way
+      # included: it builds what is not built yet, and copies the compiler's libraries every time.
+      - uses: actions/cache/restore@v4
+        id: libraries
+        with:
+          path: target/windows-libs
+          key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}
+          restore-keys: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-
+
+      - name: Build the libraries
+        id: build
+        if: steps.libraries.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: scripts/build-libraries-windows.sh
+
+      # Kept as soon as they are built, so that a failure further on does not cost them.
+      - uses: actions/cache/save@v4
+        if: steps.libraries.outputs.cache-hit != 'true'
+        with:
+          path: target/windows-libs
+          key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}
+
+      - uses: actions/cache/save@v4
+        if: failure() && steps.build.outcome == 'failure'
+        with:
+          path: target/windows-libs
+          key: windows-libs-${{ hashFiles('scripts/build-libraries-windows.sh') }}-${{ steps.runtime.outputs.versions }}-part-${{ github.run_id }}
+
+      - name: Build the player
+        shell: msys2 {0}
+        run: |
+          export DOTNET="$(cygpath -u "${DOTNET_ROOT:-$PROGRAMFILES/dotnet}")/dotnet.exe"
+          cargo fetch --locked
+          scripts/release-windows.sh ${{ github.event_name == 'workflow_dispatch' && '--sources' || '' }}
+
+      - name: Pack
+        shell: powershell
+        run: packaging\msstore\pack-msix.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BitSpringVideo-msix-x64
+          path: target/msstore/*.msix
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: BitSpringVideo-source
+          path: target/release-windows/*-source.tar
+          if-no-files-found: error
+
+      - name: A film to open
+        shell: msys2 {0}
+        run: |
+          pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-ffmpeg > /dev/null
+          mkdir -p target/clip
+          ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i "testsrc2=size=1280x720:rate=24:duration=40" \
+            -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=40" \
+            -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac "target/clip/A film.mkv"
+
+      # Windows installs signed packages only: a copy is signed with a throwaway certificate
+      # whose subject is the manifest's Publisher.
+      - name: Install it and open the film
+        shell: powershell
+        run: |
+          $msix = Get-ChildItem target\msstore\*.msix | Select-Object -First 1
+          $identity = Get-Content -Raw packaging\msstore\identity.json | ConvertFrom-Json
+          $cert = New-SelfSignedCertificate -Type Custom -Subject $identity.publisher -KeyUsage DigitalSignature `
+            -FriendlyName 'BitSpring Video CI' -CertStoreLocation Cert:\CurrentUser\My `
+            -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          $pfx = Join-Path $env:RUNNER_TEMP 'ci.pfx'
+          $password = ConvertTo-SecureString -String 'ci' -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $password | Out-Null
+          Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\LocalMachine\TrustedPeople -Password $password | Out-Null
+          $signed = Join-Path $env:RUNNER_TEMP 'BitSpringVideo-signed.msix'
+          Copy-Item $msix.FullName $signed
+          "signed=$signed" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1
+          & $signtool.FullName sign /fd SHA256 /f $pfx /p ci $signed
+          if ($LASTEXITCODE) { throw 'signtool failed' }
+
+          Add-AppxPackage -Path $signed
+          $package = Get-AppxPackage -Name $identity.name
+          "Installed: $($package.PackageFullName)"
+
+          # As Explorer opens a film with the program chosen for it: by its file type.
+          Add-Type -AssemblyName System.Runtime.WindowsRuntime, System.Windows.Forms, System.Drawing
+          $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+            $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+          } | Select-Object -First 1
+          function Wait-For($operation, $type) {
+            $task = $asTask.MakeGenericMethod($type).Invoke($null, @($operation))
+            if (-not $task.Wait(60000)) { throw 'Windows did not answer in a minute' }
+            $task.Result
+          }
+          [void][Windows.Storage.StorageFile, Windows.Storage, ContentType = WindowsRuntime]
+          [void][Windows.System.Launcher, Windows.System, ContentType = WindowsRuntime]
+          [void][Windows.System.LauncherOptions, Windows.System, ContentType = WindowsRuntime]
+          $film = (Resolve-Path 'target\clip\A film.mkv').Path
+          $file = Wait-For ([Windows.Storage.StorageFile]::GetFileFromPathAsync($film)) ([Windows.Storage.StorageFile])
+          $options = New-Object Windows.System.LauncherOptions
+          $options.TargetApplicationPackageFamilyName = $package.PackageFamilyName
+          if (-not (Wait-For ([Windows.System.Launcher]::LaunchFileAsync($file, $options)) ([bool]))) {
+            throw 'Windows did not open the film with the package'
+          }
+
+          $given = [DateTime]::UtcNow.AddSeconds(60)
+          do {
+            Start-Sleep -Seconds 1
+            $app = Get-Process BitSpringVideo -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+          } while (-not $app -and [DateTime]::UtcNow -lt $given)
+          if (-not $app) { throw 'No window of the player a minute after it was started' }
+          if ($app.Path -notlike "$($package.InstallLocation)*") { throw "Running $($app.Path), which is not the package's" }
+          Start-Sleep -Seconds 25
+
+          $bounds = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $picture = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($bounds.Left, $bounds.Top, 0, 0, $picture.Size)
+          $picture.Save((Join-Path $env:RUNNER_TEMP 'opened.png'))
+
+          $note = Join-Path $env:TEMP 'BitSpringVideo-crash.txt'
+          if (Test-Path $note) { Get-Content $note }
+          $app.Refresh()
+          if ($app.HasExited) { throw 'The player had stopped by itself' }
+          # Closed as a person closes it, it writes down which film this was.
+          [void]$app.CloseMainWindow()
+          if (-not $app.WaitForExit(20000)) { throw 'The player did not close when asked' }
+          $kept = Join-Path $env:LOCALAPPDATA "Packages\$($package.PackageFamilyName)"
+          Get-ChildItem $kept -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring($kept.Length) }
+          # Nothing goes where a copy unpacked from the zip keeps its own: that would outlive the package.
+          if (Get-ChildItem $kept -Recurse -Directory -Filter 'BitSpring Video' -ErrorAction SilentlyContinue) {
+            throw 'The player also wrote to the usual place in AppData'
+          }
+          $history = Join-Path $kept 'LocalState\history.json'
+          if (-not (Test-Path $history)) { throw 'The player kept no history: the film did not reach it' }
+          if (-not (Select-String -Path $history -SimpleMatch 'A film.mkv' -Quiet)) { throw 'The film is not in the history: it did not reach the player' }
+          'The film was opened, played and remembered.'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: opened-from-package
+          path: ${{ runner.temp }}/opened.png
+          if-no-files-found: ignore
+
+      # The checks the Store makes on submission: the manifest, the programs, starting and closing.
+      - name: App Certification Kit
+        shell: powershell
+        run: |
+          $appcert = 'C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe'
+          if (-not (Test-Path $appcert)) { throw 'The App Certification Kit is not on this runner' }
+          $report = Join-Path $env:RUNNER_TEMP 'wack-report.xml'
+          $ErrorActionPreference = 'Continue'
+          & $appcert reset
+          & $appcert test -appxpackagepath $env:signed -reportoutputpath $report
+          $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path $report)) { throw "The App Certification Kit wrote no report (exit code $LASTEXITCODE)" }
+          [xml]$said = Get-Content $report
+          $overall = $said.REPORT.OVERALL_RESULT
+          "Overall: $overall"
+          $said.SelectNodes('//TEST') | ForEach-Object {
+            $result = $_.RESULT.'#cdata-section'
+            if ($result -and $result -ne 'PASS') { "$result  $($_.NAME)"; $_.MESSAGES.MESSAGE | ForEach-Object { "    $($_.TEXT)" } }
+          }
+          if ($overall -ne 'PASS') { throw "The App Certification Kit says $overall" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wack-report
+          path: ${{ runner.temp }}/wack-report.xml
+          if-no-files-found: ignore

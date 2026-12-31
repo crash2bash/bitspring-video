@@ -163,6 +163,10 @@
       "Android TV için BitSpring Video, dosyalarını hesap olmadan oynatır. Reklam, analiz veya izleme içermez. Oynatıcı ayarları, geçmişi, oynatma konumlarını, parça seçimlerini, önizleme karelerini ve eşleştirilmiş bilgisayarları televizyonda saklar. Eşleşen girişleri bulmak ve dosyalar arasında ses düzeyini eşitlemek için ses parmak izlerini ve ses düzeyi ölçümlerini televizyonda önbelleğe alabilir. Bu bilgileri veya medyanı geliştiriciye göndermez. Tüm dosyalara erişime izin verildiğinde videoları ve yanlarındaki altyazıları, ses parçalarını ve yazı tiplerini okur. Dosyalarını asla değiştirmez veya silmez. Yerel verileri silmek için televizyonun ayarlarından uygulamanın verilerini temizle veya uygulamayı kaldır."
     ],
     [
+      "Windows",
+      "Windows için BitSpring Video, dosyalarınızı hesap gerektirmeden oynatır. Reklam, analiz veya izleme içermez. Oynatıcı ayarları, geçmişi, oynatma konumlarını, parça seçimlerini ve eşleştirilmiş televizyonları bilgisayarınızda tutar; ses parmak izlerini ve ses yüksekliği ölçümlerini de orada saklayabilir. Bu bilgileri veya medyanızı geliştiriciye göndermez. Televizyonla paylaşım siz açana kadar kapalıdır. Microsoft Store sürümünü kaldırmak bu verileri siler. Diğer kopyalar için %APPDATA% ve %LOCALAPPDATA% içindeki BitSpring Video klasörlerini silin. Microsoft, Store sürümü için kendi gizlilik politikası kapsamında geliştiriciye özet rakamlar ve çökme raporları verebilir."
+    ],
+    [
       "Bu web sitesi",
       "Site, elle yaptığın dil seçimini bu tarayıcıda saklar. Analiz araçları veya izleme çerezleri kullanmaz. Vercel, siteyi sunmak ve korumak için IP adresleri dahil web isteklerini işler. GitHub gibi harici siteler kendi gizlilik politikalarını uygular."
     ]

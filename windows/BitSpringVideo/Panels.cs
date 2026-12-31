@@ -1,6 +1,7 @@
 // The panels that open from the top right: what is being done to the picture, films for the
 // television, and settings. Each is rebuilt from the player's state each time it opens.
 
+using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -780,11 +781,12 @@ public sealed partial class MainWindow
                    "С какими дорожками файл начинается. Во время просмотра они меняются на панели внизу."),
                 11, quiet: true)));
 
+        panel.Children.Add(Group(L("Keys", "Клавиши"), KeyRows(settings).ToArray()));
+        panel.Children.Add(About());
+
         // As tall as the window lets it be, so that the last group is not left under a scroll
         // nothing points at; in a short window it scrolls. The margin keeps the flyout, which
         // moves up when it has no room below the gear, clear of the window's own buttons.
-        panel.Children.Add(Group(L("Keys", "Клавиши"), KeyRows(settings).ToArray()));
-
         var root = new ScrollViewer
         {
             Content = panel,
@@ -802,6 +804,53 @@ public sealed partial class MainWindow
             RefreshSettings();
         };
         return root;
+    }
+
+    /// <summary>
+    /// Which version this is, whose work is in it and under what licences, where its source is,
+    /// and what becomes of what it writes down.
+    /// </summary>
+    private static UIElement About()
+    {
+        const string source = "https://github.com/crash2bash/bitspring-video";
+        Button Leads(string text, string where)
+        {
+            var button = new Button
+            {
+                Content = text,
+                FontSize = 12,
+                Padding = new Thickness(12, 4, 12, 5),
+                CornerRadius = new CornerRadius(13),
+            };
+            button.Click += (_, _) =>
+            {
+                try
+                {
+                    using var opened = Process.Start(new ProcessStartInfo(where) { UseShellExecute = true });
+                }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)
+                {
+                    // Nothing on this machine opens it.
+                }
+            };
+            return button;
+        }
+
+        // Made by scripts/licenses-windows.py for what is given to other people; a folder put
+        // together to try something out may have none.
+        var licences = System.IO.Path.Combine(AppContext.BaseDirectory, "Licenses.txt");
+        var links = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        links.Children.Add(Leads(L("Licences", "Лицензии"), File.Exists(licences) ? licences : source + "/blob/main/NOTICE"));
+        links.Children.Add(Leads(L("Source code", "Исходный код"), source));
+        links.Children.Add(Leads(L("Privacy", "Приватность"),
+            L("https://video.bitspring.app/privacy/", "https://video.bitspring.app/ru/privacy/")));
+        return Group(
+            L("About", "О программе"),
+            Row("BitSpring Video", Text(StorePackage.Version())),
+            Text(L("Free software under the GNU General Public License, version 3. Your settings and what you have watched stay on this computer.",
+                   "Свободная программа под лицензией GNU GPL версии 3. Настройки и история просмотра остаются на этом компьютере."),
+                11, quiet: true),
+            links);
     }
 
     /// <summary>The action whose new key the next key pressed is.</summary>

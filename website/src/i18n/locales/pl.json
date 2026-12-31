@@ -163,6 +163,10 @@
       "BitSpring Video na Android TV odtwarza Twoje pliki bez konta. Nie zawiera reklam, analityki ani śledzenia. Odtwarzacz przechowuje na telewizorze ustawienia, historię, pozycje odtwarzania, wybrane ścieżki, kadry podglądu i sparowane komputery. Aby znajdować pasujące czołówki i wyrównywać głośność między plikami, może zapisywać w pamięci podręcznej na telewizorze odciski dźwiękowe i pomiary głośności. Nie wysyła tych informacji ani Twoich multimediów do twórcy aplikacji. Gdy zezwolisz na dostęp do wszystkich plików, odczytuje filmy oraz znajdujące się obok nich napisy, ścieżki dźwiękowe i czcionki. Nigdy nie zmienia ani nie usuwa Twoich plików. Aby usunąć dane lokalne, wyczyść dane aplikacji w ustawieniach telewizora lub odinstaluj aplikację."
     ],
     [
+      "Windows",
+      "BitSpring Video dla Windows odtwarza Twoje pliki bez konta. Nie ma w nim reklam, analityki ani śledzenia. Odtwarzacz przechowuje na komputerze ustawienia, historię, pozycje odtwarzania, wybrane ścieżki i sparowane telewizory. Może też zapisywać tam odciski dźwięku i pomiary głośności. Nie wysyła tych informacji ani Twoich plików deweloperowi. Udostępnianie telewizorowi jest wyłączone, dopóki go nie włączysz. Odinstalowanie wersji z Microsoft Store usuwa te dane. W przypadku innych kopii usuń foldery BitSpring Video w %APPDATA% i %LOCALAPPDATA%. W przypadku wersji ze sklepu Microsoft może przekazywać deweloperowi zbiorcze dane i raporty o awariach zgodnie z własną polityką prywatności."
+    ],
+    [
       "Ta witryna",
       "Witryna zapisuje w tej przeglądarce język wybrany ręcznie. Nie używa narzędzi analitycznych ani śledzących plików cookie. Vercel przetwarza żądania sieciowe, w tym adresy IP, aby udostępniać i chronić witrynę. Zewnętrzne witryny, takie jak GitHub, stosują własne zasady ochrony prywatności."
     ]
