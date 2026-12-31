@@ -155,10 +155,12 @@ negotiated surface. Actual panel brightness depends on the OS and display.
   letters, as a browser does for an old page (`crates/engine/src/charset.rs`), and the log says
   what it was taken for. Few words give little to guess by, and there is no choosing the set by
   hand where the guess is wrong; UTF-16 without a mark is not read. A UTF-8 file with a few
-  broken bytes stays UTF-8, those bytes shown as �. A text track inside a film (SRT, ASS/SSA,
-  WebVTT in Matroska) is looked at line by line, and a line that is not valid UTF-8 is taken for
-  Windows-1251 or Windows-1252 (`crates/engine/c/sub_text.c`). None of this needs FFmpeg's
-  iconv, which the Android libraries are built without
+  broken bytes stays UTF-8, those bytes shown as �, as long as its whole letters far outnumber
+  them: one of two or three words may be taken for an older set. A file larger than 64 MB has
+  to be UTF-8. A text track inside a film (SRT, ASS/SSA, WebVTT in Matroska) is looked at line
+  by line, and a line that is not valid UTF-8 is taken for Windows-1251 or Windows-1252
+  (`crates/engine/c/sub_text.c`). None of this needs FFmpeg's iconv, which the Android
+  libraries are built without
 - Sound files outside the video (a dubbing kept beside it: `film.mka`, `film.rus.ac3`,
   `RUS Sound/[Studio]/film.mka`), found by the same rule and listed with the video's own
   tracks; and any sound file dropped on a video that is playing. The file is read in step

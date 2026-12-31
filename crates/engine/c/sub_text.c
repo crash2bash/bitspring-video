@@ -2,7 +2,6 @@
 
 #include <libavutil/avstring.h>
 #include <libavutil/common.h>
-#include <libavutil/intreadwrite.h>
 
 #define NOT_A_CHARACTER 0xFFFD
 
@@ -89,34 +88,6 @@ enum bsv_charset bsv_text_8bit_set(const struct bsv_text_look *look)
     return look->cyrillic > look->latin ? BSV_CHARSET_CP1251 : BSV_CHARSET_CP1252;
 }
 
-enum bsv_charset bsv_text_mark(const uint8_t *text, int len)
-{
-    if (len >= 2 && text[0] == 0xFF && text[1] == 0xFE)
-        return BSV_CHARSET_UTF16LE;
-    if (len >= 2 && text[0] == 0xFE && text[1] == 0xFF)
-        return BSV_CHARSET_UTF16BE;
-    return BSV_CHARSET_UTF8;
-}
-
-// The character of UTF-16 at `*text`, which is moved past it. Half of a pair is not one.
-static uint32_t next_utf16(const uint8_t **text, const uint8_t *end, bool big)
-{
-    const uint8_t *at = *text;
-    if (end - at < 2) {
-        *text = end;
-        return NOT_A_CHARACTER;
-    }
-    uint32_t code = big ? AV_RB16(at) : AV_RL16(at);
-    *text = at + 2;
-    if (code < 0xD800 || code > 0xDFFF)
-        return code;
-    uint32_t low = end - at < 4 ? 0 : big ? AV_RB16(at + 2) : AV_RL16(at + 2);
-    if (code > 0xDBFF || low < 0xDC00 || low > 0xDFFF)
-        return NOT_A_CHARACTER;
-    *text = at + 4;
-    return 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
-}
-
 int bsv_text_to_utf8(const uint8_t *text, int len, enum bsv_charset from, uint8_t *out)
 {
     uint8_t *to = out;
@@ -126,8 +97,6 @@ int bsv_text_to_utf8(const uint8_t *text, int len, enum bsv_charset from, uint8_
         if (from == BSV_CHARSET_UTF8 || from == BSV_CHARSET_UTF8_DAMAGED) {
             int32_t read = next_character(&text, end);
             code = read < 0 ? NOT_A_CHARACTER : (uint32_t) read;
-        } else if (from == BSV_CHARSET_UTF16LE || from == BSV_CHARSET_UTF16BE) {
-            code = next_utf16(&text, end, from == BSV_CHARSET_UTF16BE);
         } else {
             text++;
             if (from == BSV_CHARSET_CP1251 && code >= 0x80)
