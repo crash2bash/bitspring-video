@@ -124,7 +124,7 @@ export function renderPage(template: string, locale: Locale, { site, page }: { s
       ? { "support/": t.help[1], "privacy/": t.policy[0][1], "credits/": t.licenses }[page]
       : t.description,
     origin: site,
-    ogImage: `og-${shotLang}.jpg`,
+    ogImage: `share-${shotLang}.jpg`,
     // The subtitle demo: the page's own language over the English original (Russian on English pages).
     subTop: locale.tag === "en" ? "Небо танцует." : t.subtitleLine,
     subLang: locale.tag === "en" ? "ru" : locale.tag,

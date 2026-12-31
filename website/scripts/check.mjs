@@ -55,6 +55,9 @@ async function check(browser, lang, width, height) {
   const href = await p.locator(".hero-copy .btn-primary").getAttribute("href");
   assert.equal(href, released ? process.env.MAC_APP_STORE_URL : "/" + prefix + "#player");
   assert.equal(await p.locator("html").getAttribute("lang"), lang);
+  // No browser asks for the share picture, so a wrong name would go unnoticed.
+  const share = new URL(await p.locator('meta[property="og:image"]').getAttribute("content")).pathname;
+  assert.equal((await p.request.get(origin + share.slice(1))).headers()["content-type"], "image/jpeg", share);
   assert.equal(await p.locator('a[href*="apps.apple.com"]').count(), released ? 4 : 0);
   if (reduced || width === 1920) assert.equal(await p.locator(".enhanced,.cinema.active").count(), 0);
   await p.locator(".scrub").press("ArrowRight");

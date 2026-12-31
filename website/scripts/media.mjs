@@ -11,7 +11,7 @@ for (let i = 1; i <= 5; i++) {
       .toFile(out + "frame" + i + "-" + width + ".webp");
   }
 }
-// Gallery screenshots and share images come from scripts/shots.mjs.
+// Gallery screenshots come from scripts/shots.mjs, the share pictures from scripts/share.mjs.
 for (const [name, size] of [
   ["favicon", 64],
   ["apple-touch-icon", 180],

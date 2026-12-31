@@ -1,4 +1,4 @@
-// Gallery screenshots and share images from Codex's App Store set (BitSpring-Originals).
+// Gallery screenshots from Codex's App Store set (BitSpring-Originals).
 // Usage, from website/: node scripts/shots.mjs /path/to/BitSpring-Originals
 import sharp from "sharp";
 import { join } from "node:path";
@@ -18,8 +18,4 @@ for (const [lang, folder] of Object.entries(languages)) {
         .toFile(`${out}${key}-${lang}-${width}.webp`);
     }
   }
-  await sharp(join(source, "Press", `BitSpring-Video-${folder}.png`))
-    .resize(1200, 630)
-    .jpeg({ quality: 86, mozjpeg: true })
-    .toFile(`public/og-${lang}.jpg`);
 }
